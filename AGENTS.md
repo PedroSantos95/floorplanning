@@ -23,6 +23,8 @@
 
 ## AI calls
 
-- Automated tests and CI never call an AI tool. They use recorded answers.
+- Every AI call goes through `App\Ai\AiConnection`, and every button for one is an `AiButton`. Read "Use the AI connection" in README.md first. Never start an AI tool in another way.
+- Automated tests and CI never call an AI tool. They use recorded answers. A test that tries to start one fails.
+- Text from a page, a file or a user goes in `material` of an `AiRequest`, never in `prompt`.
 - The app calls AI only when the user presses a button that says so. One call per action, with no automatic retries. Results are stored and the same input is never sent twice.
 - Every AI answer is data. Check it against a fixed shape before use and never run code from it.

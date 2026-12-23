@@ -6,6 +6,7 @@ import { Separator } from '@/components/ui/separator';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { t } from '@/lib/i18n';
 import { toUrl } from '@/lib/utils';
+import { settings as aiSettings } from '@/routes/ai';
 import { edit as editAppearance } from '@/routes/appearance';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
@@ -24,6 +25,10 @@ const sidebarNavItems: NavItem[] = [
     {
         title: t('walk.title'),
         href: editWalking(),
+    },
+    {
+        title: t('ai.title'),
+        href: aiSettings(),
     },
     {
         title: t('appearance.title'),

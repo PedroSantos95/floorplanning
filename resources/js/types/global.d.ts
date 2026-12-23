@@ -18,6 +18,7 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             auth: Auth;
+            aiConnected: boolean;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

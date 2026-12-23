@@ -2,11 +2,19 @@
 
 namespace App\Providers;
 
+use App\Ai\AiProvider;
+use App\Ai\ClaudeCliProvider;
+use App\Ai\FakeProvider;
+use App\Ai\LocalToolRunner;
+use App\Ai\OffProvider;
+use App\Ai\ToolRunner;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use InvalidArgumentException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -15,7 +23,20 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(ToolRunner::class, LocalToolRunner::class);
+
+        $this->app->singleton(AiProvider::class, fn (Application $app): AiProvider => match (config('ai.provider')) {
+            'off' => new OffProvider,
+            'claude' => new ClaudeCliProvider(
+                $app->make(ToolRunner::class),
+                config()->string('ai.claude.command'),
+                config()->string('ai.claude.model'),
+                config()->string('ai.claude.effort'),
+                config()->integer('ai.time_limit'),
+            ),
+            'fake' => new FakeProvider(config()->string('ai.fake.answers'), config()->integer('ai.fake.seconds')),
+            default => throw new InvalidArgumentException('AI_PROVIDER must be off, claude or fake.'),
+        });
     }
 
     /**

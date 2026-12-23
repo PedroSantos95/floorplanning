@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AiCallController;
 use App\Http\Controllers\HomeController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -19,6 +20,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('plan', [HomeController::class, 'savePlan'])->can('update', 'home')->name('plan.save');
         Route::put('variants/{variant}/items', [HomeController::class, 'saveItems'])->can('update', 'home')->name('variants.items.save');
     });
+
+    Route::get('ai/calls/{aiCall}', [AiCallController::class, 'show'])
+        ->whereNumber('aiCall')
+        ->can('view', 'aiCall')
+        ->name('ai.calls.show');
 });
 
 require __DIR__.'/settings.php';

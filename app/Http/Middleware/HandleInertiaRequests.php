@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Ai\AiConnection;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -41,6 +42,8 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            // AiButton is disabled without it.
+            'aiConnected' => fn (): bool => $request->user() !== null && app(AiConnection::class)->connected(),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

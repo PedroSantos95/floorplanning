@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\AiSettingsController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use App\Http\Controllers\Settings\WalkSettingsController;
@@ -26,6 +27,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('settings/walking', [WalkSettingsController::class, 'edit'])->name('walking.edit');
     Route::put('settings/walking', [WalkSettingsController::class, 'update'])->name('walking.update');
+
+    Route::get('settings/ai', [AiSettingsController::class, 'show'])->name('ai.settings');
 
     Route::inertia('settings/appearance', 'settings/Appearance')->name('appearance.edit');
 });
