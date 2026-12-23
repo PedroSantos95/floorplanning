@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { Armchair, Link } from '@lucide/vue';
+import { Armchair, Link, TriangleAlert } from '@lucide/vue';
+import { useLocalStorage } from '@vueuse/core';
 import {
     computed,
     defineAsyncComponent,
@@ -13,12 +14,16 @@ import {
     watch,
 } from 'vue';
 import { Button } from '@/components/ui/button';
+import FitChecksPanel from '@/editor/FitChecksPanel.vue';
 import { createLibraryDrags } from '@/editor/libraryDrag';
 import LibraryPanel from '@/editor/LibraryPanel.vue';
+import { footprintOf } from '@/editor/model/footprint';
+import { boundsOf } from '@/editor/model/geometry';
 import type { Item, Variant } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
 import type { Home, Plan } from '@/editor/model/plan';
 import type { WalkSettings } from '@/editor/model/walkSettings';
+import type { Warning } from '@/editor/model/warnings';
 import ProductPanel from '@/editor/ProductPanel.vue';
 import SaveIndicator from '@/editor/SaveIndicator.vue';
 import SaveProblemAlert from '@/editor/SaveProblemAlert.vue';
@@ -89,12 +94,14 @@ watch(mode, async () => {
 const libraryDrags = createLibraryDrags();
 
 /** One panel at a time stands beside the plan. */
-const panel = shallowRef<'library' | 'product'>();
+type PanelName = 'library' | 'product' | 'fit';
+
+const panel = shallowRef<PanelName>();
 
 /** Once opened, this panel stays and keeps what the user has typed. */
 const hasOpenedProduct = shallowRef(false);
 
-function togglePanel(name: 'library' | 'product') {
+function togglePanel(name: PanelName) {
     if (panel.value === name) {
         closePanel();
     } else {
@@ -106,6 +113,44 @@ function togglePanel(name: 'library' | 'product') {
 function closePanel() {
     panel.value = undefined;
     focusPlan();
+}
+
+const openWarnings = computed(() => store.fitChecks.warnings.value.length);
+
+/** Belongs to the browser and not to the home, like the shadows. */
+const showsWarnings = useLocalStorage('editor.warnings', true);
+
+const modelNames = new Map(props.library.map(({ id, name }) => [id, name]));
+
+function itemName(id: string): string {
+    const model = store.items.value.find(
+        (item) => item.id === id,
+    )?.libraryModelId;
+
+    return modelNames.get(model ?? '') ?? model ?? '';
+}
+
+/** Select what a warning is about and bring it in view. */
+async function showWarning({ about, area }: Warning) {
+    const ids = new Set(about.map(({ id }) => id));
+    const bounds = boundsOf([
+        ...store.items.value
+            .filter(({ id }) => ids.has(id))
+            .flatMap((item) => footprintOf(item)),
+        ...area.flat(),
+    ]);
+
+    // Only the plan shows where it is.
+    if (!shows2D.value) {
+        mode.value = '2d';
+        await nextTick();
+    }
+
+    store.select(about);
+
+    if (bounds) {
+        planEditor.value?.showSelection(bounds);
+    }
 }
 
 let removeGuard: (() => void) | undefined;
@@ -159,6 +204,29 @@ function reload() {
                 variant="ghost"
                 size="sm"
                 class="ml-auto shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
+                :aria-pressed="panel === 'fit'"
+                :aria-label="t('fit.count', { count: openWarnings })"
+                data-test="fit-toggle"
+                @click="togglePanel('fit')"
+            >
+                <TriangleAlert />
+                {{ t('fit.title') }}
+                <span
+                    data-test="fit-count"
+                    class="min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums"
+                    :class="
+                        openWarnings > 0
+                            ? 'bg-orange-700 text-white'
+                            : 'bg-muted text-muted-foreground'
+                    "
+                    >{{ openWarnings }}</span
+                >
+            </Button>
+            <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
                 :aria-pressed="panel === 'product'"
                 data-test="product-toggle"
                 @click="togglePanel('product')"
@@ -206,6 +274,15 @@ function reload() {
                 class="w-80 shrink-0"
                 @close="closePanel"
             />
+            <FitChecksPanel
+                v-if="panel === 'fit'"
+                v-model:shows-on-plan="showsWarnings"
+                :store="store"
+                :item-name="itemName"
+                class="w-72 shrink-0"
+                @close="closePanel"
+                @show="showWarning"
+            />
             <PlanEditor
                 v-show="shows2D"
                 ref="planEditor"
@@ -214,6 +291,7 @@ function reload() {
                 :library="library"
                 :library-drags="libraryDrags"
                 :visible="shows2D"
+                :shows-warnings="showsWarnings"
                 class="min-w-0 flex-1"
             />
             <div

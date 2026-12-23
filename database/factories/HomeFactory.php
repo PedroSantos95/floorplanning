@@ -124,6 +124,56 @@ class HomeFactory extends Factory
     }
 
     /**
+     * Draw ten rooms with a door each and spread 200 items over them, to test
+     * how fast the editor is with a lot of furniture. Some of the items overlap.
+     */
+    public function furnished(): static
+    {
+        [$columns, $rows, $width, $depth] = [5, 2, 5000, 4500];
+        $corners = $walls = $openings = $items = [];
+
+        for ($row = 0; $row <= $rows; $row++) {
+            for ($column = 0; $column <= $columns; $column++) {
+                $corners[] = [$column * $width, $row * $depth];
+                $index = $row * ($columns + 1) + $column;
+
+                if ($column < $columns) {
+                    $openings[] = ['wall' => count($walls), 'offset' => 4300, 'type' => 'door', 'width' => 800, 'height' => 2000, 'sill' => 0, 'hinge' => 'left', 'swing' => 'right'];
+                    $walls[] = [$index, $index + 1];
+                }
+
+                if ($row < $rows) {
+                    $walls[] = [$index, $index + $columns + 1];
+                }
+            }
+        }
+
+        $models = [['desk-simple', 900, 600, 750], ['wardrobe-two-door', 1000, 600, 2000], ['chair-wood', 450, 500, 850], ['box', 500, 500, 500]];
+
+        for ($index = 0; $index < 200; $index++) {
+            [$model, $itemWidth, $itemDepth, $height] = $models[$index % 4];
+            $room = intdiv($index, 20);
+            $place = $index % 20;
+
+            $items[] = [
+                'id' => (string) Str::uuid(),
+                'libraryModelId' => $model,
+                'x' => ($room % $columns) * $width + 700 + ($place % 5) * 900,
+                'y' => intdiv($room, $columns) * $depth + 900 + intdiv($place, 5) * 900,
+                'rotation' => $index * 15 % 360,
+                'width' => $itemWidth,
+                'depth' => $itemDepth,
+                'height' => $height,
+                'elevation' => 0,
+                'mount' => 'floor',
+            ];
+        }
+
+        return $this->withPlan(self::plan($corners, $walls, $openings))
+            ->has(Variant::factory()->state(['items' => $items]));
+    }
+
+    /**
      * Build a valid plan from corners, as `[x, y]` in millimetres, and walls,
      * as the positions of their two corners in that list. An opening gives the
      * position of its wall as `wall`, and every other field as it is stored.

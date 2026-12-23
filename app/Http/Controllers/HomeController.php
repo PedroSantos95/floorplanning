@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Homes\CreateHome;
 use App\Actions\Homes\SaveDocument;
 use App\Http\Requests\Homes\HomeNameRequest;
+use App\Http\Requests\Homes\SaveDismissalsRequest;
 use App\Http\Requests\Homes\SaveItemsRequest;
 use App\Http\Requests\Homes\SavePlanRequest;
 use App\Models\Home;
@@ -67,6 +68,8 @@ class HomeController extends Controller
                 'name' => $variant->name,
                 'items' => $variant->items,
                 'itemsVersion' => $variant->items_version,
+                'dismissals' => $variant->dismissals,
+                'dismissalsVersion' => $variant->dismissals_version,
             ],
             'library' => LibraryModel::query()->orderBy('position')->get()
                 ->map(fn (LibraryModel $model): array => $model->forEditor()),
@@ -112,6 +115,17 @@ class HomeController extends Controller
      * Save the items of a variant and answer with the version that is now stored.
      */
     public function saveItems(SaveItemsRequest $request, Home $home, Variant $variant, SaveDocument $action): JsonResponse
+    {
+        return response()->json([
+            'version' => $action->save($variant, $request::type(), $request->document(), $request->version()),
+        ]);
+    }
+
+    /**
+     * Save which warnings about a variant the user has dismissed and answer
+     * with the version that is now stored.
+     */
+    public function saveDismissals(SaveDismissalsRequest $request, Home $home, Variant $variant, SaveDocument $action): JsonResponse
     {
         return response()->json([
             'version' => $action->save($variant, $request::type(), $request->document(), $request->version()),

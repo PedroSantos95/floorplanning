@@ -13,7 +13,7 @@ import { formatArea } from '@/editor/format';
 import { isForeignKey } from '@/editor/keyboard';
 import type { LibraryDrag, LibraryDrags } from '@/editor/libraryDrag';
 import { footprintOf } from '@/editor/model/footprint';
-import type { Point } from '@/editor/model/geometry';
+import type { Bounds, Point } from '@/editor/model/geometry';
 import { boundsOf, roundPoint, subtract } from '@/editor/model/geometry';
 import type { Item } from '@/editor/model/items';
 import { newItem } from '@/editor/model/items';
@@ -47,6 +47,7 @@ import type { PlanPointer, ToolDefinition } from '@/editor/view2d/tools/tool';
 import { SNAP_PIXELS } from '@/editor/view2d/tools/wallTool';
 import { useViewport } from '@/editor/view2d/useViewport';
 import WallLayer from '@/editor/view2d/WallLayer.vue';
+import WarningLayer from '@/editor/view2d/WarningLayer.vue';
 import { t } from '@/lib/i18n';
 
 const {
@@ -55,6 +56,7 @@ const {
     library,
     libraryDrags,
     visible = true,
+    showsWarnings = true,
 } = defineProps<{
     store: HomeStore;
     settings: HomeSettings;
@@ -63,6 +65,8 @@ const {
     libraryDrags: LibraryDrags;
     /** While the plan is hidden, only undo and redo work. */
     visible?: boolean;
+    /** Mark on the plan what does not fit. */
+    showsWarnings?: boolean;
 }>();
 
 const surface = useTemplateRef<SVGSVGElement>('surface');
@@ -86,12 +90,14 @@ const shownImage = computed(() =>
     planImage.value?.placement.hidden ? undefined : planImage.value,
 );
 
-const { view, target, size, pan, zoom, fit, glide } = useViewport(surface, () =>
-    boundsOf([
-        ...plan.value.vertices,
-        ...items.value.flatMap((item) => footprintOf(item)),
-        ...(shownImage.value ? imageCorners(shownImage.value) : []),
-    ]),
+const { view, target, size, pan, zoom, fit, glide, reveal } = useViewport(
+    surface,
+    () =>
+        boundsOf([
+            ...plan.value.vertices,
+            ...items.value.flatMap((item) => footprintOf(item)),
+            ...(shownImage.value ? imageCorners(shownImage.value) : []),
+        ]),
 );
 
 /** The address of the image that could not be loaded. */
@@ -143,7 +149,13 @@ function focusPlan() {
     surface.value?.focus({ preventScroll: true });
 }
 
-defineExpose({ focus: focusPlan });
+/** Bring the selection in view, with the tool that shows it. */
+function showSelection(bounds: Bounds) {
+    pick(SELECT_TOOL);
+    reveal(bounds);
+}
+
+defineExpose({ focus: focusPlan, showSelection });
 
 // A tool that is hidden halfway, such as in a run of walls, starts again.
 watch(
@@ -531,6 +543,13 @@ onBeforeUnmount(() => {
                     :view="view"
                     :plan="plan"
                     :items="items"
+                />
+                <!-- Above the selection, so that it shows during a drag. -->
+                <WarningLayer
+                    v-if="showsWarnings"
+                    :warnings="store.fitChecks.warnings.value"
+                    :items="items"
+                    :view="view"
                 />
                 <ItemLayer
                     v-if="dropping"

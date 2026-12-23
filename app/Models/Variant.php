@@ -10,14 +10,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One furniture arrangement of a home. `items` changes only through
- * App\Actions\Homes\SaveDocument, which keeps `items_version` in step.
+ * One furniture arrangement of a home. `items` and `dismissals` change
+ * only through App\Actions\Homes\SaveDocument, which keeps their versions in
+ * step.
  *
  * @property int $id
  * @property int $home_id
  * @property string $name
  * @property list<array<string, mixed>> $items
  * @property int $items_version
+ * @property list<array<string, mixed>> $dismissals
+ * @property int $dismissals_version
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -31,6 +34,8 @@ class Variant extends Model
     protected $attributes = [
         'items' => '[]',
         'items_version' => 1,
+        'dismissals' => '[]',
+        'dismissals_version' => 1,
     ];
 
     /**
@@ -51,6 +56,8 @@ class Variant extends Model
         return [
             'items' => 'array',
             'items_version' => 'integer',
+            'dismissals' => 'array',
+            'dismissals_version' => 'integer',
         ];
     }
 }

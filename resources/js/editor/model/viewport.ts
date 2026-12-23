@@ -19,6 +19,15 @@ const MAX_FIT_SCALE = 0.2;
 /** Room around a fitted plan for the lengths beside the walls. */
 const FIT_MARGIN = 90;
 
+/** Room around something that is shown to the user. */
+const SHOW_MARGIN = 70;
+
+/** The panel of a selection lies over the right side of a plan this wide. */
+const PANEL_WIDTH = 260;
+const PLAN_WITH_PANEL = 768;
+/** Further out, furniture is too small to recognise. */
+const LEAST_SHOW_SCALE = 0.04;
+
 export function toScreen({ x, y, scale }: View, point: Point): Point {
     return { x: point.x * scale + x, y: point.y * scale + y };
 }
@@ -64,6 +73,39 @@ export function fitView(bounds: Bounds | undefined, size: Size): View {
         { x: (minX + maxX) / 2, y: (minY + maxY) / 2 },
         centre,
     );
+}
+
+/**
+ * The view in which something on the plan can be seen well. It is the same view
+ * when that is so already, and otherwise the plan moves and, only when needed,
+ * its scale changes.
+ */
+export function showingView(bounds: Bounds, view: View, size: Size): View {
+    const { minX, minY, maxX, maxY } = bounds;
+    const right = size.width >= PLAN_WITH_PANEL ? PANEL_WIDTH : 0;
+    const clear = {
+        width: Math.max(size.width - right - 2 * SHOW_MARGIN, 50),
+        height: Math.max(size.height - 2 * SHOW_MARGIN, 50),
+    };
+    const scale = Math.min(
+        Math.max(view.scale, LEAST_SHOW_SCALE),
+        clear.width / Math.max(maxX - minX, 1),
+        clear.height / Math.max(maxY - minY, 1),
+    );
+    const from = toScreen(view, { x: minX, y: minY });
+    const to = toScreen(view, { x: maxX, y: maxY });
+
+    return scale === view.scale &&
+        from.x >= SHOW_MARGIN &&
+        from.y >= SHOW_MARGIN &&
+        to.x <= SHOW_MARGIN + clear.width &&
+        to.y <= SHOW_MARGIN + clear.height
+        ? view
+        : placeAt(
+              scale,
+              { x: (minX + maxX) / 2, y: (minY + maxY) / 2 },
+              { x: (size.width - right) / 2, y: size.height / 2 },
+          );
 }
 
 /** Whether all of the bounds are on the screen. An empty plan always is. */

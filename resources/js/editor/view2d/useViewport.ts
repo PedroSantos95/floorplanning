@@ -8,7 +8,13 @@ import {
 } from 'vue';
 import type { Bounds, Point } from '@/editor/model/geometry';
 import type { Size, View } from '@/editor/model/viewport';
-import { fitView, isInView, placeAt, zoomAt } from '@/editor/model/viewport';
+import {
+    fitView,
+    isInView,
+    placeAt,
+    showingView,
+    zoomAt,
+} from '@/editor/model/viewport';
 
 const GLIDE_MS = 160;
 
@@ -24,6 +30,8 @@ export type Viewport = {
     fit: () => void;
     /** Move the plan smoothly until a point of it is at a point of the screen. */
     glide: (plan: Point, screen: Point) => void;
+    /** Move the plan smoothly, if needed, until these bounds are seen well. */
+    reveal: (bounds: Bounds) => void;
 };
 
 /**
@@ -43,6 +51,37 @@ export function useViewport(
         cancelAnimationFrame(frame);
         view.value = next;
         target.value = next;
+    };
+
+    const glideTo = (to: View) => {
+        const from = view.value;
+
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            show(to);
+
+            return;
+        }
+
+        const began = performance.now();
+
+        const step = (now: number) => {
+            const done = Math.min(1, Math.max(0, now - began) / GLIDE_MS);
+            const eased = 1 - (1 - done) ** 3;
+
+            view.value = {
+                x: from.x + (to.x - from.x) * eased,
+                y: from.y + (to.y - from.y) * eased,
+                scale: from.scale + (to.scale - from.scale) * eased,
+            };
+
+            if (done < 1) {
+                frame = requestAnimationFrame(step);
+            }
+        };
+
+        cancelAnimationFrame(frame);
+        target.value = to;
+        frame = requestAnimationFrame(step);
     };
 
     const observer = shallowRef<ResizeObserver>();
@@ -101,36 +140,14 @@ export function useViewport(
             }),
         zoom: (screen, factor) => show(zoomAt(target.value, screen, factor)),
         fit: () => show(fitView(bounds(), size.value)),
-        glide(plan, screen) {
-            const from = view.value;
-            const to = placeAt(target.value.scale, plan, screen);
+        glide: (plan, screen) =>
+            glideTo(placeAt(target.value.scale, plan, screen)),
+        reveal(bounds) {
+            const to = showingView(bounds, target.value, size.value);
 
-            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                show(to);
-
-                return;
+            if (to !== target.value) {
+                glideTo(to);
             }
-
-            const began = performance.now();
-
-            const step = (now: number) => {
-                const done = Math.min(1, Math.max(0, now - began) / GLIDE_MS);
-                const eased = 1 - (1 - done) ** 3;
-
-                view.value = {
-                    x: from.x + (to.x - from.x) * eased,
-                    y: from.y + (to.y - from.y) * eased,
-                    scale: to.scale,
-                };
-
-                if (done < 1) {
-                    frame = requestAnimationFrame(step);
-                }
-            };
-
-            cancelAnimationFrame(frame);
-            target.value = to;
-            frame = requestAnimationFrame(step);
         },
     };
 }

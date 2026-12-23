@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. A list of fit checks says which items overlap a wall or each other. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -56,7 +56,7 @@ php artisan db:seed --class=SampleHomeSeeder
 
 This adds a home with two named rooms, two doors and two windows for `test@example.com` and an empty home for a second user, `other@example.com`, and prints both addresses. Missing users are created, with the password `password`. It only adds homes, so it can run again. In tests use `Home::factory()->withRoom()`, or `->withPlan(HomeFactory::plan($corners, $walls, $openings))` for any other shape.
 
-To test speed, `php artisan db:seed --class=LargeHomeSeeder` adds a home with 100 walls and 40 doors and windows. In tests use `Home::factory()->large()`.
+To test speed, `php artisan db:seed --class=LargeHomeSeeder` adds a home with 100 walls and 40 doors and windows, and one with 10 rooms and 200 items. In tests use `Home::factory()->large()` and `->furnished()`.
 
 With `npm run dev` running, the editor page puts its store on `window.homeStore` and adds `setPlan` and `setItems`, so the browser console can change a home and let it save:
 
@@ -147,6 +147,24 @@ Open **Library** and drag a model onto the plan. Its outline shows the true size
 - Every size stays within the smallest and the largest value of its model. A drag stops there, and a typed size is corrected. The help line says what the range is. The height can only be typed.
 - **Keep proportions** changes the other two sizes too. All three stop as soon as one of them is at its limit, so the shape is never stretched. A round table of 110 cm reaches 117.3 cm that way, because it can be at most 80 cm high. Turn the switch off for the full range. It is on for models that should keep their shape, such as round tables, and off for others. It holds for one item until the page is closed.
 - Several items turn around the middle of all of them. Walls in the selection do not turn.
+
+## Check what fits
+
+**Fit checks** at the top of the editor shows the number of open warnings and opens the list. The items are outlined on the plan and the part that does not fit is shaded, also during a drag.
+
+| Action                  | Input                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| See a warning           | Click it. Its items are selected and come into view, and a 3D view changes to the plan         |
+| Accept a warning        | **Dismiss**. It is saved with the variant and is part of undo and redo                         |
+| Hide and show the marks | **Show warnings on the plan**. It belongs to the browser and not to the home. The number stays |
+
+- A warning never stops anything. Items can stay where they are.
+- An item overlaps another item or a wall when it goes more than 5 mm into it. Up to there they only touch.
+- Heights count. An item can stand below or above another one, and a lamp hangs from the ceiling of its room, which is as high as the highest wall around it. Outside the rooms it is the highest wall of the home.
+- An item in a doorway or across a window overlaps only what is wall, so also the wall above a door that is too low for it.
+- Rugs, which are items on the floor of at most 5 cm, overlap nothing.
+- An item has one warning for all the walls it overlaps.
+- A dismissed warning comes back when one of its items is moved, turned or resized. Moving a wall does not bring it back.
 
 ## Draw over a plan image
 
@@ -370,6 +388,17 @@ A larger `rotation` turns an item clockwise on the plan. At 0 its front faces do
 
 **Snapping.** `snap()` in `model/snapping.ts` turns a pointer position into a point. A snap source is a function that returns a point or nothing, and the first one in `SNAP_SOURCES` that finds something wins. To add a source for one tool only, pass a list of your own to `snap()`. Leave what is being dragged out of the plan you pass, or it snaps to itself.
 
+**Fit checks.** A `Warning` in `model/warnings.ts` has a `kind`, what it is `about` and the `area` to shade. The list, the number, the marks on the plan, dismissing and undo work for every warning of that shape, and `store.fitChecks` holds them. Warnings are worked out from the home and never stored. To add a kind:
+
+1. Add it to `WarningKind` in `model/warnings.ts` and to `KINDS` in `app/Homes/DismissalsDocument.php`. A test compares the two.
+2. Add its sentence to `TEXTS` in `warningTexts.ts` and to `lang/en.json`. It gets a name for each entry of `about`. `Show.vue` has names for items only, in `itemName`, so extend that for a warning about something else.
+3. Write the check in `editor/model` as a pure function that returns warnings, with a test, and add its result to `warnings` in `store/fitChecks.ts`.
+
+- `about` is a list like the selection, because a click selects it: items, walls, corners, doors and windows. A room has no id, so name its walls. `area` is a list of polygons on the plan and also decides what comes into view. It can be empty.
+- A dismissal holds the kind and the ids of `about`, in any order, and counts while the items among them take the same space. A warning without items stays dismissed for as long as it has the same ids. Its ids may be at most `dismissalIds` in `limits.json`.
+- `overlapWith(item, polygon)` in `model/overlaps.ts` gives the part of any polygon that lies in an item, such as the `area` of `doorSwing`, or nothing when they only touch. It does not look at heights. `verticalRange(plan, item)` gives those, also for lamps on the ceiling.
+- `findOverlaps` runs for every step of a drag. It gets its last result back and looks only at items that have changed. A check that takes more than a millisecond or two should wait until the drag has ended.
+
 **Walls.** `drawWall`, `splitWall` and `cornerAt` are in `model/walls.ts`. After a split the first part keeps the id and both parts keep all other fields. `wallOutlines` gives the shape of each wall at its real thickness, cut to fit at the corners.
 
 **What is attached to a wall.** Add a function to `WALL_FOLLOWERS` in `model/wallChanges.ts`. It hears of every wall that is changed, split, merged into another, joined by another at a corner or removed, with the plan before and after, and returns the plan to go on with. Doors and windows do this in `model/followWalls.ts`. That way it stays in the same undo step. Rules that change walls have to report it with `reportWallChange`. `drawWall`, `splitWall`, `moveCorners`, `setWallSize` and `removeWalls` already do.
@@ -513,12 +542,14 @@ async function find() {
 
 ## How a home is saved
 
-A home has one plan and at least one variant. They are two JSON documents, each with its own version number.
+A home has one plan and at least one variant, which has its items and the warnings the user has dismissed. These are JSON documents, each with its own version number.
 
 | Document | Column                                     | Endpoint                                     | Body                               |
 | -------- | ------------------------------------------ | -------------------------------------------- | ---------------------------------- |
 | Plan     | `homes.plan`, `homes.plan_version`         | `PUT /homes/{home}/plan`                     | `{ "version": 1, "plan": { … } }`  |
 | Items    | `variants.items`, `variants.items_version` | `PUT /homes/{home}/variants/{variant}/items` | `{ "version": 1, "items": [ … ] }` |
+
+The dismissals are saved with `PUT /homes/{home}/variants/{variant}/dismissals` and `{ "version": 1, "dismissals": [ … ] }`, in `variants.dismissals` and `variants.dismissals_version`. Each has a `kind`, the `ids` of what the warning is about, and in `places` the space each of the items took at the time. The server does not look the ids up, because the items are saved apart. Whoever copies a variant and gives the items new ids has to change them here too.
 
 The plan is `{ schema, vertices, walls, openings, rooms, sun }`. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. Each refers to its model by `libraryModelId`, and the server refuses a model that is not in `library_models` and a size outside the limits of the model. `x` and `y` are the middle of the item. An item with the `mount` `ceiling` hangs from the ceiling, wherever that is, and its `elevation` is 0. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
 

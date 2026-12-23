@@ -7,8 +7,9 @@ use Database\Factories\HomeFactory;
 use Illuminate\Database\Seeder;
 
 /**
- * Adds a synthetic home with 100 walls and 40 doors and windows for
- * `test@example.com`, to test how fast the editor is. It only adds a home.
+ * Adds two synthetic homes for `test@example.com`, to test how fast the editor
+ * is: one with 100 walls and 40 doors and windows, and one with 10 rooms and
+ * 200 items. It only adds homes.
  */
 class LargeHomeSeeder extends Seeder
 {
@@ -22,6 +23,9 @@ class LargeHomeSeeder extends Seeder
 
         $home = HomeFactory::new()->for($user)->large()->create(['name' => 'Large home']);
 
+        $furnished = HomeFactory::new()->for($user)->furnished()->create(['name' => 'Furnished home']);
+
         $this->command->info('test@example.com: '.route('homes.show', $home, false));
+        $this->command->info('test@example.com: '.route('homes.show', $furnished, false));
     }
 }

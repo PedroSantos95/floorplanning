@@ -1,4 +1,5 @@
 import type { LibraryModel } from './library.ts';
+import type { Dismissal } from './warnings.ts';
 
 /**
  * An item placed in a variant. The server checks the list in
@@ -39,6 +40,9 @@ export type Variant = {
     name: string;
     items: Item[];
     itemsVersion: number;
+    /** The warnings about these items that the user has accepted. */
+    dismissals: Dismissal[];
+    dismissalsVersion: number;
 };
 
 /** An item of a model at its default size. It still needs its place. */

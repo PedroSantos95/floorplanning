@@ -12,8 +12,11 @@ import type {
     PlanImage,
     StoredPlanImage,
 } from '@/editor/model/planImage';
+import type { Dismissal } from '@/editor/model/warnings';
 import type { Autosave, SaveState } from '@/editor/store/autosave';
 import { combineSaveStates, createAutosave } from '@/editor/store/autosave';
+import type { FitChecks } from '@/editor/store/fitChecks';
+import { createFitChecks } from '@/editor/store/fitChecks';
 import type { Command, HistoryState } from '@/editor/store/history';
 import { createHistory } from '@/editor/store/history';
 import type { ItemActions } from '@/editor/store/itemActions';
@@ -25,6 +28,7 @@ import { deletePlanImage, sendPlanImage } from '@/editor/store/sendPlanImage';
 import { t } from '@/lib/i18n';
 import { save as savePlacement } from '@/routes/homes/image/placement';
 import { save as savePlan } from '@/routes/homes/plan';
+import { save as saveDismissals } from '@/routes/homes/variants/dismissals';
 import { save as saveItems } from '@/routes/homes/variants/items';
 
 export type HomeStore = Selection & {
@@ -47,6 +51,8 @@ export type HomeStore = Selection & {
     cancel: (group: symbol) => boolean;
     /** Place, turn, duplicate, copy and paste items, for both views. */
     itemActions: ItemActions;
+    /** What does not fit. */
+    fitChecks: FitChecks;
     /**
      * Send an image, which takes the place of the one there is. Ask the user
      * first. This and the removal cannot be undone. Both return why it did not
@@ -61,7 +67,7 @@ export type HomeStore = Selection & {
 
 /**
  * The home being edited. Both views read it and change it through here. The
- * plan and the items are saved apart, each with its own version.
+ * plan, the items and the dismissed warnings are saved apart, each with its own version.
  */
 export function createHomeStore(
     home: Home,
@@ -104,6 +110,24 @@ export function createHomeStore(
             rememberInHistory('variant', {
                 items: document,
                 itemsVersion: version,
+            }),
+    });
+
+    const dismissals = shallowRef(toRaw(variant.dismissals));
+    const dismissalsState = shallowRef<SaveState>({ status: 'saved' });
+
+    const dismissalsAutosave: Autosave<Dismissal[]> = createAutosave({
+        version: variant.dismissalsVersion,
+        send: (document, version) =>
+            sendDocument(
+                saveDismissals({ home: home.id, variant: variant.id }),
+                { version, dismissals: document },
+            ),
+        onState: (state) => (dismissalsState.value = state),
+        onSaved: (document, version) =>
+            rememberInHistory('variant', {
+                dismissals: document,
+                dismissalsVersion: version,
             }),
     });
 
@@ -159,6 +183,7 @@ export function createHomeStore(
         {
             plan: plan.value,
             items: items.value,
+            dismissals: dismissals.value,
             planImage: planImage.value,
         },
         (current, state) => {
@@ -172,6 +197,11 @@ export function createHomeStore(
             if (current.items !== items.value) {
                 items.value = current.items;
                 itemsAutosave.change(current.items);
+            }
+
+            if (current.dismissals !== dismissals.value) {
+                dismissals.value = current.dismissals;
+                dismissalsAutosave.change(current.dismissals);
             }
 
             if (current.planImage && current.planImage !== planImage.value) {
@@ -214,6 +244,12 @@ export function createHomeStore(
             items,
             run: history.run,
         }),
+        fitChecks: createFitChecks({
+            plan,
+            items,
+            dismissals,
+            run: history.run,
+        }),
         canUndo: computed(() => historyState.value.canUndo),
         canRedo: computed(() => historyState.value.canRedo),
         plan: shallowReadonly(plan),
@@ -254,6 +290,7 @@ export function createHomeStore(
             combineSaveStates([
                 planState.value,
                 itemsState.value,
+                dismissalsState.value,
                 imageState.value,
                 { status: isImageBusy.value ? 'saving' : 'saved' },
             ]),
@@ -263,6 +300,7 @@ export function createHomeStore(
             imageAutosave?.dispose();
             planAutosave.dispose();
             itemsAutosave.dispose();
+            dismissalsAutosave.dispose();
         },
     };
 }
