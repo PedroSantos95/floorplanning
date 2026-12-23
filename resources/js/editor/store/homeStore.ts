@@ -1,20 +1,20 @@
 import { router } from '@inertiajs/vue3';
 import type { ComputedRef, ShallowRef } from 'vue';
 import { computed, shallowReadonly, shallowRef, toRaw } from 'vue';
+import type { HomeDocuments } from '@/editor/model/documents';
 import type { Item, Variant } from '@/editor/model/items';
 import type { Home, Plan } from '@/editor/model/plan';
 import type { Autosave, SaveState } from '@/editor/store/autosave';
 import { combineSaveStates, createAutosave } from '@/editor/store/autosave';
 import type { Command, HistoryState } from '@/editor/store/history';
 import { createHistory } from '@/editor/store/history';
+import type { Selection } from '@/editor/store/selection';
+import { createSelection } from '@/editor/store/selection';
 import { sendDocument } from '@/editor/store/sendDocument';
 import { save as savePlan } from '@/routes/homes/plan';
 import { save as saveItems } from '@/routes/homes/variants/items';
 
-/** What the user edits. Both are replaced on every change. */
-export type HomeDocuments = { plan: Plan; items: Item[] };
-
-export type HomeStore = {
+export type HomeStore = Selection & {
     plan: Readonly<ShallowRef<Plan>>;
     items: Readonly<ShallowRef<Item[]>>;
     saveState: ComputedRef<SaveState>;
@@ -95,6 +95,7 @@ export function createHomeStore(home: Home, variant: Variant): HomeStore {
 
     return {
         ...history,
+        ...createSelection(plan, items),
         canUndo: computed(() => historyState.value.canUndo),
         canRedo: computed(() => historyState.value.canRedo),
         plan: shallowReadonly(plan),

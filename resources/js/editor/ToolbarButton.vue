@@ -17,6 +17,7 @@ defineProps<{
     shortcut?: string;
     /** Show the name beside the icon. */
     labelled?: boolean;
+    iconClass?: string;
 }>();
 </script>
 
@@ -31,7 +32,7 @@ defineProps<{
                 :aria-label="name"
                 class="aria-pressed:bg-sky-600 aria-pressed:text-white"
             >
-                <component :is="icon" />
+                <component :is="icon" :class="iconClass" />
                 <template v-if="labelled">{{ name }}</template>
             </Button>
         </TooltipTrigger>

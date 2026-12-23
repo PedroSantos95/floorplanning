@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls and sees their lengths. Changes are saved by themselves and can be undone. Changing or deleting a drawn wall, placing items and the 3D view are not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, and moves, resizes and deletes them. Changes are saved by themselves and can be undone. Doors and windows, placing items and the 3D view are not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -63,6 +63,26 @@ homeStore.setPlan({ ...homeStore.plan.value, walls: [] });
 
 A length is measured along the middle of the wall, from corner to corner. A new wall splits every wall it ends on or crosses, so walls only ever meet at corners. Walls and leftover pieces are at least 50 mm long.
 
+## Change the plan
+
+A home with walls opens with **Select** (V).
+
+| Action                  | Input                                                                                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Select                  | Click a wall or a corner. Shift and a click adds or takes away. Drag on an empty place to select everything completely inside the rectangle. Escape clears the selection         |
+| Move                    | Drag a corner, a wall or a selection. Arrow keys move it by 10 mm, and by 100 mm with Shift. Alt turns snapping off and Escape takes the drag back                               |
+| Set a length            | Click the length beside a wall, type it and press Enter. The right end moves, or the lower end of a wall that goes up and down. The arrow beside the field chooses the other end |
+| Set thickness or height | In the panel, for all selected walls. A thickness without a unit is in centimetres below 100 and in millimetres from there. A height is read like a length                       |
+| Delete                  | Delete, Backspace or the button in the panel                                                                                                                                     |
+
+The rules are in `model/editWalls.ts`:
+
+- A single wall moves sideways. The walls at its ends keep their direction and get longer or shorter. Walls in one straight line move as one, because a part of the line cannot move without bending the rest. Several selected things move freely together.
+- A typed length also moves the wall that crosses the moving end, so a rectangular room stays rectangular.
+- A corner that lands on a corner joins it, and one that lands on a wall splits it. Walls that cross after a move are split where they cross. Of two walls between the same corners one stays.
+- A move that would leave a wall or a piece shorter than 50 mm is refused, and a drag stays at the last possible place.
+- Deleting a wall removes corners without walls. A corner between exactly two walls in a straight line goes too, and the two become one. They stay two when their thickness or height differs.
+
 ## Extend the editor
 
 **A command.** Every change to a home goes through `store.run`. A command gets the current documents and returns new versions of those it changes. That is all: undo, redo and saving come with it.
@@ -75,9 +95,21 @@ Put the rule, here `removeWall`, in `editor/model` as a pure function with a tes
 
 **A tool.** Write `view2d/tools/<name>Tool.ts` with a function that receives a `ToolContext` and returns a `Tool` (`view2d/tools/tool.ts`), and add it to `TOOLS` in `view2d/tools/index.ts`. The toolbar button, the shortcut, the pointer in millimetres, panning and zooming come with it. What it draws on the plan goes in an overlay component, which gets the tool and the view. `SnapMarker` and `LengthLabel` can be used there.
 
+HTML such as fields goes in a `panel` component, which gets the tool and the view and emits `done` to give the keyboard back to the plan. `MeasureField` is a field for a length.
+
+**The selection.** `store.selection` is a list of `{ kind, id }` and `store.select(...)` replaces it. It holds only what still exists, and it is not part of undo. To add a kind, such as an opening or an item:
+
+1. Add it to `SelectionKind` in `model/selection.ts` and its rules to `KINDS`: its ids, what is under the pointer and what is inside a rectangle. The order of `KINDS` is the order in which the pointer finds them.
+2. Say in `moveSelected` and `removeSelected` how it moves and how it is removed. If it snaps in its own way, add that to `snapMove`.
+3. Draw its highlight in `view2d/tools/SelectOverlay.vue` and its fields in `SelectPanel.vue`.
+
+Clicks, Shift, the rectangle, dragging, Escape, the arrow keys, Delete and undo then work for it.
+
 **Snapping.** `snap()` in `model/snapping.ts` turns a pointer position into a point. A snap source is a function that returns a point or nothing, and the first one in `SNAP_SOURCES` that finds something wins. To add a source for one tool only, pass a list of your own to `snap()`. Leave what is being dragged out of the plan you pass, or it snaps to itself.
 
 **Walls.** `drawWall`, `splitWall` and `cornerAt` are in `model/walls.ts`. After a split the first part keeps the id and both parts keep all other fields. `wallOutlines` gives the shape of each wall at its real thickness, cut to fit at the corners.
+
+**What is attached to a wall.** Add a function to `WALL_FOLLOWERS` in `model/wallChanges.ts`. It hears of every wall that is changed, split, merged into another or removed, with the plan before and after, and returns the plan to go on with. That way it stays in the same undo step. Rules that change walls have to report it with `reportWallChange`. `splitWall`, `moveCorners`, `setWallSize` and `removeWalls` already do.
 
 ## How a home is saved
 

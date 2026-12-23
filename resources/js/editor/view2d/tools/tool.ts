@@ -12,13 +12,26 @@ export type PlanPointer = {
     plan: Point;
     /** Alt is held, which turns snapping off. */
     alt: boolean;
+    shift: boolean;
+    /** The length of a wall under the pointer, and its centre on the plan. */
+    label?: { wallId: string; centre: Point };
     /** Milliseconds, to recognise a double click. */
     time: number;
 };
 
 /** What a tool may use. */
 export type ToolContext = {
-    store: Pick<HomeStore, 'plan' | 'items' | 'run' | 'undo' | 'redo'>;
+    store: Pick<
+        HomeStore,
+        | 'plan'
+        | 'items'
+        | 'run'
+        | 'undo'
+        | 'redo'
+        | 'cancel'
+        | 'selection'
+        | 'select'
+    >;
     settings: HomeSettings;
     view: { readonly value: View };
     /** Move the plan until a point of it is at a point of the screen. */
@@ -34,6 +47,8 @@ export type ToolHint = { text: string; isProblem?: boolean };
  */
 export type Tool = {
     hint?: ComputedRef<ToolHint>;
+    /** Takes the place of the cursor in the definition. */
+    cursor?: ComputedRef<string>;
     pointerDown?: (pointer: PlanPointer) => void;
     pointerMove?: (pointer: PlanPointer) => void;
     pointerUp?: (pointer: PlanPointer) => void;
@@ -54,8 +69,15 @@ export type ToolDefinition = {
     shortcut: string;
     cursor: string;
     create: (context: ToolContext) => Tool;
-    /** Draws inside the SVG, on top of the plan. Gets `tool` and `view`. */
+    /** Draws inside the SVG, on top of the plan. Gets `tool`, `view` and `plan`. */
     overlay?: Component;
+    /**
+     * HTML over the plan, such as fields. Gets `tool` and `view`, and emits
+     * `done` to give the keyboard back to the plan.
+     */
+    panel?: Component;
+    /** The lengths beside the walls can be clicked. */
+    clicksLengths?: boolean;
     /** Dragging with the left button moves the plan. */
     pans?: boolean;
 };

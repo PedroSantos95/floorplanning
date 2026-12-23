@@ -10,6 +10,7 @@ const {
     away,
     offset,
     active = false,
+    wallId,
 } = defineProps<{
     /** The two ends of the measured line, in pixels. */
     start: Point;
@@ -20,6 +21,8 @@ const {
     /** Pixels between the line and the label. */
     offset: number;
     active?: boolean;
+    /** Set when the length of this wall can be clicked. */
+    wallId?: string;
 }>();
 
 const HEIGHT = 20;
@@ -54,7 +57,8 @@ const centre = computed(() => {
 
 <template>
     <g
-        class="pointer-events-none"
+        :class="wallId ? 'cursor-text' : 'pointer-events-none'"
+        :data-length-of="wallId"
         :transform="`translate(${centre.x} ${centre.y})`"
     >
         <rect

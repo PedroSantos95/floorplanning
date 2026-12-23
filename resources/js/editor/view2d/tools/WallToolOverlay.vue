@@ -8,6 +8,9 @@ import LengthLabel from '@/editor/view2d/LengthLabel.vue';
 import SnapMarker from '@/editor/view2d/SnapMarker.vue';
 import type { WallTool } from '@/editor/view2d/tools/wallTool';
 
+// Every overlay also gets the plan, which this one does not need.
+defineOptions({ inheritAttrs: false });
+
 const { tool, view } = defineProps<{ tool: WallTool; view: View }>();
 
 const preview = computed(() => {

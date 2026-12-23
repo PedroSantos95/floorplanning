@@ -17,7 +17,7 @@ import type { HomeStore } from '@/editor/store/homeStore';
 import ToolbarButton from '@/editor/ToolbarButton.vue';
 import PlanGrid from '@/editor/view2d/PlanGrid.vue';
 import ScaleBar from '@/editor/view2d/ScaleBar.vue';
-import { HAND_TOOL, TOOLS, WALL_TOOL } from '@/editor/view2d/tools';
+import { SELECT_TOOL, TOOLS, WALL_TOOL } from '@/editor/view2d/tools';
 import type { PlanPointer, ToolDefinition } from '@/editor/view2d/tools/tool';
 import { useViewport } from '@/editor/view2d/useViewport';
 import WallLayer from '@/editor/view2d/WallLayer.vue';
@@ -39,7 +39,7 @@ const { view, target, size, pan, zoom, fit, glide } = useViewport(
 
 /** The active tool, made anew every time the user picks one. */
 const active = shallowRef(
-    start(plan.value.walls.length === 0 ? WALL_TOOL : HAND_TOOL),
+    start(plan.value.walls.length === 0 ? WALL_TOOL : SELECT_TOOL),
 );
 
 function start(definition: ToolDefinition) {
@@ -85,7 +85,7 @@ const isSpaceHeld = shallowRef(false);
 const pannedFrom = shallowRef<{ pointerId: number; screen: Point }>();
 
 /** The last place of the pointer over the plan. */
-let last: { screen: Point; alt: boolean; time: number } | undefined;
+let last: Omit<PlanPointer, 'plan'> | undefined;
 let toolPointerId: number | undefined;
 
 const cursor = computed(() =>
@@ -93,7 +93,7 @@ const cursor = computed(() =>
         ? 'grabbing'
         : isSpaceHeld.value
           ? 'grab'
-          : active.value.definition.cursor,
+          : (active.value.tool.cursor?.value ?? active.value.definition.cursor),
 );
 
 function readPointer(event: PointerEvent): PlanPointer {
@@ -102,10 +102,31 @@ function readPointer(event: PointerEvent): PlanPointer {
     last = {
         screen: { x: event.clientX - box.left, y: event.clientY - box.top },
         alt: event.altKey,
+        shift: event.shiftKey,
         time: event.timeStamp,
+        label: readLabel(event.target, box),
     };
 
     return { ...last, plan: toPlan(target.value, last.screen) };
+}
+
+function readLabel(target: EventTarget | null, box: DOMRect) {
+    const label =
+        target instanceof Element && target.closest('[data-length-of]');
+
+    if (!label) {
+        return undefined;
+    }
+
+    const { x, y, width, height } = label.getBoundingClientRect();
+
+    return {
+        wallId: label.getAttribute('data-length-of')!,
+        centre: toPlan(view.value, {
+            x: x + width / 2 - box.left,
+            y: y + height / 2 - box.top,
+        }),
+    };
 }
 
 /** Tell the tool where the pointer is when only the plan or Alt has moved. */
@@ -234,7 +255,7 @@ function useKey(event: KeyboardEvent): boolean {
     }
 
     if (key === 'escape') {
-        pick(HAND_TOOL);
+        pick(SELECT_TOOL);
 
         return true;
     }
@@ -310,16 +331,31 @@ onBeforeUnmount(() => {
         >
             <template v-if="size.width">
                 <PlanGrid :view="view" :size="size" />
-                <WallLayer :plan="plan" :view="view" :size="size" />
+                <WallLayer
+                    :plan="plan"
+                    :view="view"
+                    :size="size"
+                    :clicks-lengths="active.definition.clicksLengths"
+                />
                 <component
                     :is="active.definition.overlay"
                     v-if="active.definition.overlay"
                     :key="active.definition.id"
                     :tool="active.tool"
                     :view="view"
+                    :plan="plan"
                 />
             </template>
         </svg>
+
+        <component
+            :is="active.definition.panel"
+            v-if="active.definition.panel && size.width"
+            :key="active.definition.id"
+            :tool="active.tool"
+            :view="view"
+            @done="focusPlan"
+        />
 
         <div
             role="toolbar"

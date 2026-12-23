@@ -39,6 +39,8 @@ export type SnapContext = {
     plan: Plan;
     /** The fixed end of the wall being drawn or changed. */
     from?: Point;
+    /** The fixed ends of the walls at a corner that has several. */
+    neighbours?: Point[];
     /** How far the pointer is pulled, in millimetres at the current zoom. */
     tolerance: number;
 };
@@ -135,8 +137,28 @@ const snapToWall: SnapSource = ({ pointer, plan, from, tolerance }) => {
  * Follow the nearest multiple of 45 degrees from the fixed end. On the way,
  * stop level with another corner, which makes it easy to close a room.
  */
-const snapToDirection: SnapSource = ({ pointer, plan, from, tolerance }) => {
-    if (!from || distance(from, pointer) === 0) {
+const snapToDirection: SnapSource = (context) =>
+    context.from && followDirection(context, context.from, ANGLE_TOLERANCE);
+
+/**
+ * The same for a corner between several walls. It is only pulled from nearby,
+ * or two walls would hold the corner where it is.
+ */
+const snapToNeighbour: SnapSource = (context) =>
+    context.neighbours
+        ?.flatMap((from) => followDirection(context, from, 0) ?? [])
+        .sort(
+            (a, b) =>
+                distance(a.point, context.pointer) -
+                distance(b.point, context.pointer),
+        )[0];
+
+function followDirection(
+    { pointer, plan, tolerance }: SnapContext,
+    from: Point,
+    angle: number,
+): Snap | undefined {
+    if (distance(from, pointer) === 0) {
         return undefined;
     }
 
@@ -149,7 +171,7 @@ const snapToDirection: SnapSource = ({ pointer, plan, from, tolerance }) => {
     const onLine = add(from, scale(towards, length));
     const away = distance(pointer, onLine);
 
-    if (away > Math.max(tolerance, Math.tan(ANGLE_TOLERANCE) * length)) {
+    if (away > Math.max(tolerance, Math.tan(angle) * length)) {
         return undefined;
     }
 
@@ -187,7 +209,46 @@ const snapToDirection: SnapSource = ({ pointer, plan, from, tolerance }) => {
     const point = pointAt(from, towards, roundTo(length, STEP));
 
     return { point, kind: 'direction', guides: [{ start: from, end: point }] };
-};
+}
+
+/**
+ * For a wall that moves sideways. `origin` is a point on the wall before the
+ * move and `normal` the way it moves. It stops in line with other corners.
+ */
+export function snapSideways(origin: Point, normal: Point): SnapSource {
+    return ({ pointer, plan, tolerance }) => {
+        const offset = dot(subtract(pointer, origin), normal);
+        const [level] = plan.vertices
+            .map((corner) => ({
+                corner,
+                reach: dot(subtract(corner, origin), normal),
+            }))
+            .filter(({ reach }) => Math.abs(reach - offset) <= tolerance)
+            .sort(
+                (a, b) =>
+                    Math.abs(a.reach - offset) - Math.abs(b.reach - offset) ||
+                    distance(a.corner, pointer) - distance(b.corner, pointer),
+            );
+        const point = pointAt(
+            origin,
+            normal,
+            level ? level.reach : roundTo(offset, STEP),
+        );
+
+        return {
+            point,
+            kind: level ? 'aligned' : 'direction',
+            guides: level
+                ? [
+                      {
+                          start: { x: level.corner.x, y: level.corner.y },
+                          end: point,
+                      },
+                  ]
+                : [],
+        };
+    };
+}
 
 /** Put a first point level with other corners. */
 const snapToLevel: SnapSource = ({ pointer, plan, from, tolerance }) => {
@@ -227,6 +288,7 @@ export const SNAP_SOURCES: readonly SnapSource[] = [
     snapToWall,
     snapToDirection,
     snapToLevel,
+    snapToNeighbour,
 ];
 
 /** Where the pointer ends up. */

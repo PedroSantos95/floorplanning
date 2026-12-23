@@ -9,6 +9,25 @@ const FACTORS = { mm: 1, cm: 10, m: 1000 };
  * decimal sign or below 100 is in metres and any other is in millimetres.
  */
 export function parseLength(text: string): number | undefined {
+    return parse(text, (value, hasDecimals) =>
+        hasDecimals || value < FIRST_MILLIMETRES ? 'm' : 'mm',
+    );
+}
+
+/**
+ * Read a thickness. Without a unit, a number from 1 to below 100 is in
+ * centimetres, a smaller one in metres and a larger one in millimetres.
+ */
+export function parseThickness(text: string): number | undefined {
+    return parse(text, (value) =>
+        value < 1 ? 'm' : value < FIRST_MILLIMETRES ? 'cm' : 'mm',
+    );
+}
+
+function parse(
+    text: string,
+    guess: (value: number, hasDecimals: boolean) => keyof typeof FACTORS,
+): number | undefined {
     const [, digits, unit] =
         /^\s*(\d+[.,]?\d*|[.,]\d+)\s*(mm|cm|m)?\s*$/i.exec(text) ?? [];
 
@@ -17,9 +36,11 @@ export function parseLength(text: string): number | undefined {
     }
 
     const value = Number(digits.replace(',', '.'));
-    const guess = /[.,]/.test(digits) || value < FIRST_MILLIMETRES ? 'm' : 'mm';
     const factor =
-        FACTORS[(unit?.toLowerCase() ?? guess) as keyof typeof FACTORS];
+        FACTORS[
+            (unit?.toLowerCase() ??
+                guess(value, /[.,]/.test(digits))) as keyof typeof FACTORS
+        ];
 
     return Math.round(value * factor) || undefined;
 }

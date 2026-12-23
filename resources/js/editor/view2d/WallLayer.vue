@@ -15,10 +15,12 @@ import { wallOutlines } from '@/editor/model/wallOutlines';
 import { wallSegments } from '@/editor/model/walls';
 import LengthLabel from '@/editor/view2d/LengthLabel.vue';
 
-const { plan, view, size } = defineProps<{
+const { plan, view, size, clicksLengths } = defineProps<{
     plan: Plan;
     view: View;
     size: Size;
+    /** The lengths react to the pointer. */
+    clicksLengths?: boolean;
 }>();
 
 /** Labels stay this far inside the screen when a wall runs off it. */
@@ -109,6 +111,7 @@ const labels = computed(() => {
             v-for="{ id, ...label } in labels"
             :key="id"
             v-bind="label"
+            :wall-id="clicksLengths ? id : undefined"
             :away="centre && toScreen(view, centre)"
             data-test="wall-length"
         />

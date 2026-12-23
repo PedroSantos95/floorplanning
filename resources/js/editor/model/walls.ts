@@ -9,6 +9,7 @@ import {
 } from './geometry.ts';
 import limits from './limits.json' with { type: 'json' };
 import type { Plan, Vertex, Wall } from './plan.ts';
+import { reportWallChange } from './wallChanges.ts';
 
 /** The shortest wall that can be drawn or left over by a split. */
 export const MIN_WALL_LENGTH = 50;
@@ -18,7 +19,7 @@ export const MIN_WALL_LENGTH = 50;
  * on it. It only absorbs the rounding to whole millimetres. Pulling the
  * pointer to a corner further away is the job of `snapping.ts`.
  */
-const SAME_PLACE = 1;
+export const SAME_PLACE = 1;
 
 /** Why a wall was not drawn. */
 export type WallRefusal =
@@ -39,7 +40,7 @@ export type DrawnWall = {
 /** Makes the ids of new corners and walls. Tests pass their own. */
 export type NewId = () => string;
 
-const randomId: NewId = () => crypto.randomUUID();
+export const randomId: NewId = () => crypto.randomUUID();
 
 /** Look up corners by id. */
 export function cornersById(plan: Plan): Map<string, Vertex> {
@@ -68,17 +69,24 @@ export function splitWall(
     cornerId: string,
     newId: NewId = randomId,
 ): Plan {
-    return {
+    const rest = newId();
+    const split = {
         ...plan,
         walls: plan.walls.flatMap((wall) =>
             wall.id === wallId
                 ? [
                       { ...wall, end: cornerId },
-                      { ...wall, id: newId(), start: cornerId },
+                      { ...wall, id: rest, start: cornerId },
                   ]
                 : [wall],
         ),
     };
+
+    return reportWallChange(plan, split, {
+        type: 'split',
+        wallId,
+        newId: rest,
+    });
 }
 
 /**
@@ -196,7 +204,7 @@ export function drawWall(
         : { plan: result, start, end, closedLoop };
 }
 
-function isInside({ x, y }: Point): boolean {
+export function isInside({ x, y }: Point): boolean {
     const { min, max } = limits.coordinate;
 
     return Math.min(x, y) >= min && Math.max(x, y) <= max;
