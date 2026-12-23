@@ -21,6 +21,14 @@ const marker = computed(
             corner: { shape: 'M-7-7H7V7H-7Z', name: t('editor.snap_corner') },
             middle: { shape: 'M0-8L8 6H-8Z', name: t('editor.snap_middle') },
             wall: { shape: 'M0-8L8 0L0 8L-8 0Z', name: t('editor.snap_wall') },
+            itemCorner: {
+                shape: 'M-7-7H7V7H-7Z',
+                name: t('editor.snap_item_corner'),
+            },
+            itemEdge: {
+                shape: 'M0-8L8 0L0 8L-8 0Z',
+                name: t('editor.snap_item_edge'),
+            },
             aligned: {
                 shape: 'M-6 0H6M0-6V6',
                 name: t('editor.snap_aligned'),

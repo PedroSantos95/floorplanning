@@ -31,13 +31,15 @@ final class PlanDocument implements HomeDocument
         [$firstYear, $lastYear] = Limits::range('sunYear');
 
         return [
-            'plan' => ['required', 'array:schema,vertices,walls,openings,rooms,sun'],
+            'plan' => ['required', 'array:schema,vertices,walls,openings,rooms,sun,measurements'],
             'plan.schema' => ['required', 'integer:strict', 'in:'.self::SCHEMA],
             'plan.vertices' => ['present', 'list', 'max:'.Limits::count('vertices')],
             'plan.walls' => ['present', 'list', 'max:'.Limits::count('walls')],
             'plan.openings' => ['present', 'list', 'max:'.Limits::count('openings')],
             // Plans from before rooms had names do not have it.
             'plan.rooms' => ['sometimes', 'list', 'max:'.Limits::count('rooms')],
+            // Missing until something is measured.
+            'plan.measurements' => ['sometimes', 'list', 'max:'.Limits::count('measurements')],
             // Holds only what the user has set, so every value may be missing.
             // An empty object would come back from the database as a list.
             'plan.sun' => ['sometimes', 'array:northDeg,latitude,longitude,date,timeMinutes', 'min:1'],
@@ -87,6 +89,16 @@ final class PlanDocument implements HomeDocument
                 'y' => Limits::millimetres('coordinate'),
                 'name' => ['required', 'string', 'max:'.Limits::count('roomName')],
             ],
+            'plan.measurements' => [
+                '' => ['array:id,start,end'],
+                'id' => ['required', 'string', 'uuid'],
+                'start' => ['required', 'array:x,y'],
+                'start.x' => Limits::millimetres('coordinate'),
+                'start.y' => Limits::millimetres('coordinate'),
+                'end' => ['required', 'array:x,y'],
+                'end.x' => Limits::millimetres('coordinate'),
+                'end.y' => Limits::millimetres('coordinate'),
+            ],
         ];
     }
 
@@ -97,7 +109,14 @@ final class PlanDocument implements HomeDocument
             ...DuplicateIds::problems('plan.walls', $document['walls']),
             ...DuplicateIds::problems('plan.openings', $document['openings']),
             ...DuplicateIds::problems('plan.rooms', $document['rooms'] ?? []),
+            ...DuplicateIds::problems('plan.measurements', $document['measurements'] ?? []),
         ];
+
+        foreach ($document['measurements'] ?? [] as $index => ['start' => $start, 'end' => $end]) {
+            if ($start['x'] === $end['x'] && $start['y'] === $end['y']) {
+                $problems["plan.measurements.{$index}.end"] = __('homes.invalid_measurement');
+            }
+        }
 
         $vertices = array_column($document['vertices'], null, 'id');
 

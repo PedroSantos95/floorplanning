@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import {
     formatCentimetres,
     formatDegrees,
+    formatDistance,
     formatExactLength,
     formatRoundLength,
 } from '@/editor/format';
@@ -23,6 +24,7 @@ import MeasureField from '@/editor/MeasureField.vue';
 import { distance } from '@/editor/model/geometry';
 import { ITEM_AXES } from '@/editor/model/itemSize';
 import limits from '@/editor/model/limits.json';
+import { lengthOf } from '@/editor/model/measurements';
 import type { View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
 import MovingEndButton from '@/editor/view2d/tools/MovingEndButton.vue';
@@ -91,6 +93,18 @@ const openingFields = computed(() =>
 
 const areDoors = computed(() =>
     openings.value.every(({ type }) => type === 'door'),
+);
+
+const measurements = computed(() => tool.measurements.value);
+
+const measurementsTitle = computed(() =>
+    measurements.value.length === 1
+        ? t('editor.selected_measurement', {
+              length: formatDistance(lengthOf(measurements.value[0])),
+          })
+        : t('editor.selected_measurements', {
+              count: measurements.value.length,
+          }),
 );
 
 const items = computed(() => tool.items.value);
@@ -225,10 +239,15 @@ function remove() {
     </div>
 
     <section
-        v-if="count > 0 || openings.length > 0 || items.length > 0"
+        v-if="
+            count > 0 ||
+            openings.length > 0 ||
+            items.length > 0 ||
+            measurements.length > 0
+        "
         :aria-label="t('editor.selection')"
         data-test="selection-panel"
-        class="absolute top-3 right-3 grid w-64 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm @max-[58rem]:top-16 @max-3xl:left-3 @max-3xl:w-auto @md:@max-3xl:grid-cols-2"
+        class="absolute top-3 right-3 grid w-64 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm @max-[75rem]:top-16 @max-3xl:left-3 @max-3xl:w-auto @md:@max-3xl:grid-cols-2"
     >
         <template v-if="count > 0">
             <h2 class="font-medium">
@@ -424,6 +443,13 @@ function remove() {
                 </Button>
             </div>
         </template>
+        <h2
+            v-if="measurements.length > 0"
+            class="font-medium"
+            data-test="measurements-title"
+        >
+            {{ measurementsTitle }}
+        </h2>
         <Button
             type="button"
             variant="outline"

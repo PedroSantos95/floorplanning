@@ -34,7 +34,9 @@ defineProps<{
                 class="aria-pressed:bg-sky-600 aria-pressed:text-white"
             >
                 <component :is="icon" :class="iconClass" />
-                <span v-if="labelled" class="@max-3xl:hidden">{{ name }}</span>
+                <span v-if="labelled" class="@max-[58rem]:hidden">{{
+                    name
+                }}</span>
             </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom">

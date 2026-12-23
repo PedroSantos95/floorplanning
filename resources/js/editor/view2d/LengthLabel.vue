@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Bounds, Point } from '@/editor/model/geometry';
-import { LABEL_HEIGHT, placeLabel } from '@/editor/view2d/placeLabel';
+import {
+    LABEL_HEIGHT,
+    labelWidth,
+    placeLabel,
+} from '@/editor/view2d/placeLabel';
 
 const {
     start,
@@ -12,6 +16,8 @@ const {
     offset,
     active = false,
     wallId,
+    measured = false,
+    measurementId,
 } = defineProps<{
     /** The two ends of the measured line, in pixels. */
     start: Point;
@@ -26,9 +32,13 @@ const {
     active?: boolean;
     /** Set when the length of this wall can be clicked. */
     wallId?: string;
+    /** The colour of a measurement. */
+    measured?: boolean;
+    /** Set when this measurement can be clicked. */
+    measurementId?: string;
 }>();
 
-const width = computed(() => text.length * 7 + 10);
+const width = computed(() => labelWidth(text));
 
 const centre = computed(() =>
     placeLabel({ start, end, width: width.value, offset, away, avoid }),
@@ -37,8 +47,15 @@ const centre = computed(() =>
 
 <template>
     <g
-        :class="wallId ? 'cursor-text' : 'pointer-events-none'"
+        :class="
+            wallId
+                ? 'cursor-text'
+                : measurementId
+                  ? 'cursor-pointer'
+                  : 'pointer-events-none'
+        "
         :data-length-of="wallId"
+        :data-measurement="measurementId"
         :transform="`translate(${centre.x} ${centre.y})`"
     >
         <rect
@@ -54,7 +71,13 @@ const centre = computed(() =>
             text-anchor="middle"
             dominant-baseline="central"
             class="text-xs font-medium tabular-nums"
-            :class="active ? 'fill-white' : 'fill-foreground'"
+            :class="
+                active
+                    ? 'fill-white'
+                    : measured
+                      ? 'fill-violet-700 dark:fill-violet-300'
+                      : 'fill-foreground'
+            "
         >
             {{ text }}
         </text>

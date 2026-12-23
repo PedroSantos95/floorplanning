@@ -5,6 +5,7 @@
     "openings": 1000,
     "rooms": 1000,
     "roomName": 60,
+    "measurements": 500,
     "items": 1000,
     "variants": 20,
     "dismissals": 500,

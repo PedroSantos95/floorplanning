@@ -31,6 +31,16 @@ export function formatExactLength(millimetres: number): string {
     });
 }
 
+/**
+ * A measured distance: centimetres below one metre and metres with two decimals
+ * from there, such as `81.5 cm` and `4.10 m`.
+ */
+export function formatDistance(millimetres: number): string {
+    const whole = Math.round(millimetres);
+
+    return whole < 1000 ? formatCentimetres(whole) : formatLength(whole);
+}
+
 /** A length as centimetres, down to the millimetre, such as `81.5 cm`. */
 export function formatCentimetres(millimetres: number): string {
     return t('editor.centimetres', { value: millimetres / 10 });

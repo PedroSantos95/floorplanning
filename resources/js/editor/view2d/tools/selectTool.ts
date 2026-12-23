@@ -22,6 +22,12 @@ import {
     subtract,
 } from '../../model/geometry.ts';
 import type { Item, Placement } from '../../model/items.ts';
+import type { MeasurementEnd } from '../../model/measurements.ts';
+import {
+    measurementsOf,
+    moveMeasurementEnd,
+} from '../../model/measurements.ts';
+import { snapMeasure } from '../../model/measureSnap.ts';
 import type { ItemAxis } from '../../model/itemSize.ts';
 import {
     isSameSize,
@@ -49,7 +55,7 @@ import {
     setOpeningSize,
     wallNear,
 } from '../../model/openings.ts';
-import type { Opening, Plan, Wall } from '../../model/plan.ts';
+import type { Measurement, Opening, Plan, Wall } from '../../model/plan.ts';
 import type { ItemSide } from '../../model/resizeSide.ts';
 import {
     axisOf,
@@ -69,6 +75,7 @@ import {
     isSame,
     moveSelected,
     onlyItem,
+    onlyMeasurement,
     onlyOpening,
     onlyWall,
     removeSelected,
@@ -96,6 +103,8 @@ const SIDE_HANDLE_PIXELS = 9;
 /** On a small item the handles stand off, so that it can still be dragged. */
 const SIDE_HANDLE_LEAST_PIXELS = 18;
 export const TURN_STEP = 15;
+/** Around the ends of a selected measurement. */
+const END_PIXELS = 9;
 
 const NUDGE = 10;
 const LARGE_NUDGE = 100;
@@ -120,6 +129,9 @@ export type SelectTool = Tool & {
     openings: ComputedRef<Opening[]>;
     /** The selected items. */
     items: ComputedRef<Item[]>;
+    /** The selected measurements. Both ends of a single one can be dragged. */
+    measurements: ComputedRef<Measurement[]>;
+    hoveredMeasurement: ComputedRef<Measurement | undefined>;
     nameOf: (item: Item) => string;
     /** Where the handle is that turns the item, when only one is selected. */
     turnHandle: ComputedRef<Point | undefined>;
@@ -193,6 +205,14 @@ type Press = {
         group: symbol;
         isMoving: boolean;
     };
+    /** Set when an end of a measurement was pressed. */
+    stretch?: {
+        measurement: Measurement;
+        end: MeasurementEnd;
+        base: Plan;
+        group: symbol;
+        isMoving: boolean;
+    };
     isBox?: boolean;
 };
 
@@ -244,6 +264,31 @@ export function createSelectTool({
         return store.items.value.filter(({ id }) => ids.has(id));
     });
 
+    const measurements = computed(() => {
+        const ids = idsOf(selection.value, 'measurement');
+
+        return measurementsOf(store.plan.value).filter(({ id }) => ids.has(id));
+    });
+
+    /** The end of the selected measurement under the pointer. */
+    const endAt = (at: PlanPointer): MeasurementEnd | undefined => {
+        const [one] = measurements.value;
+
+        if (!onlyMeasurement(selection.value) || !one) {
+            return undefined;
+        }
+
+        // A short one leaves its middle third free, so that it can be moved.
+        const reach = Math.min(
+            END_PIXELS / view.value.scale,
+            distance(one.start, one.end) / 3,
+        );
+
+        return (['start', 'end'] as const).find(
+            (end) => distance(one[end], at.plan) <= reach,
+        );
+    };
+
     /** Millimetres from the middle of an item to the handles of its sides. */
     const leastAway = () => SIDE_HANDLE_LEAST_PIXELS / view.value.scale;
 
@@ -282,6 +327,10 @@ export function createSelectTool({
         distance(handle.value, at.plan) * view.value.scale <= HANDLE_PIXELS;
 
     const hitAt = (at: PlanPointer): Selected | undefined => {
+        if (at.label?.of === 'measurement') {
+            return { kind: 'measurement', id: at.label.id };
+        }
+
         const hit = findAt(documents(), at.plan, 1 / view.value.scale);
 
         if (!at.label) {
@@ -305,7 +354,8 @@ export function createSelectTool({
         return pointer.value &&
             !press.value &&
             !isOnHandle(pointer.value) &&
-            !sideAt(pointer.value)
+            !sideAt(pointer.value) &&
+            !endAt(pointer.value)
             ? hitAt(pointer.value)
             : undefined;
     });
@@ -327,6 +377,14 @@ export function createSelectTool({
 
         return store.plan.value.openings.filter(({ id }) => ids.has(id));
     });
+
+    const hoveredMeasurement = computed(() =>
+        hovered.value?.kind === 'measurement'
+            ? measurementsOf(store.plan.value).find(
+                  ({ id }) => id === hovered.value?.id,
+              )
+            : undefined,
+    );
 
     const namedRoom = computed(
         () => namingAt.value && roomAt(store.plan.value, namingAt.value),
@@ -363,6 +421,10 @@ export function createSelectTool({
             return { text: t('editor.item_turning') };
         }
 
+        if (press.value?.stretch) {
+            return { text: t('editor.measure_end') };
+        }
+
         if (press.value?.drag || press.value?.resize) {
             return { text: t('editor.select_dragging') };
         }
@@ -379,7 +441,8 @@ export function createSelectTool({
             return {
                 text:
                     store.plan.value.walls.length === 0 &&
-                    store.items.value.length === 0
+                    store.items.value.length === 0 &&
+                    measurementsOf(store.plan.value).length === 0
                         ? t('editor.select_empty')
                         : t('editor.select_start'),
             };
@@ -392,7 +455,9 @@ export function createSelectTool({
                   ? t('editor.select_opening')
                   : onlyItem(selection.value)
                     ? t('editor.select_item')
-                    : t('editor.select_some'),
+                    : onlyMeasurement(selection.value)
+                      ? t('editor.select_measurement')
+                      : t('editor.select_some'),
         };
     });
 
@@ -619,6 +684,38 @@ export function createSelectTool({
         }
     };
 
+    /** Move one end of a measurement, with the same snapping as a new one. */
+    const stretchTo = (at: PlanPointer) => {
+        const { at: grabbed, stretch } = press.value!;
+        const { measurement, end, base, group } = stretch!;
+        const found = snapMeasure({
+            pointer: add(measurement[end], subtract(at.plan, grabbed.plan)),
+            from: measurement[end === 'start' ? 'end' : 'start'],
+            plan: base,
+            items: store.items.value,
+            tolerance: SNAP_PIXELS / view.value.scale,
+            isStraight: at.shift,
+            isFree: at.alt,
+        });
+        const moved = moveMeasurementEnd(
+            base,
+            measurement.id,
+            end,
+            found.point,
+        );
+
+        if ('refused' in moved) {
+            snapped.value = undefined;
+            refuse(moved.refused);
+
+            return;
+        }
+
+        problem.value = undefined;
+        snapped.value = found;
+        store.run(() => moved, group);
+    };
+
     const drag = (at: PlanPointer) => {
         const { at: grabbed, drag: current } = press.value!;
         const { base, selection: dragged, group } = current!;
@@ -700,6 +797,19 @@ export function createSelectTool({
             return;
         }
 
+        if (pressed.stretch) {
+            const { stretch } = pressed;
+
+            stretch.isMoving ||=
+                distance(at.screen, pressed.at.screen) >= DRAG_PIXELS;
+
+            if (stretch.isMoving) {
+                stretchTo(at);
+            }
+
+            return;
+        }
+
         if (
             !pressed.drag &&
             !pressed.isBox &&
@@ -730,7 +840,10 @@ export function createSelectTool({
 
     /** What the pointer is changing. */
     const changing = () =>
-        press.value?.drag ?? press.value?.turn ?? press.value?.resize;
+        press.value?.drag ??
+        press.value?.turn ??
+        press.value?.resize ??
+        press.value?.stretch;
 
     /** Nothing else may change the home in the middle of these. */
     const isBusy = () => !!(changing() || press.value?.isBox);
@@ -860,6 +973,8 @@ export function createSelectTool({
         namingAt,
         stopTyping,
         items,
+        measurements,
+        hoveredMeasurement,
         nameOf,
         sideHandles,
         resizing: computed(() => {
@@ -974,6 +1089,13 @@ export function createSelectTool({
 
             if (side && items.value[0]) {
                 return resizeCursor(outwards(items.value[0], side));
+            }
+
+            if (
+                press.value?.stretch ||
+                (!press.value && pointer.value && endAt(pointer.value))
+            ) {
+                return 'crosshair';
             }
 
             const target = hovered.value;
@@ -1124,6 +1246,24 @@ export function createSelectTool({
             }
 
             const before = selection.value;
+            const end = endAt(at);
+
+            if (end) {
+                press.value = {
+                    at,
+                    before,
+                    stretch: {
+                        measurement: measurements.value[0],
+                        end,
+                        base: store.plan.value,
+                        group: Symbol('stretch'),
+                        isMoving: false,
+                    },
+                };
+
+                return;
+            }
+
             const hit = hitAt(at);
 
             press.value = { at, hit, before };
@@ -1147,6 +1287,7 @@ export function createSelectTool({
                 pressed.drag ||
                 pressed.turn ||
                 pressed.resize ||
+                pressed.stretch ||
                 pressed.isBox
             ) {
                 return;
@@ -1159,7 +1300,7 @@ export function createSelectTool({
             if (label?.of === 'wall') {
                 store.select([{ kind: 'wall', id: label.wallId }]);
                 typingAt.value = label.centre;
-            } else if (label) {
+            } else if (label?.of === 'room') {
                 store.select([]);
                 namingAt.value = label.centre;
             } else if (!hit) {

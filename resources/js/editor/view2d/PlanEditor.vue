@@ -18,9 +18,11 @@ import { boundsOf, roundPoint, subtract } from '@/editor/model/geometry';
 import type { Item } from '@/editor/model/items';
 import { newItem } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
+import { measurementsOf } from '@/editor/model/measurements';
 import type { HomeSettings, Plan } from '@/editor/model/plan';
 import { imageCorners } from '@/editor/model/planImage';
 import { roomsOf, totalArea } from '@/editor/model/rooms';
+import { idsOf } from '@/editor/model/selection';
 import type { SnappedItem } from '@/editor/model/snapItem';
 import { snapItem } from '@/editor/model/snapItem';
 import type { Snap } from '@/editor/model/snapping';
@@ -82,11 +84,19 @@ const container = useTemplateRef<HTMLDivElement>('container');
 const { items, planImage, canUndo, canRedo, snaps } = store;
 const { preview: detected } = detection;
 
-/** The plan that is drawn. It stays the same while only the sun moves. */
+/** The plan that is drawn. The sun and measurements do not make it a new one. */
 const plan = computed<Plan>((before) =>
     before && hasSameShape(before, store.plan.value)
         ? before
         : store.plan.value,
+);
+
+const measurements = computed(() => measurementsOf(store.plan.value));
+
+const selectedMeasurements = computed(() =>
+    active.value.definition === SELECT_TOOL
+        ? idsOf(store.selection.value, 'measurement')
+        : undefined,
 );
 
 const models = new Map(library.map((model) => [model.id, model]));
@@ -219,7 +229,7 @@ const hintIsProblem = computed(() => hint.value.isProblem === true);
 const isSpaceHeld = shallowRef(false);
 const pannedFrom = shallowRef<{ pointerId: number; screen: Point }>();
 
-/** The last place of the pointer over the plan, with the real Alt key. */
+/** The last place of the pointer over the plan, with the real Alt and Shift. */
 let last: Omit<PlanPointer, 'plan'> | undefined;
 let toolPointerId: number | undefined;
 
@@ -257,10 +267,18 @@ function toolPointer(raw: Omit<PlanPointer, 'plan'>): PlanPointer {
 function readLabel(target: EventTarget | null, box: DOMRect) {
     const label =
         target instanceof Element &&
-        target.closest('[data-length-of], [data-room-label]');
+        target.closest(
+            '[data-length-of], [data-room-label], [data-measurement]',
+        );
 
     if (!label) {
         return undefined;
+    }
+
+    const measurementId = label.getAttribute('data-measurement');
+
+    if (measurementId) {
+        return { of: 'measurement', id: measurementId } as const;
     }
 
     const wallId = label.getAttribute('data-length-of');
@@ -275,7 +293,7 @@ function readLabel(target: EventTarget | null, box: DOMRect) {
         : ({ of: 'room', centre } as const);
 }
 
-/** Tell the tool where the pointer is when only the plan or Alt has moved. */
+/** Tell the tool where the pointer is when only the plan or a key has moved. */
 function resendPointer() {
     if (last && !pannedFrom.value) {
         active.value.tool.pointerMove?.(toolPointer(last));
@@ -472,7 +490,13 @@ function useKey(event: KeyboardEvent): boolean {
 
     if (key === 'alt') {
         // Without this, Windows moves the focus to the browser's menu.
-        return setAlt(true);
+        return holdKey({ alt: true });
+    }
+
+    if (key === 'shift') {
+        holdKey({ shift: true });
+
+        return false;
     }
 
     if (key === ' ') {
@@ -511,18 +535,20 @@ function useKey(event: KeyboardEvent): boolean {
 function onKeyUp(event: KeyboardEvent) {
     if (event.key === ' ') {
         isSpaceHeld.value = false;
-    } else if (event.key === 'Alt' && setAlt(false)) {
+    } else if (event.key === 'Shift') {
+        holdKey({ shift: false });
+    } else if (event.key === 'Alt' && holdKey({ alt: false })) {
         event.preventDefault();
     }
 }
 
 /** Returns true when the pointer is over the plan. */
-function setAlt(alt: boolean): boolean {
+function holdKey(keys: { alt?: boolean; shift?: boolean }): boolean {
     if (!last) {
         return false;
     }
 
-    last = { ...last, alt };
+    last = { ...last, ...keys };
     resendPointer();
 
     return true;
@@ -531,7 +557,7 @@ function setAlt(alt: boolean): boolean {
 /** The keys are let go somewhere else after switching windows. */
 function onBlur() {
     isSpaceHeld.value = false;
-    setAlt(false);
+    holdKey({ alt: false, shift: false });
 }
 
 onMounted(() => {
@@ -576,6 +602,8 @@ onBeforeUnmount(() => {
                     :view="view"
                     :size="size"
                     :clicks-labels="active.definition.clicksLabels"
+                    :measurements="measurements"
+                    :selected-measurements="selectedMeasurements"
                     :reach="
                         showsReach ? store.fitChecks.reach.value : undefined
                     "

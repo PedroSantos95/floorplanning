@@ -14,6 +14,7 @@ import {
     scale,
     subtract,
 } from './geometry.ts';
+import type { Item } from './items.ts';
 import type { Plan } from './plan.ts';
 import { MIN_WALL_LENGTH, wallSegments } from './walls.ts';
 
@@ -21,6 +22,8 @@ export type SnapKind =
     | 'corner'
     | 'middle'
     | 'wall'
+    | 'itemCorner'
+    | 'itemEdge'
     | 'aligned'
     | 'direction'
     | 'none';
@@ -37,6 +40,8 @@ export type SnapContext = {
     pointer: Point;
     /** Leave out whatever is being moved, or it snaps to itself. */
     plan: Plan;
+    /** For sources that snap to items. The sources for walls do not. */
+    items?: readonly Item[];
     /** The fixed end of the wall being drawn or changed. */
     from?: Point;
     /** The fixed ends of the walls at a corner that has several. */
@@ -316,7 +321,7 @@ export function withoutSnapping(pointer: Point): Snap {
     return { point: roundPoint(pointer), kind: 'none', guides: [] };
 }
 
-function nearest<T extends Point>(
+export function nearest<T extends Point>(
     pointer: Point,
     points: T[],
     reach: number,

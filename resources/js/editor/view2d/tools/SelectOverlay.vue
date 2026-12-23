@@ -13,6 +13,7 @@ import { toScreen } from '@/editor/model/viewport';
 import { wallOutlines } from '@/editor/model/wallOutlines';
 import { visibleName } from '@/editor/view2d/itemNames';
 import { itemOutline } from '@/editor/view2d/itemOutline';
+import MeasurementLayer from '@/editor/view2d/MeasurementLayer.vue';
 import OpeningDistances from '@/editor/view2d/OpeningDistances.vue';
 import OpeningShapes from '@/editor/view2d/OpeningShapes.vue';
 import SnapMarker from '@/editor/view2d/SnapMarker.vue';
@@ -181,6 +182,18 @@ const box = computed(() => {
     const to = toScreen(view, { x: bounds.maxX, y: bounds.maxY });
 
     return { ...from, width: to.x - from.x, height: to.y - from.y };
+});
+
+/** The two ends that can be dragged. */
+const measurementEnds = computed(() => {
+    const [one] = tool.measurements.value;
+
+    return one && selected.value.length === 1
+        ? ([
+              ['start', toScreen(view, one.start)],
+              ['end', toScreen(view, one.end)],
+          ] as const)
+        : [];
 });
 
 /** An arrow at the end that moves when a length is typed. */
@@ -366,6 +379,29 @@ const movingEnd = computed(() => {
         >
             {{ tool.turning.value }}
         </text>
+        <MeasurementLayer
+            v-if="tool.hoveredMeasurement.value"
+            :measurements="[tool.hoveredMeasurement.value]"
+            :view="view"
+            look="hovered"
+        />
+        <MeasurementLayer
+            v-if="tool.measurements.value.length > 0"
+            :measurements="tool.measurements.value"
+            :view="view"
+            look="selected"
+        />
+        <circle
+            v-for="[end, at] in measurementEnds"
+            :key="end"
+            :cx="at.x"
+            :cy="at.y"
+            r="5"
+            data-test="measurement-end"
+            :data-end="end"
+            class="fill-background stroke-sky-600"
+            stroke-width="2"
+        />
         <rect
             v-if="box"
             v-bind="box"

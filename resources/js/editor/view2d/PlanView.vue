@@ -3,6 +3,7 @@ import { shallowRef, useTemplateRef } from 'vue';
 import type { Point } from '@/editor/model/geometry';
 import { subtract } from '@/editor/model/geometry';
 import type { Item } from '@/editor/model/items';
+import { measurementsOf } from '@/editor/model/measurements';
 import type { Plan } from '@/editor/model/plan';
 import type { PlanImage } from '@/editor/model/planImage';
 import PlanDrawing from '@/editor/view2d/PlanDrawing.vue';
@@ -88,6 +89,7 @@ function onWheel(event: WheelEvent) {
             :name-of="nameOf"
             :view="view"
             :size="size"
+            :measurements="measurementsOf(plan)"
         />
     </svg>
     <ScaleBar :scale="view.scale" class="absolute right-3 bottom-3" />

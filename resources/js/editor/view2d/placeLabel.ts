@@ -9,6 +9,10 @@ import {
 
 export const LABEL_HEIGHT = 20;
 
+export function labelWidth(text: string): number {
+    return text.length * 7 + 10;
+}
+
 /** Pixels between the label and what it stands beside. */
 const GAP = 3;
 

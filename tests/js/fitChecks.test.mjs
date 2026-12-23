@@ -7,6 +7,7 @@ import {
     dismiss,
     openWarnings,
 } from '../../resources/js/editor/model/warnings.ts';
+import { addMeasurement } from '../../resources/js/editor/model/measurements.ts';
 import { createFitChecks } from '../../resources/js/editor/store/fitChecks.ts';
 import { createHistory } from '../../resources/js/editor/store/history.ts';
 import { warningText } from '../../resources/js/editor/warningTexts.ts';
@@ -464,4 +465,28 @@ await test('doors and rooms are told in words, with and without a name', () => {
         assert.equal(words(kind, 'bedroom'), named);
         assert.equal(words(kind), unnamed);
     }
+});
+
+await test('a measurement changes neither the warnings nor the reachable floor', async () => {
+    const home = open(
+        [itemOf({ id: 'a', x: 1000, y: 1000 })],
+        [],
+        withOpenings(ROOM, { type: 'door', offset: 1000 }),
+    );
+
+    home.run(({ items }) => ({ items: [...items] }));
+    await new Promise((done) => setTimeout(done, 100));
+
+    const { reach, warnings } = home.fitChecks;
+    const before = [reach.value, warnings.value];
+
+    assert.equal(reach.value.length, 1);
+    home.run(({ plan }) =>
+        addMeasurement(plan, { x: 1000, y: 50 }, { x: 1000, y: 3450 }),
+    );
+    await new Promise((done) => setTimeout(done, 100));
+    assert.equal(home.plan.value.measurements.length, 1);
+    // Not even worked out again.
+    assert.equal(reach.value, before[0]);
+    assert.deepEqual(warnings.value, before[1]);
 });

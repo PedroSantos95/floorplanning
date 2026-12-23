@@ -20,6 +20,12 @@ import {
 } from './geometry.ts';
 import { moveItems, removeItems } from './editItems.ts';
 import { footprintOf, itemAt } from './footprint.ts';
+import {
+    measurementsOf,
+    moveMeasurements,
+    removeMeasurements,
+} from './measurements.ts';
+import { snapMeasure } from './measureSnap.ts';
 import type { OpeningRefusal } from './openings.ts';
 import {
     doorSwing,
@@ -37,7 +43,12 @@ import { randomId } from './walls.ts';
 import { segmentOf, sideways, wallSegments } from './wallSegments.ts';
 
 /** What can be selected. README.md explains how to add a kind. */
-export type SelectionKind = 'item' | 'corner' | 'opening' | 'wall';
+export type SelectionKind =
+    | 'measurement'
+    | 'item'
+    | 'corner'
+    | 'opening'
+    | 'wall';
 
 export type Selected = { kind: SelectionKind; id: string };
 
@@ -62,9 +73,29 @@ const CORNER_PIXELS = 10;
 const WALL_PIXELS = 6;
 const DOOR_LEAF_PIXELS = 5;
 const ITEM_PIXELS = 5;
+const MEASUREMENT_PIXELS = 5;
 
 /** In the order in which they are found under the pointer. */
 const KINDS: Record<SelectionKind, KindRules> = {
+    // First, because it is a thin line on top of everything else.
+    measurement: {
+        ids: ({ plan }) => measurementsOf(plan).map(({ id }) => id),
+        at: ({ plan }, point, pixel) =>
+            nearest(
+                measurementsOf(plan).map((one) => ({
+                    id: one.id,
+                    away: distanceToSegment(point, one),
+                    reach: MEASUREMENT_PIXELS * pixel,
+                })),
+            ),
+        inside: ({ plan }, bounds) =>
+            measurementsOf(plan)
+                .filter(
+                    ({ start, end }) =>
+                        isWithin(start, bounds) && isWithin(end, bounds),
+                )
+                .map(({ id }) => id),
+    },
     item: {
         ids: ({ items }) => items.map(({ id }) => id),
         at: ({ items }, point, pixel) =>
@@ -244,6 +275,13 @@ export function onlyItem(selection: readonly Selected[]): string | undefined {
     return onlyOne(selection, 'item');
 }
 
+/** The measurement, when it is the only thing that is selected. */
+export function onlyMeasurement(
+    selection: readonly Selected[],
+): string | undefined {
+    return onlyOne(selection, 'measurement');
+}
+
 function onlyOne(selection: readonly Selected[], kind: SelectionKind) {
     return selection.length === 1 && selection[0].kind === kind
         ? selection[0].id
@@ -275,10 +313,24 @@ export function moveSelected(
         return movedItems;
     }
 
+    const measured = moveMeasurements(
+        plan,
+        idsOf(selection, 'measurement'),
+        by,
+    );
+
+    if ('refused' in measured) {
+        return measured;
+    }
+
     const moving = movingCorners(plan, selection);
 
     if (moving.size === 0) {
-        const moved = slideOpenings(plan, idsOf(selection, 'opening'), by);
+        const moved = slideOpenings(
+            measured.plan,
+            idsOf(selection, 'opening'),
+            by,
+        );
 
         return 'refused' in moved
             ? { openingRefused: moved.refused }
@@ -286,7 +338,7 @@ export function moveSelected(
     }
 
     const moved = moveCorners(
-        plan,
+        measured.plan,
         new Map(
             plan.vertices
                 .filter(({ id }) => moving.has(id))
@@ -305,7 +357,10 @@ export function removeSelected(
 ): Partial<HomeDocuments> {
     return {
         plan: removeWalls(
-            removeOpenings(plan, idsOf(selection, 'opening')),
+            removeOpenings(
+                removeMeasurements(plan, idsOf(selection, 'measurement')),
+                idsOf(selection, 'opening'),
+            ),
             idsOf(selection, 'wall'),
         ),
         items: removeItems(items, idsOf(selection, 'item')),
@@ -350,6 +405,12 @@ export function snapMove({
         return { by: subtract(snapped.point, origin), snap: snapped };
     }
 
+    const measured = snapMeasurement({ documents, selection, by, tolerance });
+
+    if (measured) {
+        return measured;
+    }
+
     const moving = movingCorners(plan, selection);
     const [anchor] = plan.vertices
         .filter(({ id }) => moving.has(id))
@@ -381,6 +442,40 @@ export function snapMove({
     });
 
     return { by: subtract(snapped.point, anchor), snap: snapped };
+}
+
+/** A measurement on its own snaps by the end that is nearest to something. */
+function snapMeasurement({
+    documents: { plan, items },
+    selection,
+    by,
+    tolerance,
+}: Pick<
+    Parameters<typeof snapMove>[0],
+    'documents' | 'selection' | 'by' | 'tolerance'
+>): ReturnType<typeof snapMove> | undefined {
+    const id = onlyMeasurement(selection);
+    const measurement = measurementsOf(plan).find((one) => one.id === id);
+
+    if (!measurement) {
+        return undefined;
+    }
+
+    const [best] = [measurement.start, measurement.end]
+        .map((end) => {
+            const pointer = add(end, by);
+            const found = snapMeasure({ pointer, plan, items, tolerance });
+
+            return {
+                by: subtract(found.point, end),
+                snap: found,
+                away: distance(found.point, pointer),
+            };
+        })
+        .filter((one) => one.snap.kind !== 'none')
+        .sort((a, b) => a.away - b.away);
+
+    return best ? { by: best.by, snap: best.snap } : { by: roundPoint(by, 10) };
 }
 
 /**

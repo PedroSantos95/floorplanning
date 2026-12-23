@@ -341,6 +341,82 @@ class SaveHomeTest extends TestCase
         ];
     }
 
+    public function test_measurements_are_stored_with_the_plan(): void
+    {
+        $plan = $this->room();
+        $before = $plan;
+        $plan['measurements'] = [$this->measurement(), $this->measurement(['end' => ['x' => 50, 'y' => 51]])];
+
+        $this->savePlan($plan, 1)->assertOk();
+        $this->assertStored($plan, 2);
+        $this->get(route('homes.show', $this->home))->assertInertia(
+            fn (AssertableInertia $page) => $page->where('home.plan.measurements', $plan['measurements']),
+        );
+
+        // A plan from before there were measurements, or after clearing them.
+        $this->savePlan($before, 2)->assertOk();
+        $this->assertStored($before, 3);
+    }
+
+    public function test_another_user_can_neither_read_nor_change_the_measurements(): void
+    {
+        $plan = $this->room();
+        $plan['measurements'] = [$this->measurement()];
+        $this->savePlan($plan, 1)->assertOk();
+
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('homes.show', $this->home))->assertNotFound();
+        $this->savePlan([...$plan, 'measurements' => []], 2)->assertNotFound();
+        $this->assertStored($plan, 2);
+    }
+
+    /**
+     * @param  array<string, mixed>  ...$measurements
+     */
+    #[DataProvider('invalidMeasurements')]
+    public function test_a_measurement_that_fails_the_check_answers_422_and_is_not_stored(string $error, array ...$measurements): void
+    {
+        $plan = $this->room();
+        $plan['measurements'] = array_map(fn (array $change): array => $this->measurement($change), $measurements);
+
+        $this->savePlan($plan, 1)->assertUnprocessable()->assertJsonValidationErrors("plan.measurements.{$error}");
+        $this->assertStored(PlanDocument::empty(), 1);
+    }
+
+    /**
+     * @return array<string, array<mixed>>
+     */
+    public static function invalidMeasurements(): array
+    {
+        $id = (string) Str::uuid();
+
+        return [
+            'no id' => ['0.id', ['id' => null]],
+            'an id that is not a UUID' => ['0.id', ['id' => 'one']],
+            'a repeated id' => ['1.id', ['id' => $id], ['id' => $id]],
+            'no start' => ['0.start', ['start' => null]],
+            'an end that is not a point' => ['0.end', ['end' => 'here']],
+            'half a point' => ['0.end.y', ['end' => ['x' => 1]]],
+            'a fraction of a millimetre' => ['0.start.x', ['start' => ['x' => 0.5, 'y' => 0]]],
+            'a number as text' => ['0.start.y', ['start' => ['x' => 0, 'y' => '7']]],
+            'outside the plan' => ['0.end.x', ['end' => ['x' => 500001, 'y' => 0]]],
+            'two equal points' => ['0.end', ['end' => ['x' => 50, 'y' => 50]]],
+            'an unknown key' => ['0', ['wallId' => $id]],
+            'an unknown key in a point' => ['0.end', ['end' => ['x' => 1, 'y' => 1, 'z' => 1]]],
+        ];
+    }
+
+    public function test_too_many_measurements_answer_422(): void
+    {
+        $plan = $this->room();
+        $plan['measurements'] = array_map(fn (): array => $this->measurement(), range(0, Limits::count('measurements')));
+
+        $this->savePlan($plan, 1)->assertUnprocessable()->assertJsonValidationErrors('plan.measurements');
+        $this->savePlan([...$plan, 'measurements' => ['a' => $this->measurement()]], 1)
+            ->assertUnprocessable()->assertJsonValidationErrors('plan.measurements');
+    }
+
     public function test_the_sun_is_stored_with_the_plan(): void
     {
         $sun = ['northDeg' => 359, 'latitude' => -33.8688, 'longitude' => 151.2093, 'date' => '2028-02-29', 'timeMinutes' => 1439];
@@ -619,6 +695,7 @@ class SaveHomeTest extends TestCase
             fn (int $i): array => $this->roomDetails(['x' => $i, 'name' => str_repeat('é', Limits::count('roomName'))]),
             range(1, Limits::count('rooms')),
         );
+        $plan['measurements'] = array_map(fn (): array => $this->measurement(), range(1, Limits::count('measurements')));
 
         $this->savePlan($plan, 1)->assertOk();
     }
@@ -629,6 +706,20 @@ class SaveHomeTest extends TestCase
     private function room(): array
     {
         return HomeFactory::plan([[0, 0], [4200, 0], [4200, 3500]], [[0, 1], [1, 2], [2, 0]]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $change
+     * @return array<string, mixed>
+     */
+    private function measurement(array $change = []): array
+    {
+        return [
+            'id' => (string) Str::uuid(),
+            'start' => ['x' => 50, 'y' => 50],
+            'end' => ['x' => 4150, 'y' => 50],
+            ...$change,
+        ];
     }
 
     /**

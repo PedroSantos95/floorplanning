@@ -156,7 +156,7 @@ function fade(event: Event) {
     <section
         :aria-label="t('plan_image.title')"
         data-test="image-panel"
-        class="absolute top-3 right-3 grid w-60 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm @max-5xl:top-16"
+        class="absolute top-3 right-3 grid w-60 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm @max-[75rem]:top-16"
     >
         <input
             ref="input"

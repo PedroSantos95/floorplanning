@@ -81,10 +81,13 @@ export function setSun(plan: Plan, change: Partial<SunSettings>): Plan {
         : others;
 }
 
-/** Whether two plans are the same but for the sun. */
+/**
+ * Whether two plans are the same but for the sun and the measurements, which
+ * take no space in the home.
+ */
 export function hasSameShape(a: Plan, b: Plan): boolean {
-    const { sun: _a, ...shapeA } = a;
-    const { sun: _b, ...shapeB } = b;
+    const { sun: _a, measurements: _c, ...shapeA } = a;
+    const { sun: _b, measurements: _d, ...shapeB } = b;
     const keys = Object.keys({ ...shapeA, ...shapeB });
 
     return (keys as (keyof typeof shapeA)[]).every(

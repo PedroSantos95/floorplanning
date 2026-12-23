@@ -17,6 +17,8 @@ export type Plan = {
     rooms?: RoomDetails[];
     /** Missing until the user changes the sun. */
     sun?: SunSettings;
+    /** Missing until the user measures something, and never empty. */
+    measurements?: Measurement[];
 };
 
 /** A corner. Walls that meet here refer to the same vertex. */
@@ -77,6 +79,17 @@ export type RoomDetails = {
     x: number;
     y: number;
     name: string;
+};
+
+/**
+ * A distance the user has measured, as two different points. They are fixed: a
+ * measurement does not follow the wall or item it was measured on. The rules
+ * are in `measurements.ts`.
+ */
+export type Measurement = {
+    id: string;
+    start: { x: number; y: number };
+    end: { x: number; y: number };
 };
 
 /**

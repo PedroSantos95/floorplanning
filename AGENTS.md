@@ -16,6 +16,7 @@
 - The shape of the saved data and the rules for saving are a contract. Read "How a home is saved" in README.md before you change a field, and change the TypeScript type and the check in `app/Homes` together.
 - The plan image is private like its home. Read "The plan image" in README.md first. Its file is read only through `PlanImageController`, and an upload is checked and drawn anew by `app/Homes/PlanPicture.php`. `mmPerPixel` counts the pixels of the stored file. Convert only with `editor/model/planImage.ts`.
 - What the AI finds on the plan image is a preview until the user accepts it. Read "Read walls from the plan image" in README.md first. The stored answer stays in pixels, and only `editor/model/detection.ts` turns it into walls.
+- A measurement is two fixed points in the plan document and never a wall or an item. Only `model/measurements.ts`, `model/measureSnap.ts` and what draws or selects it look at `plan.measurements`. Read "Measure" in README.md first.
 - Delete homes and users through their models, so that their files go too.
 - Everything the user or the app adds can be dragged, resized and deleted, with undo and redo.
 - Every drag of an item asks `model/snapItem.ts`, and passes `from` and `before` so that the item does not turn again. What rounding leaves of an overlap has to stay below `TOUCHING` in `model/overlaps.ts`. Read "Where a dragged item goes" in README.md first.

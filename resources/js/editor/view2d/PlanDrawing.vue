@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Item } from '@/editor/model/items';
-import type { Plan } from '@/editor/model/plan';
+import type { Measurement, Plan } from '@/editor/model/plan';
 import type { PlanImage } from '@/editor/model/planImage';
 import { roomsOf } from '@/editor/model/rooms';
 import type { RoomReach } from '@/editor/model/reach';
 import type { Size, View } from '@/editor/model/viewport';
 import ItemLayer from '@/editor/view2d/ItemLayer.vue';
 import { takenByItems } from '@/editor/view2d/itemNames';
+import MeasurementLayer from '@/editor/view2d/MeasurementLayer.vue';
 import PlanGrid from '@/editor/view2d/PlanGrid.vue';
 import PlanImageLayer from '@/editor/view2d/PlanImageLayer.vue';
 import ReachLayer from '@/editor/view2d/ReachLayer.vue';
@@ -27,6 +28,8 @@ const {
     nameOf,
     view,
     size,
+    measurements,
+    selectedMeasurements,
     clicksLabels = false,
     reach,
 } = defineProps<{
@@ -37,6 +40,10 @@ const {
     nameOf: (item: Item) => string;
     view: View;
     size: Size;
+    /** Apart from the plan, so that a new one does not draw the walls again. */
+    measurements: readonly Measurement[];
+    /** The ids of those whose length stands out. */
+    selectedMeasurements?: ReadonlySet<string>;
     /** A click on a length or on the area of a room does something. */
     clicksLabels?: boolean;
     /** Shade which floor a person can get to. */
@@ -56,6 +63,11 @@ defineSlots<{
 const rooms = computed(() => roomsOf(plan));
 const taken = computed(() => takenByItems(items, nameOf, view));
 const labels = computed(() => roomLabels(rooms.value, view, taken.value));
+/** What the lengths on the plan stay off. */
+const avoid = computed(() => [
+    ...labels.value.map(labelBounds),
+    ...taken.value,
+]);
 </script>
 
 <template>
@@ -74,9 +86,16 @@ const labels = computed(() => roomLabels(rooms.value, view, taken.value));
         :plan="plan"
         :view="view"
         :size="size"
-        :avoid="[...labels.map(labelBounds), ...taken]"
+        :avoid="avoid"
         :clicks-lengths="clicksLabels"
     />
     <slot />
+    <MeasurementLayer
+        :measurements="measurements"
+        :view="view"
+        :avoid="avoid"
+        :selected="selectedMeasurements"
+        :clickable="clicksLabels"
+    />
     <RoomLabels :labels="labels" :clickable="clicksLabels" />
 </template>

@@ -21,10 +21,11 @@ export type PlanPointer = {
     time: number;
 };
 
-/** The length of a wall or the area of a room, with its centre on the plan. */
+/** The length of a wall, the area of a room or a measurement. */
 export type PlanLabel =
     | { of: 'wall'; wallId: string; centre: Point }
-    | { of: 'room'; centre: Point };
+    | { of: 'room'; centre: Point }
+    | { of: 'measurement'; id: string };
 
 /** What a tool may use. */
 export type ToolContext = {
@@ -98,7 +99,7 @@ export type ToolDefinition = {
      * `done` to give the keyboard back to the plan.
      */
     panel?: Component;
-    /** The lengths of walls and the labels of rooms can be clicked. */
+    /** The labels of walls, rooms and measurements can be clicked. */
     clicksLabels?: boolean;
     /** Dragging with the left button moves the plan. */
     pans?: boolean;
