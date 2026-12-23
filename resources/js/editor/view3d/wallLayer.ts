@@ -40,6 +40,8 @@ export const createWallLayer: CreateLayer = ({ wall: material }) => {
 
                 const mesh = new Mesh(toGeometry(surface), material);
 
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
                 shown.set(wallId, { surface, mesh });
                 object.add(mesh);
             }

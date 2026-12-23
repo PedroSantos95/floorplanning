@@ -1,10 +1,8 @@
 import {
     Box3,
     CircleGeometry,
-    Color,
-    DirectionalLight,
     Fog,
-    HemisphereLight,
+    Group,
     Mesh,
     Plane,
     Raycaster,
@@ -17,15 +15,18 @@ import type { HomeDocuments } from '../model/documents.ts';
 import type { Point } from '../model/geometry.ts';
 import { boundsOf } from '../model/geometry.ts';
 import type { Plan } from '../model/plan.ts';
+import { hasSameShape, sunOf } from '../model/sun.ts';
 import { metresToMillimetres, millimetresToMetres } from '../model/units.ts';
 import { defaultStart } from '../model/walking.ts';
 import { createCeilingLayer } from './ceilingLayer.ts';
+import { createDaylight } from './daylight.ts';
 import { createFloorLayer } from './floorLayer.ts';
 import { createFrames } from './frames.ts';
 import type { CreateLayer } from './layer.ts';
 import { createMaterials } from './materials.ts';
 import { createOpeningLayer } from './openingLayer.ts';
 import { createOrbitCamera } from './orbitCamera.ts';
+import { createRoofLayer } from './roofLayer.ts';
 import type { WalkAnswer, WalkCamera } from './walkCamera.ts';
 import { createWalkCamera } from './walkCamera.ts';
 import { createWallLayer } from './wallLayer.ts';
@@ -36,23 +37,10 @@ const LAYERS: readonly CreateLayer[] = [
     createWallLayer,
     createOpeningLayer,
     createCeilingLayer,
+    createRoofLayer,
 ];
 
-const SKY = 0xe6ecf1;
 const UP = new Vector3(0, 1, 0);
-
-/** Where the light stands, seen from the camera. */
-const LIGHT_TURN = -0.9;
-const LIGHT_HEIGHT = 1.1;
-
-/**
- * While someone walks the light stands still, or the walls would change their
- * shade with every look. It comes from two sides at angles that differ, so that
- * the four walls of a room do not look alike.
- */
-const WALK_LIGHT = new Vector3(0.9, LIGHT_HEIGHT, 0.45);
-const WALK_FILL = new Vector3(-0.5, 0.4, -0.95);
-const WALK_FILL_STRENGTH = 0.8;
 
 /** How far outside the home a walk can start, in metres. */
 const GARDEN = 5;
@@ -65,6 +53,8 @@ export type HomeScene = {
     refresh: () => void;
     /** Show the whole home. */
     resetCamera: () => void;
+    /** Without shadows a slow computer has less to do. */
+    setShadows: (shown: boolean) => void;
     /** A scene that is not visible draws nothing and catches up later. */
     setVisible: (visible: boolean) => void;
     /** The point of the plan under a pointer on the floor or just outside. */
@@ -95,43 +85,57 @@ export function createHomeScene(
     // told otherwise. Textures with colours have to say so themselves.
     const renderer = new WebGLRenderer({ canvas, antialias: true });
     const materials = createMaterials();
-    const layers = LAYERS.map((create) => create(materials));
+    const daylight = createDaylight(renderer);
+    const layers = LAYERS.map((create) =>
+        create(materials, () => {
+            isContentNew = true;
+            frames.request();
+        }),
+    );
+    const content = new Group().add(...layers.map(({ object }) => object));
 
     const ground = new Mesh(
         new CircleGeometry(1, 64).rotateX(-Math.PI / 2),
         materials.ground,
     );
     ground.renderOrder = -1;
-
-    const light = new DirectionalLight(0xffffff, 1.9);
-    // Always there, because another number of lights builds all materials anew.
-    const fill = new DirectionalLight(0xffffff, 0);
-    fill.position.copy(WALK_FILL);
+    ground.receiveShadow = true;
 
     const scene = new Scene();
-    const fog = new Fog(SKY);
-    scene.background = new Color(SKY);
+    const fog = new Fog(0);
+    scene.background = daylight.sky;
     scene.fog = fog;
-    scene.add(
-        ground,
-        light,
-        fill,
-        new HemisphereLight(0xffffff, 0xc9c4ba, 1.9),
-        ...layers.map(({ object }) => object),
-    );
+    scene.add(ground, daylight.object, content);
 
     let shown: HomeDocuments | undefined;
     let isVisible = true;
+    let isContentNew = false;
 
     const draw = () => {
         const documents = read();
 
-        if (documents.plan !== shown?.plan || documents.items !== shown.items) {
-            shown = documents;
+        // The sun is not for the layers, and it changes often during a drag.
+        if (
+            !shown ||
+            documents.items !== shown.items ||
+            !hasSameShape(documents.plan, shown.plan)
+        ) {
             layers.forEach((layer) => layer.update(documents));
             orbit.setHome(homeBox(documents.plan));
             walker.setPlan(documents.plan);
+            isContentNew = true;
         }
+
+        if (!shown || documents.plan.sun !== shown.plan.sun) {
+            daylight.setSun(sunOf(documents.plan));
+        }
+
+        if (isContentNew) {
+            isContentNew = false;
+            daylight.setContent(new Box3().setFromObject(content));
+        }
+
+        shown = documents;
 
         const isWalking = walker.isWalking();
 
@@ -143,22 +147,13 @@ export function createHomeScene(
 
         // The ground has no end: it goes along with the camera and fades out.
         const { camera } = isWalking ? walker : orbit;
+        fog.color.copy(daylight.sky);
         fog.near = orbit.reach() * 1.5;
         fog.far = orbit.camera.far;
         ground.position.set(camera.position.x, 0, camera.position.z);
         ground.scale.setScalar(orbit.camera.far);
 
-        if (isWalking) {
-            light.position.copy(WALK_LIGHT);
-        } else {
-            // The light comes over the left shoulder. That way two walls that
-            // meet never look alike, from whichever side the home is seen.
-            camera.getWorldDirection(light.position).negate().setY(0);
-            light.position
-                .normalize()
-                .applyAxisAngle(UP, LIGHT_TURN)
-                .setY(LIGHT_HEIGHT);
-        }
+        daylight.follow(camera, orbit.camera.far * 0.9);
 
         renderer.render(scene, camera);
     };
@@ -174,7 +169,6 @@ export function createHomeScene(
     const showWalking = (isWalking: boolean) => {
         orbit.setEnabled(isVisible && !isWalking);
         walker.setFar(orbit.camera.far);
-        fill.intensity = isWalking ? WALK_FILL_STRENGTH : 0;
         materials.ceiling.colorWrite = isWalking;
         materials.ceiling.depthWrite = isWalking;
         frames.request();
@@ -246,6 +240,10 @@ export function createHomeScene(
     return {
         refresh: frames.request,
         resetCamera: orbit.reset,
+        setShadows(shown) {
+            daylight.setShadows(shown);
+            frames.request();
+        },
         setVisible(visible) {
             isVisible = visible;
 
@@ -285,6 +283,7 @@ export function createHomeScene(
             canvas.removeEventListener('webglcontextrestored', frames.request);
             orbit.dispose();
             layers.forEach((layer) => layer.dispose());
+            daylight.dispose();
             ground.geometry.dispose();
             Object.values(materials).forEach((material) => material.dispose());
             renderer.dispose();

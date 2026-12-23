@@ -1,4 +1,4 @@
-import type { Material } from 'three';
+import type { Material, Object3D } from 'three';
 import {
     BufferGeometry,
     Float32BufferAttribute,
@@ -24,6 +24,7 @@ export type Flat = Floor & {
 export function createFlatLayer(
     material: Material,
     read: (documents: HomeDocuments) => Flat[],
+    shadows: Pick<Object3D, 'castShadow' | 'receiveShadow'>,
 ): SceneLayer {
     const object = new Group();
     let shown = new Map<string, Mesh>();
@@ -39,7 +40,11 @@ export function createFlatLayer(
             for (const flat of read(documents)) {
                 const key = keyOf(flat);
                 const mesh =
-                    before.get(key) ?? new Mesh(toGeometry(flat), material);
+                    before.get(key) ??
+                    Object.assign(
+                        new Mesh(toGeometry(flat), material),
+                        shadows,
+                    );
 
                 before.delete(key);
                 shown.set(key, mesh);

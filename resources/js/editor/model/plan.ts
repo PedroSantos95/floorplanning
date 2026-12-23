@@ -13,6 +13,8 @@ export type Plan = {
     openings: Opening[];
     /** Missing in plans from before rooms had names. */
     rooms?: RoomDetails[];
+    /** Missing until the user changes the sun. */
+    sun?: SunSettings;
 };
 
 /** A corner. Walls that meet here refer to the same vertex. */
@@ -73,6 +75,26 @@ export type RoomDetails = {
     x: number;
     y: number;
     name: string;
+};
+
+/**
+ * What the user has set about the sun. `sun.ts` has the defaults for the rest
+ * and works out where the sun stands. `latitude` and `longitude` come together.
+ */
+export type SunSettings = {
+    /**
+     * The direction of north on the plan, clockwise from the top, in whole
+     * degrees from 0 to 359.
+     */
+    northDeg?: number;
+    /** In degrees, positive to the north. */
+    latitude?: number;
+    /** In degrees, positive to the east. */
+    longitude?: number;
+    /** Such as `2026-06-21`. */
+    date?: string;
+    /** Since midnight, by the clock at that place. */
+    timeMinutes?: number;
 };
 
 export type HomeSettings = {

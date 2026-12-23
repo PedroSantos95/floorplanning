@@ -7,10 +7,21 @@ import type { Materials } from './materials.ts';
  * home has changed and replaces only what looks different.
  */
 export type SceneLayer = {
+    /**
+     * Every mesh in it says for itself whether it throws a shadow and shows
+     * those of others, with `castShadow` and `receiveShadow`.
+     */
     readonly object: Object3D;
     update: (documents: HomeDocuments) => void;
     /** Release the geometry it made. The materials belong to the scene. */
     dispose: () => void;
 };
 
-export type CreateLayer = (materials: Materials) => SceneLayer;
+/**
+ * `onChange` is for a layer that changes later than in `update`, such as when a
+ * model has been loaded. It draws a frame with new shadows.
+ */
+export type CreateLayer = (
+    materials: Materials,
+    onChange: () => void,
+) => SceneLayer;

@@ -14,6 +14,9 @@ export const createOpeningLayer: CreateLayer = (materials) => {
         const { kind, centre, along, length, thickness, bottom, top } = part;
         const mesh = new Mesh(box, materials[kind]);
 
+        // Light goes through the glass.
+        mesh.castShadow = kind !== 'pane';
+        mesh.receiveShadow = kind !== 'pane';
         mesh.scale.set(
             millimetresToMetres(length),
             millimetresToMetres(top - bottom),

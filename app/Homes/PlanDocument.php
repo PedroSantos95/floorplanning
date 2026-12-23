@@ -28,14 +28,24 @@ final class PlanDocument implements HomeDocument
 
     public static function rules(): array
     {
+        [$firstYear, $lastYear] = Limits::range('sunYear');
+
         return [
-            'plan' => ['required', 'array:schema,vertices,walls,openings,rooms'],
+            'plan' => ['required', 'array:schema,vertices,walls,openings,rooms,sun'],
             'plan.schema' => ['required', 'integer:strict', 'in:'.self::SCHEMA],
             'plan.vertices' => ['present', 'list', 'max:'.Limits::count('vertices')],
             'plan.walls' => ['present', 'list', 'max:'.Limits::count('walls')],
             'plan.openings' => ['present', 'list', 'max:'.Limits::count('openings')],
             // Plans from before rooms had names do not have it.
             'plan.rooms' => ['sometimes', 'list', 'max:'.Limits::count('rooms')],
+            // Holds only what the user has set, so every value may be missing.
+            // An empty object would come back from the database as a list.
+            'plan.sun' => ['sometimes', 'array:northDeg,latitude,longitude,date,timeMinutes', 'min:1'],
+            'plan.sun.northDeg' => ['sometimes', 'integer:strict', Limits::between('northDeg')],
+            'plan.sun.latitude' => ['required_with:plan.sun.longitude', 'numeric:strict', Limits::between('latitude')],
+            'plan.sun.longitude' => ['required_with:plan.sun.latitude', 'numeric:strict', Limits::between('longitude')],
+            'plan.sun.date' => ['sometimes', 'string', 'date_format:Y-m-d', "after_or_equal:{$firstYear}-01-01", "before_or_equal:{$lastYear}-12-31"],
+            'plan.sun.timeMinutes' => ['sometimes', 'integer:strict', Limits::between('timeMinutes')],
         ];
     }
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { DoorOpen, Footprints, Maximize, Ruler, X } from '@lucide/vue';
+import { DoorOpen, Footprints, Maximize, Ruler, Sun, X } from '@lucide/vue';
+import { useLocalStorage } from '@vueuse/core';
 import {
     computed,
     onBeforeUnmount,
@@ -14,6 +15,7 @@ import type { Point } from '@/editor/model/geometry';
 import { EYE_HEIGHT_PRESETS } from '@/editor/model/walkSettings';
 import type { HomeStore } from '@/editor/store/homeStore';
 import type { WalkSettingsStore } from '@/editor/store/walkSettings';
+import SunPanel from '@/editor/SunPanel.vue';
 import ToolbarButton from '@/editor/ToolbarButton.vue';
 import type { HomeScene } from '@/editor/view3d/homeScene';
 import { createHomeScene } from '@/editor/view3d/homeScene';
@@ -36,10 +38,18 @@ const hasFailed = shallowRef(false);
 
 /** While choosing, the next click on the floor is where the walk starts. */
 const phase = shallowRef<'orbit' | 'choosing' | 'walking'>('orbit');
-const showsEyeHeights = shallowRef(false);
+/** The settings that are open beside the view. */
+const panel = shallowRef<'eyeHeights' | 'sun'>();
 const problem = shallowRef<string>();
 
 const { eyeHeight, preset } = walkSettings;
+
+/** Belongs to this computer and not to the home, so undo leaves it alone. */
+const showsShadows = useLocalStorage('editor.shadows', true);
+
+function toggle(next: 'eyeHeights' | 'sun') {
+    panel.value = panel.value === next ? undefined : next;
+}
 
 // A plain variable on purpose. Three.js objects never go into Vue state.
 let scene: HomeScene | undefined;
@@ -52,6 +62,7 @@ onMounted(() => {
             onWalkEnd,
         );
         scene.walk.setEyeHeight(eyeHeight.value);
+        scene.setShadows(showsShadows.value);
         scene.setVisible(visible);
     } catch (error) {
         console.error(error);
@@ -65,6 +76,7 @@ onMounted(() => {
 });
 
 watch([store.plan, store.items], () => scene?.refresh(), { flush: 'sync' });
+watch(showsShadows, (shown) => scene?.setShadows(shown));
 watch(eyeHeight, (height) => scene?.walk.setEyeHeight(height));
 watch(
     () => visible,
@@ -317,11 +329,19 @@ function onBlur() {
                         @click="choose"
                     />
                     <ToolbarButton
+                        :icon="Sun"
+                        :name="t('sun.title')"
+                        labelled
+                        :aria-pressed="panel === 'sun'"
+                        data-test="sun"
+                        @click="toggle('sun')"
+                    />
+                    <ToolbarButton
                         :icon="Ruler"
                         :name="t('walk.settings')"
-                        :aria-pressed="showsEyeHeights"
+                        :aria-pressed="panel === 'eyeHeights'"
                         data-test="eye-heights"
-                        @click="showsEyeHeights = !showsEyeHeights"
+                        @click="toggle('eyeHeights')"
                     />
                     <ToolbarButton
                         :icon="Maximize"
@@ -332,12 +352,19 @@ function onBlur() {
                 </template>
             </div>
             <EyeHeightPanel
-                v-if="phase !== 'orbit' || showsEyeHeights"
+                v-if="phase !== 'orbit' || panel === 'eyeHeights'"
                 ref="eyeHeights"
                 :store="walkSettings"
                 :shows-keys="phase === 'walking'"
                 class="w-60 rounded-lg border bg-background p-3 shadow-sm"
                 @done="giveKeysBack"
+            />
+            <SunPanel
+                v-else-if="panel === 'sun'"
+                v-model:shadows="showsShadows"
+                :store="store"
+                class="w-60 rounded-lg border bg-background p-3 shadow-sm"
+                @done="emit('done')"
             />
         </div>
         <Transition

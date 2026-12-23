@@ -5,6 +5,18 @@ export function formatLength(millimetres: number): string {
     return t('editor.metres', { value: (millimetres / 1000).toFixed(2) });
 }
 
+/** A time of day in minutes since midnight, such as `18:05`. */
+export function formatTime(minutes: number): string {
+    return [Math.floor(minutes / 60), minutes % 60]
+        .map((part) => String(part).padStart(2, '0'))
+        .join(':');
+}
+
+/** An angle as whole degrees or with the decimals it has, such as `38.7°`. */
+export function formatDegrees(degrees: number): string {
+    return t('editor.degrees', { value: degrees });
+}
+
 /** Square millimetres as square metres, such as `13.9 m²`. */
 export function formatArea(squareMillimetres: number): string {
     return t('editor.square_metres', {

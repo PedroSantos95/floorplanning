@@ -328,6 +328,74 @@ class SaveHomeTest extends TestCase
         ];
     }
 
+    public function test_the_sun_is_stored_with_the_plan(): void
+    {
+        $sun = ['northDeg' => 359, 'latitude' => -33.8688, 'longitude' => 151.2093, 'date' => '2028-02-29', 'timeMinutes' => 1439];
+        $plan = [...$this->room(), 'sun' => $sun];
+
+        $this->savePlan($plan, 1)->assertOk();
+        $this->assertStored($plan, 2);
+
+        // Only what the user has set is there.
+        $plan['sun'] = ['northDeg' => 0];
+
+        $this->savePlan($plan, 2)->assertOk();
+        $this->assertStored($plan, 3);
+
+        // A plan from before there was a sun can still be saved.
+        unset($plan['sun']);
+
+        $this->savePlan($plan, 3)->assertOk();
+        $this->assertStored($plan, 4);
+    }
+
+    public function test_the_sun_of_another_users_home_cannot_be_changed(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->savePlan([...$this->room(), 'sun' => ['northDeg' => 90]], 1)->assertNotFound();
+
+        $this->assertStored(PlanDocument::empty(), 1);
+    }
+
+    #[DataProvider('invalidSuns')]
+    public function test_a_sun_that_fails_the_check_answers_422_and_is_not_stored(string $error, mixed $sun): void
+    {
+        $this->savePlan([...$this->room(), 'sun' => $sun], 1)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors("plan.sun{$error}");
+
+        $this->assertStored(PlanDocument::empty(), 1);
+    }
+
+    /**
+     * @return array<string, array{string, mixed}>
+     */
+    public static function invalidSuns(): array
+    {
+        return [
+            'nothing' => ['', null],
+            'empty' => ['', []],
+            'text' => ['', 'noon'],
+            'unknown key' => ['', ['northDeg' => 1, 'weather' => 'rain']],
+            'full turn' => ['.northDeg', ['northDeg' => 360]],
+            'negative turn' => ['.northDeg', ['northDeg' => -1]],
+            'decimal turn' => ['.northDeg', ['northDeg' => 1.5]],
+            'latitude past the pole' => ['.latitude', ['latitude' => 90.1, 'longitude' => 0]],
+            'latitude as text' => ['.latitude', ['latitude' => '38', 'longitude' => 0]],
+            'longitude out of range' => ['.longitude', ['latitude' => 0, 'longitude' => -180.5]],
+            'latitude alone' => ['.longitude', ['latitude' => 38]],
+            'longitude alone' => ['.latitude', ['longitude' => 0]],
+            'day that does not exist' => ['.date', ['date' => '2026-02-29']],
+            'date in another form' => ['.date', ['date' => '21/06/2026']],
+            'date with a time' => ['.date', ['date' => '2026-06-21T12:00']],
+            'date too long ago' => ['.date', ['date' => '1899-12-31']],
+            'date too far away' => ['.date', ['date' => '2101-01-01']],
+            'time after midnight' => ['.timeMinutes', ['timeMinutes' => 1440]],
+            'time as text' => ['.timeMinutes', ['timeMinutes' => '12:00']],
+        ];
+    }
+
     public function test_openings_on_a_wall_that_is_refused_do_not_break_the_check(): void
     {
         $plan = $this->room();

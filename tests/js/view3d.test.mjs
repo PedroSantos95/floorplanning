@@ -312,7 +312,8 @@ await test('a ceiling hangs over every room and looks down', () => {
             ),
         );
 
-        assert.equal(position.getY(0), 2.5);
+        // It hides the line where the walls meet the roof.
+        assert.ok(Math.abs(position.getY(0) - 2.48) < 1e-6);
         assert.equal(normal.getY(0), -1);
         assert.ok(b.sub(a).cross(c.sub(a)).y < 0);
     }

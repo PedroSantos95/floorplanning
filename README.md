@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. A library shows the furniture the app ships with. Placing it is not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. A library shows the furniture the app ships with. Placing it is not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -163,6 +163,24 @@ The rules are in `model/editWalls.ts`:
 - Rooms have a ceiling at the height of their highest wall, and only during a walk.
 - The ruler button, or **Walking** in the settings, holds the user's height and the eye height of each preset. `165`, `1.65` and `1650` are the same height. Standing eyes are at 94% of the height until another eye height is typed, and again after the height is changed. The heights belong to the user and count in every home. The preset in use is not stored.
 
+## Move the sun
+
+**Sun** at the top right of the 3D view sets the time of day, the date and the place. The round dial at the bottom right of the plan is north.
+
+| Action                  | Input                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Set the time            | Drag the slider, or use the arrow keys on it                                                                                                     |
+| Set the date            | Type or pick it. **Today** goes back to a home that always shows the current day                                                                 |
+| Set the place           | Pick a city, or type a latitude such as `38.7` or `33.9 S`                                                                                       |
+| Turn north              | Drag the dial. It stops at every 45 degrees, and Alt turns that off. The arrow keys turn it by 1° and with Shift by 15°. Esc takes the drag back |
+| Turn shadows on and off | **Shadows**. It belongs to the browser and not to the home, and is not part of undo                                                              |
+
+- A home that has not been changed shows today at noon in Lisbon, with north at the top of the plan. All sun settings are saved with the home and are covered by undo and redo.
+- The time is what the clock shows in that city, with summer time. With a latitude alone the clock follows the sun, which is then highest around noon.
+- The yellow mark on the dial is the side from which the sun shines. There is none while it is below the horizon.
+- The sun comes in through windows and doorways. Ceilings cannot be seen from outside, but they keep the sun out.
+- Without shadows the sun shines through roofs and walls, so it is made weaker.
+
 ## Furniture library
 
 **Library** at the top of the editor opens a panel with the furniture by category, each with a picture and its default width, depth and height. The search looks at names and categories, so `lamp` finds all lamps. Escape clears the search, and closes the panel when it is empty. The library is the same for every user and has no address that changes it.
@@ -258,15 +276,17 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 
 **Shapes** are worked out in `editor/model` as pure functions, in millimetres. The scene turns them into metres. `x` of the plan is `x` of the scene, `y` of the plan is `z`, and the height is `y`, so nothing is mirrored.
 
-| Function                      | Gives                                                                                                                                                                            |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wallParts(plan)`             | The solid parts of every wall by wall id: beside, above and below its openings. A part has a `footprint` on the plan, a `bottom` and a `top`. A doorway has no part at the floor |
-| `wallSurfaces(plan)`          | The triangles of every wall that can be seen. Where parts or walls touch there are none                                                                                          |
-| `floorsOf(plan)`              | The floor of every room, and the floor under walls with a doorway                                                                                                                |
-| `openingBoxes(plan, opening)` | The open door, or the frame and the pane of a window, as boxes                                                                                                                   |
-| `ceilingsOf(plan)`            | The ceiling of every room with its height                                                                                                                                        |
+| Function                             | Gives                                                                                                                                                                            |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wallParts(plan)`                    | The solid parts of every wall by wall id: beside, above and below its openings. A part has a `footprint` on the plan, a `bottom` and a `top`. A doorway has no part at the floor |
+| `wallSurfaces(plan)`                 | The triangles of every wall that can be seen. Where parts or walls touch there are none                                                                                          |
+| `floorsOf(plan)`                     | The floor of every room, and the floor under walls with a doorway                                                                                                                |
+| `openingBoxes(plan, opening)`        | The open door, or the frame and the pane of a window, as boxes                                                                                                                   |
+| `ceilingsOf(plan)`                   | The ceiling of every room with its height                                                                                                                                        |
+| `coversOf(plan)`                     | The same, with what closes the gap above a wall that is lower than both ceilings                                                                                                 |
+| `roofsOf(plan)`, `roofStepsOf(plan)` | What keeps the sun out from above: the covers, sunk into the walls, and the upright pieces between ceilings at different heights                                                 |
 
-**A layer** is one kind of thing in the scene, such as the walls. Write `view3d/<name>Layer.ts` with a `CreateLayer` (`view3d/layer.ts`) and add it to `LAYERS` in `homeScene.ts`. Its `update` gets the plan and the items when they have changed. Compare with what is shown and replace only what looks different. `dispose` releases the geometry the layer made.
+**A layer** is one kind of thing in the scene, such as the walls. Write `view3d/<name>Layer.ts` with a `CreateLayer` (`view3d/layer.ts`) and add it to `LAYERS` in `homeScene.ts`. Its `update` gets the plan and the items when they have changed. Compare with what is shown and replace only what looks different. A change of the sun alone does not call it. `dispose` releases the geometry the layer made. Something that is ready later, such as a model that has to be loaded, calls the second argument of `CreateLayer` when it is there. That draws a frame with new shadows.
 
 **Materials** are made once in `view3d/materials.ts`, shared by all layers and released by the scene.
 
@@ -276,9 +296,25 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 
 **Walking.** The rules are in `model/walking.ts`, on the plan and without Three.js. `walk(plan, from, by)` moves a circle and takes away only what goes into a wall. A long way is cut into steps shorter than the circle, so neither a slow frame nor a high speed gets through a thin wall. What else shall stop the walker goes in `obstaclesOf`. `placeToStand(plan, point)` gives the nearest free place.
 
-**Light.** One soft light, and one that comes over the shoulder of the camera to keep the walls apart. During a walk that one stands still and a weaker one comes from the other side, or the walls would change with every look. All are in `homeScene.ts` until the sun takes their place.
+**Light.** `view3d/lighting.ts` holds every strength and colour, the exposure and the tone mapping. Change light there and nowhere else.
 
-**Ceilings** face down. Outside a walk their material writes neither colour nor depth, so they are not seen from anywhere and can still throw a shadow.
+- `lightingAt(altitude)` gives the sky, the sun and the fill for a height of the sun. It mixes the entries of one table, so nothing jumps while the slider moves.
+- Strengths are those of Three.js, where a directional light of 3.14 makes a white surface that faces it just white. The midday sun has 4.6, the fill 2.3 by day and 0.7 at night. A lamp belongs between the two fills in what it gives to a surface nearby: weak beside the sun and strong at night.
+- The tone mapping is `NeutralToneMapping`. It keeps a colour that the user has picked and presses only bright patches together. It also makes very dark tones darker, so look at night scenes after a change.
+- Give materials the real colour of a surface, without light in it. Nothing should glow but lamps. Where the sun does not reach, a surface shows about 70% of its colour by day.
+- Two weak lights without shadows, `SHADES`, keep the four walls of a room apart. They stand still and are part of the fill.
+- The number of lights that throw a shadow, and of lights in all, is built into the materials. To change it makes a pause. Use a strength of 0 for a light that is off. Only the **Shadows** switch changes it.
+
+**The sun.** `model/sun.ts` works out where it stands, as a pure function that is tested against published values. `view3d/daylight.ts` turns that into light and shadow.
+
+**Shadows** are drawn when the sun or the home has changed and not while the camera moves. `renderer.shadowMap.autoUpdate` is off, so whoever adds a light with shadows has to ask with `needsUpdate` too.
+
+- Set `castShadow` and `receiveShadow` on every mesh of a layer. A floor only receives and glass does neither.
+- Give a material that throws a shadow `THROWS_SHADOW` of `materials.ts`, also one from a model file. Without it light gets through where two shapes touch.
+- The shadow map has 4096 pixels on a side and lies tightly around everything in the layers, so items are included by themselves. In a home of 28 by 21 metres one pixel is about 8 mm.
+- `SHADOW_OFFSET` in `daylight.ts` is the balance between stripes and light at corners. After a change look at thin walls, at a low sun and at the large home.
+
+**Ceilings** face down. Outside a walk their material writes neither colour nor depth, so they are not seen from anywhere. `roofLayer.ts` throws the shadow for them. It is never seen.
 
 The ground is drawn first and does not hide anything, so floors can lie at the same height. Nothing can be shown below it.
 
@@ -349,7 +385,7 @@ A home has one plan and at least one variant. They are two JSON documents, each 
 | Plan     | `homes.plan`, `homes.plan_version`         | `PUT /homes/{home}/plan`                     | `{ "version": 1, "plan": { … } }`  |
 | Items    | `variants.items`, `variants.items_version` | `PUT /homes/{home}/variants/{variant}/items` | `{ "version": 1, "items": [ … ] }` |
 
-The plan is `{ schema, vertices, walls, openings, rooms }`. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
+The plan is `{ schema, vertices, walls, openings, rooms, sun }`. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
 
 Every save sends the whole document and the version it started from.
 

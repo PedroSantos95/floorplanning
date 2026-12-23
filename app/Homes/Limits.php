@@ -31,13 +31,31 @@ final class Limits
      */
     public static function millimetres(string $name): array
     {
+        return ['required', 'integer:strict', self::between($name)];
+    }
+
+    /**
+     * The rule that a number lies in a range.
+     */
+    public static function between(string $name): string
+    {
+        [$min, $max] = self::range($name);
+
+        return "between:{$min},{$max}";
+    }
+
+    /**
+     * @return array{int, int}
+     */
+    public static function range(string $name): array
+    {
         $limit = self::all()[$name] ?? null;
 
         if (! is_array($limit)) {
             throw new InvalidArgumentException("[{$name}] is not a range in limits.json.");
         }
 
-        return ['required', 'integer:strict', "between:{$limit['min']},{$limit['max']}"];
+        return [$limit['min'], $limit['max']];
     }
 
     /**

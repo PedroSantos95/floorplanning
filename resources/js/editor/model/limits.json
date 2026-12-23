@@ -14,6 +14,11 @@
     "openingSill": { "min": 0, "max": 9900 },
     "itemSize": { "min": 1, "max": 20000 },
     "itemElevation": { "min": 0, "max": 10000 },
+    "northDeg": { "min": 0, "max": 359 },
+    "latitude": { "min": -90, "max": 90 },
+    "longitude": { "min": -180, "max": 180 },
+    "timeMinutes": { "min": 0, "max": 1439 },
+    "sunYear": { "min": 1900, "max": 2100 },
     "bodyHeight": { "min": 500, "max": 2500 },
     "eyeHeight": { "min": 300, "max": 2500 }
 }

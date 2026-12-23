@@ -12,11 +12,13 @@ import { formatArea } from '@/editor/format';
 import { isForeignKey } from '@/editor/keyboard';
 import type { Point } from '@/editor/model/geometry';
 import { boundsOf, subtract } from '@/editor/model/geometry';
-import type { HomeSettings } from '@/editor/model/plan';
+import type { HomeSettings, Plan } from '@/editor/model/plan';
 import { roomsOf, totalArea } from '@/editor/model/rooms';
+import { hasSameShape } from '@/editor/model/sun';
 import { toPlan } from '@/editor/model/viewport';
 import type { HomeStore } from '@/editor/store/homeStore';
 import ToolbarButton from '@/editor/ToolbarButton.vue';
+import NorthDial from '@/editor/view2d/NorthDial.vue';
 import PlanGrid from '@/editor/view2d/PlanGrid.vue';
 import RoomFloors from '@/editor/view2d/RoomFloors.vue';
 import { labelBounds, roomLabels } from '@/editor/view2d/roomLabels';
@@ -40,7 +42,14 @@ const {
 }>();
 
 const surface = useTemplateRef<SVGSVGElement>('surface');
-const { plan, canUndo, canRedo } = store;
+const { canUndo, canRedo } = store;
+
+/** The plan that is drawn. It stays the same while only the sun moves. */
+const plan = computed<Plan>((before) =>
+    before && hasSameShape(before, store.plan.value)
+        ? before
+        : store.plan.value,
+);
 
 const rooms = computed(() => roomsOf(plan.value));
 
@@ -454,6 +463,12 @@ onBeforeUnmount(() => {
         >
             {{ t('editor.total_area', { area: formatArea(totalArea(plan)) }) }}
         </p>
+
+        <NorthDial
+            :store="store"
+            class="absolute right-3 bottom-12 @max-3xl:bottom-30"
+            @done="focusPlan"
+        />
 
         <ScaleBar :scale="view.scale" class="absolute right-3 bottom-3" />
     </div>
