@@ -6,8 +6,10 @@ import { createCeilingLayer } from '../../resources/js/editor/view3d/ceilingLaye
 import { createFloorLayer } from '../../resources/js/editor/view3d/floorLayer.ts';
 import { createFrames } from '../../resources/js/editor/view3d/frames.ts';
 import { createMaterials } from '../../resources/js/editor/view3d/materials.ts';
+import { createMerged } from '../../resources/js/editor/view3d/merged.ts';
 import { createOpeningLayer } from '../../resources/js/editor/view3d/openingLayer.ts';
 import { createOrbitCamera } from '../../resources/js/editor/view3d/orbitCamera.ts';
+import { createRoofLayer } from '../../resources/js/editor/view3d/roofLayer.ts';
 import { createWalkCamera } from '../../resources/js/editor/view3d/walkCamera.ts';
 import { createWallLayer } from '../../resources/js/editor/view3d/wallLayer.ts';
 import { EMPTY, planOf, ROOM, withOpenings } from './plans.mjs';
@@ -158,6 +160,91 @@ await test('doors and windows come, change and go', () => {
 
     layer.update({ plan: ROOM, items: [] });
     assert.equal(layer.object.children.length, 0);
+});
+
+await test('a building is drawn as one mesh for every material', () => {
+    const materials = createMaterials();
+    const layers = [
+        createFloorLayer,
+        createWallLayer,
+        createOpeningLayer,
+        createCeilingLayer,
+        createRoofLayer,
+    ].map((create) => create(materials, () => {}));
+    const merged = createMerged(layers.map(({ object }) => object));
+    const show = (plan) => {
+        layers.forEach((layer) => layer.update({ plan, items: [] }));
+        merged.update();
+    };
+    const meshOf = (name) =>
+        merged.object.children.find(
+            ({ material }) => material === materials[name],
+        );
+    const boxesOf = (name) => {
+        const apart = new Box3();
+
+        layers.forEach(({ object }) =>
+            object.traverse((part) => {
+                if (part.material === materials[name]) {
+                    apart.expandByObject(part);
+                }
+            }),
+        );
+
+        return [apart, new Box3().setFromObject(meshOf(name))];
+    };
+
+    assert.ok(layers.every(({ isMerged }) => isMerged));
+    show(
+        withOpenings(
+            ROOMS,
+            { offset: 2000 },
+            { type: 'door', wallId: 'w6', offset: 1500 },
+        ),
+    );
+
+    // The other two are for the ground and for items.
+    const names = Object.keys(materials).filter(
+        (name) => !['ground', 'placeholder'].includes(name),
+    );
+
+    assert.equal(merged.object.children.length, names.length);
+
+    // Everything is where it was, turned doors too.
+    for (const name of names) {
+        const [apart, together] = boxesOf(name);
+
+        assert.ok(apart.min.distanceTo(together.min) < 1e-5, name);
+        assert.ok(apart.max.distanceTo(together.max) < 1e-5, name);
+    }
+
+    assert.deepEqual(
+        names.map((name) => {
+            const { castShadow, receiveShadow } = meshOf(name);
+
+            return [name, castShadow, receiveShadow];
+        }),
+        [
+            ['wall', true, true],
+            ['floor', false, true],
+            ['ceiling', false, true],
+            ['roof', true, false],
+            ['leaf', true, true],
+            ['frame', true, true],
+            ['pane', false, false],
+        ],
+    );
+
+    // What is replaced is given back.
+    let disposed = 0;
+
+    for (const { geometry } of merged.object.children) {
+        geometry.addEventListener('dispose', () => disposed++);
+    }
+
+    show(EMPTY);
+    assert.equal(merged.object.children.length, 0);
+    assert.equal(disposed, names.length);
 });
 
 await test('frames are drawn when asked for and not while paused', () => {
@@ -320,7 +407,7 @@ await test('a ceiling hangs over every room and looks down', () => {
     }
 
     // Nobody sees it until a walk starts.
-    assert.equal(materials.ceiling.colorWrite, false);
+    assert.equal(materials.ceiling.visible, false);
     layer.dispose();
 });
 

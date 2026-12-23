@@ -31,6 +31,7 @@ export function createFlatLayer(
 
     return {
         object,
+        isMerged: true,
         update(documents) {
             const before = shown;
 

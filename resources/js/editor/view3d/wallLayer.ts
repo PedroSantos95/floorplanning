@@ -17,6 +17,7 @@ export const createWallLayer: CreateLayer = ({ wall: material }) => {
 
     return {
         object,
+        isMerged: true,
         update({ plan }) {
             const surfaces = wallSurfaces(plan);
 

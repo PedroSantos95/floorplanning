@@ -58,11 +58,17 @@ export function createAutosave<T>({
     let timer: ReturnType<typeof setTimeout> | undefined;
     let waiting: ((isSaved: boolean) => void)[] = [];
 
-    const report = () =>
-        onState({
-            status: sending ? 'saving' : unsaved ? 'not_saved' : 'saved',
-            problem,
-        });
+    let reported: SaveState = { status: 'saved' };
+
+    /** A drag changes the document all the time, but not its state. */
+    const report = () => {
+        const status = sending ? 'saving' : unsaved ? 'not_saved' : 'saved';
+
+        if (status !== reported.status || problem !== reported.problem) {
+            reported = { status, problem };
+            onState(reported);
+        }
+    };
 
     const endWaiting = (isSaved: boolean) => {
         const waited = waiting;

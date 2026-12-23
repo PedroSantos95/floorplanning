@@ -53,6 +53,13 @@ export type Daylight = {
      */
     setContent: (content: Box3) => void;
     setShadows: (shown: boolean) => void;
+    /**
+     * Decide whether the next frame draws new shadows. While the sun moves they
+     * come every second time, because everything is drawn once more for them.
+     *
+     * @returns whether they are still to come, so another frame is needed.
+     */
+    prepareShadows: () => boolean;
     /** Keep the sun in the sky far behind everything, before a frame. */
     follow: (camera: Camera, distance: number) => void;
     dispose: () => void;
@@ -105,6 +112,9 @@ export function createDaylight(
     const towards = new Vector3(0, 1, 0);
     let strength = 0;
     let content = new Box3();
+    let areShadowsOld = false;
+    let areShadowsDue = false;
+    let wereShadowsDrawn = false;
 
     const update = () => {
         sun.intensity = strength * (sun.castShadow ? 1 : SUN_WITHOUT_SHADOWS);
@@ -115,7 +125,7 @@ export function createDaylight(
         // The sun does not reach anything from below the horizon.
         if (sun.castShadow && towards.y > 0 && !content.isEmpty()) {
             fitShadow(sun, towards, content);
-            renderer.shadowMap.needsUpdate = true;
+            areShadowsOld = true;
         }
     };
 
@@ -143,11 +153,28 @@ export function createDaylight(
         },
         setContent(next) {
             content = next;
+            areShadowsDue = true;
             update();
         },
         setShadows(shown) {
             sun.castShadow = shown;
+            areShadowsDue = true;
             update();
+        },
+        prepareShadows() {
+            // Until then the old ones stay where they are: a shadow map keeps
+            // the direction of the sun with which it was drawn.
+            const waits = areShadowsOld && wereShadowsDrawn && !areShadowsDue;
+
+            wereShadowsDrawn = areShadowsOld && !waits;
+
+            if (wereShadowsDrawn) {
+                renderer.shadowMap.needsUpdate = true;
+                areShadowsOld = false;
+                areShadowsDue = false;
+            }
+
+            return waits;
         },
         follow(camera, distance) {
             disc.visible = towards.y > -DISC;

@@ -26,6 +26,7 @@ function setUp() {
         autosave,
         requests,
         saved,
+        states,
         state: () => states.at(-1),
         answer: async (value) => {
             requests.at(-1).answer(value);
@@ -37,6 +38,13 @@ function setUp() {
 beforeEach(() => {
     mock.timers.reset();
     mock.timers.enable({ apis: ['setTimeout'] });
+});
+
+await test('a state is told once, however often the document changes', () => {
+    const { autosave, states } = setUp();
+
+    ['a', 'b', 'c'].forEach(autosave.change);
+    assert.deepEqual(states, [{ status: 'not_saved', problem: undefined }]);
 });
 
 await test('one save is sent after the last of several quick changes', async () => {

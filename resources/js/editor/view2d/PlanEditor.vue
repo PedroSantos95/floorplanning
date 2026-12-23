@@ -19,14 +19,13 @@ import type { Item } from '@/editor/model/items';
 import { newItem } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
 import { measurementsOf } from '@/editor/model/measurements';
-import type { HomeSettings, Plan } from '@/editor/model/plan';
+import type { HomeSettings } from '@/editor/model/plan';
 import { imageCorners } from '@/editor/model/planImage';
 import { roomsOf, totalArea } from '@/editor/model/rooms';
 import { idsOf } from '@/editor/model/selection';
 import type { SnappedItem } from '@/editor/model/snapItem';
 import { snapItem } from '@/editor/model/snapItem';
 import type { Snap } from '@/editor/model/snapping';
-import { hasSameShape } from '@/editor/model/sun';
 import { toPlan } from '@/editor/model/viewport';
 import { randomId } from '@/editor/model/walls';
 import type { PlanDetection } from '@/editor/store/detection';
@@ -85,11 +84,7 @@ const { items, planImage, canUndo, canRedo, snaps } = store;
 const { preview: detected } = detection;
 
 /** The plan that is drawn. The sun and measurements do not make it a new one. */
-const plan = computed<Plan>((before) =>
-    before && hasSameShape(before, store.plan.value)
-        ? before
-        : store.plan.value,
-);
+const plan = store.planShape;
 
 const measurements = computed(() => measurementsOf(store.plan.value));
 

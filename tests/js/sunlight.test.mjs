@@ -240,7 +240,10 @@ await test('the shadow map lies around the home from every side', () => {
 await test('shadows are drawn again only when something changes', () => {
     const renderer = { shadowMap: {} };
     const daylight = createDaylight(renderer);
+    /** Draw one frame. */
     const drawn = () => {
+        daylight.prepareShadows();
+
         const wanted = renderer.shadowMap.needsUpdate === true;
 
         renderer.shadowMap.needsUpdate = false;
@@ -256,8 +259,10 @@ await test('shadows are drawn again only when something changes', () => {
     assert.equal(drawn(), false, 'an empty home has no shadow');
     daylight.setContent(home);
     assert.equal(drawn(), true);
+    assert.equal(drawn(), false);
     at(800);
     assert.equal(drawn(), true);
+    assert.equal(drawn(), false);
     daylight.follow(new DirectionalLight(), 100);
     assert.equal(drawn(), false, 'turning the camera');
     at(0);
@@ -276,6 +281,51 @@ await test('shadows are drawn again only when something changes', () => {
     daylight.setShadows(true);
     assert.equal(sun.intensity, strength);
     assert.equal(drawn(), true);
+    daylight.dispose();
+});
+
+await test('while the sun moves, shadows come every second frame and once more', () => {
+    const renderer = { shadowMap: {} };
+    const daylight = createDaylight(renderer);
+    const home = new Box3(new Vector3(0, 0, 0), new Vector3(4, 2.5, 3));
+    const move = (timeMinutes) =>
+        daylight.setSun({ ...sunOf(ROOM, '2026-06-21'), timeMinutes });
+    /** Whether a frame has new shadows, and whether another has to follow. */
+    const frame = () => {
+        renderer.shadowMap.needsUpdate = false;
+
+        const waits = daylight.prepareShadows();
+
+        return [renderer.shadowMap.needsUpdate, waits];
+    };
+
+    daylight.setContent(home);
+    frame();
+    frame();
+
+    const drag = [700, 710, 720, 730].map((time) => {
+        move(time);
+
+        return frame();
+    });
+
+    assert.deepEqual(drag, [
+        [true, false],
+        [false, true],
+        [true, false],
+        [false, true],
+    ]);
+    // The drag ended on an old shadow, and the frame that was asked for has
+    // the exact one.
+    assert.deepEqual(frame(), [true, false]);
+    assert.deepEqual(frame(), [false, false]);
+
+    // A wall that moves never waits.
+    for (let at = 0; at < 3; at++) {
+        daylight.setContent(home);
+        assert.deepEqual(frame(), [true, false]);
+    }
+
     daylight.dispose();
 });
 

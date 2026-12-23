@@ -424,7 +424,7 @@ Change a product only through `app/Actions/Products/SaveProduct.php`, which keep
 
 ## Extend the editor
 
-**A command.** Every change to a home goes through `store.run`. A command gets the current documents and returns new versions of those it changes. That is all: undo, redo and saving come with it.
+**A command.** Every change to a home goes through `store.run`. A command gets the current documents and returns new versions of those it changes. That is all: undo, redo and saving come with it. What reads neither the sun nor the measurements uses `store.planShape`, which stays the same while those change.
 
 ```ts
 store.run(({ plan }) => ({ plan: removeWall(plan, id) }));
@@ -575,7 +575,7 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 | `coversOf(plan)`                     | The same, with what closes the gap above a wall that is lower than both ceilings                                                                                                 |
 | `roofsOf(plan)`, `roofStepsOf(plan)` | What keeps the sun out from above: the covers, sunk into the walls, and the upright pieces between ceilings at different heights                                                 |
 
-**A layer** is one kind of thing in the scene, such as the walls. Write `view3d/<name>Layer.ts` with a `CreateLayer` (`view3d/layer.ts`) and add it to `PLAN_LAYERS` in `homeScene.ts`. Its `update` gets the home when the plan has changed. Items have a layer of their own, which hears of both. Compare with what is shown and replace only what looks different. A change of the sun alone does not call it. `dispose` releases the geometry the layer made. Something that is ready later, such as a model that has to be loaded, calls the second argument of `CreateLayer` when it is there. That draws a frame with new shadows.
+**A layer** is one kind of thing in the scene, such as the walls. Write `view3d/<name>Layer.ts` with a `CreateLayer` (`view3d/layer.ts`) and add it to `PLAN_LAYERS` in `homeScene.ts`. Its `update` gets the home when the plan has changed. Items have a layer of their own, which hears of both. Compare with what is shown and replace only what looks different. Say `isMerged` for something that stands still, such as walls: `merged.ts` then draws all of it as one mesh for every material, because hundreds of small meshes make a slow computer slow. Not for something that is dragged or loaded. A change of the sun alone does not call it. `dispose` releases the geometry the layer made. Something that is ready later, such as a model that has to be loaded, calls the second argument of `CreateLayer` when it is there. That draws a frame with new shadows.
 
 **Materials** are made once in `view3d/materials.ts`, shared by all layers and released by the scene. Those of furniture come from its files.
 
@@ -604,14 +604,14 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 
 **The sun.** `model/sun.ts` works out where it stands, as a pure function that is tested against published values. `view3d/daylight.ts` turns that into light and shadow.
 
-**Shadows** are drawn when the sun or the home has changed and not while the camera moves. `renderer.shadowMap.autoUpdate` is off, so whoever adds a light with shadows has to ask with `needsUpdate` too.
+**Shadows** are drawn when the sun or the home has changed and not while the camera moves. `renderer.shadowMap.autoUpdate` is off, so whoever adds a light with shadows has to ask with `needsUpdate` too. While the time is dragged they come every second frame, with an exact one at the end, see `prepareShadows` in `daylight.ts`. The light itself moves in every frame.
 
 - Set `castShadow` and `receiveShadow` on every mesh of a layer. A floor only receives and glass does neither.
 - Give a material that throws a shadow `THROWS_SHADOW` of `materials.ts`, also one from a model file. Without it light gets through where two shapes touch.
 - The shadow map has 4096 pixels on a side and lies tightly around everything in the layers, so items are included by themselves. A moved item draws the shadows again. In a home of 28 by 21 metres one pixel is about 8 mm.
 - `SHADOW_OFFSET` in `daylight.ts` is the balance between stripes and light at corners. After a change look at thin walls, at a low sun and at the large home.
 
-**Ceilings** face down. Outside a walk their material writes neither colour nor depth, so they are not seen from anywhere. `roofLayer.ts` throws the shadow for them. It is never seen.
+**Ceilings** face down. Outside a walk their material is not visible, so they are not drawn at all. `roofLayer.ts` throws the shadow for them. It is never seen.
 
 The ground is drawn first and does not hide anything, so floors can lie at the same height. Nothing can be shown below it.
 

@@ -12,6 +12,11 @@ export type SceneLayer = {
      * those of others, with `castShadow` and `receiveShadow`.
      */
     readonly object: Object3D;
+    /**
+     * For what stands still and is there at once, such as walls: all of it is
+     * drawn as one mesh for every material, see `merged.ts`.
+     */
+    readonly isMerged?: boolean;
     update: (documents: HomeDocuments) => void;
     /** Release the geometry it made. The materials belong to the scene. */
     dispose: () => void;

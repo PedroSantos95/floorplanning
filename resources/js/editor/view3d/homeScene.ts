@@ -31,6 +31,7 @@ import { createItemMarks } from './itemMarks.ts';
 import type { ItemHit, ItemView, PlanPlace } from './itemTool.ts';
 import type { CreateLayer } from './layer.ts';
 import { createMaterials } from './materials.ts';
+import { createMerged } from './merged.ts';
 import { createModelFiles } from './modelFiles.ts';
 import { createOpeningLayer } from './openingLayer.ts';
 import { createOrbitCamera } from './orbitCamera.ts';
@@ -137,7 +138,15 @@ export function createHomeScene(
     });
     const itemLayer = createItemLayer(materials, files, library);
     const layers = [...planLayers, itemLayer];
-    const content = new Group().add(...layers.map(({ object }) => object));
+    const building = createMerged(
+        layers.filter(({ isMerged }) => isMerged).map(({ object }) => object),
+    );
+    const content = new Group().add(
+        building.object,
+        ...layers
+            .filter(({ isMerged }) => !isMerged)
+            .map(({ object }) => object),
+    );
     // Beside the content, because it neither throws a shadow nor takes one.
     const marks = createItemMarks();
 
@@ -191,6 +200,7 @@ export function createHomeScene(
         // The camera leaves items alone, or it would move while one is dragged.
         if (isPlanNew) {
             planLayers.forEach((layer) => layer.update(documents));
+            building.update();
             orbit.setHome(homeBox(documents));
             walker.setPlan(documents.plan);
             isContentNew = true;
@@ -243,6 +253,10 @@ export function createHomeScene(
         marks.object.visible = !isWalking;
         marks.follow(camera, pixelAt);
 
+        if (daylight.prepareShadows()) {
+            frames.request();
+        }
+
         renderer.render(scene, camera);
     };
 
@@ -267,8 +281,7 @@ export function createHomeScene(
     const showWalking = (isWalking: boolean) => {
         updateOrbit();
         walker.setFar(orbit.camera.far);
-        materials.ceiling.colorWrite = isWalking;
-        materials.ceiling.depthWrite = isWalking;
+        materials.ceiling.visible = isWalking;
         frames.request();
     };
 
@@ -488,6 +501,7 @@ export function createHomeScene(
             layers.forEach((layer) => layer.dispose());
             files.dispose();
             marks.dispose();
+            building.dispose();
             daylight.dispose();
             ground.geometry.dispose();
             Object.values(materials).forEach((material) => material.dispose());

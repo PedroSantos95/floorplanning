@@ -34,6 +34,7 @@ export const createOpeningLayer: CreateLayer = (materials) => {
 
     return {
         object,
+        isMerged: true,
         update({ plan }) {
             const gone = new Set(shown.keys());
 

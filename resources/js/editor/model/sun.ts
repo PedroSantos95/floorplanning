@@ -243,13 +243,19 @@ function instantOf({ date, timeMinutes, latitude, longitude }: Sun): number {
     return midnight + (timeMinutes - ahead) * 60_000;
 }
 
+/** To make one takes about a millisecond, and a drag asks many times. */
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
 /** How far the clocks of a time zone are ahead of UTC, with summer time. */
 function minutesAhead(timeZone: string, instant: number): number {
+    const clock =
+        clocks.get(timeZone) ??
+        new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'longOffset' });
+
+    clocks.set(timeZone, clock);
+
     // Such as `GMT+05:30`, or `GMT` alone.
-    const name = new Intl.DateTimeFormat('en', {
-        timeZone,
-        timeZoneName: 'longOffset',
-    })
+    const name = clock
         .formatToParts(instant)
         .find(({ type }) => type === 'timeZoneName')?.value;
     const [, sign, hours, minutes] =

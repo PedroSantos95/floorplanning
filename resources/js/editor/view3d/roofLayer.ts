@@ -18,6 +18,7 @@ export const createRoofLayer: CreateLayer = (materials) => {
 
     return {
         object: new Group().add(flats.object, steps),
+        isMerged: true,
         update(documents) {
             flats.update(documents);
 

@@ -17,13 +17,11 @@ export function createMaterials() {
             roughness: 0.95,
         }),
         floor: new MeshStandardMaterial({ color: 0xcbb89c, roughness: 0.9 }),
-        // Seen from below only. The scene turns the writing on while someone
-        // walks. Until then it cannot be seen from anywhere.
+        // Seen from below only. The scene shows it while someone walks.
         ceiling: new MeshStandardMaterial({
             color: 0xf7f6f3,
             roughness: 1,
-            colorWrite: false,
-            depthWrite: false,
+            visible: false,
         }),
         // Only there to throw a shadow.
         roof: new MeshBasicMaterial({

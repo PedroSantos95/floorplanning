@@ -7,6 +7,7 @@ import type { Point } from '@/editor/model/geometry';
 import type { Item, Variant } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
 import type { Home, HomeSettings, Plan } from '@/editor/model/plan';
+import { hasSameShape } from '@/editor/model/sun';
 import type {
     ImagePlacement,
     PlanImage,
@@ -34,6 +35,13 @@ import { save as saveSettings } from '@/routes/homes/settings';
 
 export type HomeStore = Selection & {
     plan: Readonly<ShallowRef<Plan>>;
+    /**
+     * The plan for whoever does not need the sun or the measurements. It stays
+     * the same object while only those change, such as all the time while the
+     * user drags the sun. They can be old in it, so never start a command
+     * from it.
+     */
+    planShape: ComputedRef<Plan>;
     /** The furniture of the variant that is open. */
     items: Readonly<ShallowRef<Item[]>>;
     /** With the defaults for those the user has not changed. */
@@ -90,6 +98,9 @@ export function createHomeStore(
 ): HomeStore {
     const models = new Map(library.map((model) => [model.id, model]));
     const plan = shallowRef(toRaw(home.plan));
+    const planShape = computed<Plan>((before) =>
+        before && hasSameShape(before, plan.value) ? before : plan.value,
+    );
     const planState = shallowRef<SaveState>({ status: 'saved' });
 
     const planAutosave: Autosave<Plan> = createAutosave({
@@ -210,7 +221,7 @@ export function createHomeStore(
 
     const selection = createSelection(plan, items);
     const fitChecks = createFitChecks({
-        plan,
+        plan: planShape,
         items,
         settings,
         dismissals,
@@ -259,6 +270,7 @@ export function createHomeStore(
         canUndo: computed(() => historyState.value.canUndo),
         canRedo: computed(() => historyState.value.canRedo),
         plan: shallowReadonly(plan),
+        planShape,
         items,
         settings: shallowReadonly(settings),
         variants: variants.manage,
