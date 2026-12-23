@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import {
+    Check,
     Copy,
     FlipHorizontal2,
     FlipVertical2,
+    Minus,
+    RotateCcw,
     RotateCw,
     Trash2,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import {
+    formatCentimetres,
     formatDegrees,
     formatExactLength,
     formatRoundLength,
-    formatSize,
 } from '@/editor/format';
 import MeasureField from '@/editor/MeasureField.vue';
 import { distance } from '@/editor/model/geometry';
+import { ITEM_AXES } from '@/editor/model/itemSize';
 import limits from '@/editor/model/limits.json';
 import type { View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
@@ -124,6 +129,22 @@ const placementFields = computed(() => {
         : [];
 });
 
+/** The size on each axis, when all selected items have the same. */
+const sizeFields = computed(() =>
+    ITEM_AXES.map((axis) => {
+        const values = new Set(items.value.map((item) => item[axis]));
+
+        return {
+            axis,
+            name: t(`editor.${axis}`),
+            value: values.size === 1 ? formatCentimetres([...values][0]) : '',
+        };
+    }),
+);
+
+/** Something typed for one selection must not end up in the next one. */
+const itemsKey = computed(() => items.value.map(({ id }) => id).join());
+
 const typingAt = computed(() => {
     const at = tool.typingAt.value && toScreen(view, tool.typingAt.value);
 
@@ -154,7 +175,7 @@ function flip(what: 'hinge' | 'swing') {
     emit('done');
 }
 
-function change(action: 'turn' | 'duplicate') {
+function change(action: 'turn' | 'duplicate' | 'resetSize') {
     tool[action]();
     emit('done');
 }
@@ -207,7 +228,7 @@ function remove() {
         v-if="count > 0 || openings.length > 0 || items.length > 0"
         :aria-label="t('editor.selection')"
         data-test="selection-panel"
-        class="absolute top-3 right-3 grid w-60 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm @max-[58rem]:top-16 @max-3xl:left-3 @max-3xl:w-auto @md:@max-3xl:grid-cols-2"
+        class="absolute top-3 right-3 grid w-64 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm @max-[58rem]:top-16 @max-3xl:left-3 @max-3xl:w-auto @md:@max-3xl:grid-cols-2"
     >
         <template v-if="count > 0">
             <h2 class="font-medium">
@@ -307,7 +328,7 @@ function remove() {
             <!-- Beside each other, to leave more of the plan. -->
             <div
                 v-if="items.length === 1"
-                class="grid grid-cols-3 gap-2 @max-3xl:col-span-full"
+                class="grid grid-cols-3 gap-1.5 @max-3xl:col-span-full"
             >
                 <div
                     v-for="{ field, name, hint, value } in placementFields"
@@ -324,22 +345,60 @@ function remove() {
                         :apply="(text) => tool.setPlacement(field, text)"
                         :title="hint"
                         :data-test="`item-${field}`"
+                        class="px-1.5"
                         @done="emit('done')"
                     />
                 </div>
             </div>
-            <div
-                v-if="items.length === 1"
-                class="grid grid-cols-[auto_1fr] items-center gap-2"
-            >
-                <span class="font-medium">{{ t('editor.item_size') }}</span>
-                <span
-                    class="text-right text-muted-foreground tabular-nums"
-                    :title="t('editor.item_size_hint')"
-                    data-test="item-size"
-                    >{{ formatSize(items[0]) }}</span
+            <div class="grid grid-cols-3 gap-1.5 @max-3xl:col-span-full">
+                <div
+                    v-for="{ axis, name, value } in sizeFields"
+                    :key="axis"
+                    class="grid gap-1.5"
                 >
+                    <Label :for="`item-${axis}`">{{ name }}</Label>
+                    <MeasureField
+                        :id="`item-${axis}`"
+                        :key="itemsKey"
+                        :value="value"
+                        :apply="(text) => tool.setItemSize(axis, text)"
+                        :placeholder="t('editor.mixed')"
+                        :data-test="`item-${axis}`"
+                        class="px-1.5"
+                        @done="emit('done')"
+                    />
+                </div>
             </div>
+            <div class="flex items-center gap-2">
+                <Checkbox
+                    id="keep-proportions"
+                    :model-value="tool.keepsProportions.value"
+                    data-test="keep-proportions"
+                    @update:model-value="
+                        (keeps) => tool.keepProportions(keeps === true)
+                    "
+                >
+                    <Minus
+                        v-if="tool.keepsProportions.value === 'indeterminate'"
+                        class="size-3.5"
+                    />
+                    <Check v-else class="size-3.5" />
+                </Checkbox>
+                <Label for="keep-proportions">{{
+                    t('editor.keep_proportions')
+                }}</Label>
+            </div>
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                :disabled="tool.hasDefaultSize.value"
+                data-test="reset-size"
+                @click="change('resetSize')"
+            >
+                <RotateCcw />
+                {{ t('editor.reset_size') }}
+            </Button>
             <div class="grid grid-cols-2 gap-2">
                 <Button
                     type="button"

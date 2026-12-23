@@ -4,6 +4,8 @@ import { computed, shallowReadonly, shallowRef, toRaw } from 'vue';
 import type { StoredDocuments } from '@/editor/model/documents';
 import type { Point } from '@/editor/model/geometry';
 import type { Item, Variant } from '@/editor/model/items';
+import { heldItems } from '@/editor/model/itemSize';
+import type { LibraryModel } from '@/editor/model/library';
 import type { Home, Plan } from '@/editor/model/plan';
 import type {
     ImagePlacement,
@@ -61,9 +63,20 @@ export type HomeStore = Selection & {
  * The home being edited. Both views read it and change it through here. The
  * plan and the items are saved apart, each with its own version.
  */
-export function createHomeStore(home: Home, variant: Variant): HomeStore {
+export function createHomeStore(
+    home: Home,
+    variant: Variant,
+    library: readonly LibraryModel[],
+): HomeStore {
     const plan = shallowRef(toRaw(home.plan));
-    const items = shallowRef(toRaw(variant.items));
+    const items = shallowRef(
+        // The server refuses a size outside the limits, also one from before
+        // they were made narrower. It is saved with the next change.
+        heldItems(
+            toRaw(variant.items),
+            new Map(library.map((model) => [model.id, model])),
+        ),
+    );
     const planState = shallowRef<SaveState>({ status: 'saved' });
     const itemsState = shallowRef<SaveState>({ status: 'saved' });
 

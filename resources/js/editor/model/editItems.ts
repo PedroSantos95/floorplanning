@@ -1,6 +1,7 @@
 import { itemsBounds, normalRotation, turned } from './footprint.ts';
 import type { Point } from './geometry.ts';
 import { add, roundPoint, subtract } from './geometry.ts';
+import type { ItemSize } from './itemSize.ts';
 import type { Item, Placement } from './items.ts';
 import limits from './limits.json' with { type: 'json' };
 import type { NewId } from './walls.ts';
@@ -84,6 +85,24 @@ export function turnItems(
     }));
 }
 
+/**
+ * Give items another size, in whole millimetres. The middle stays where it is,
+ * unless the change has a place too. The limits are in `itemSize.ts`.
+ */
+export function resizeItems(
+    items: Item[],
+    sizes: ReadonlyMap<string, ItemSize & Partial<Point>>,
+): ItemMove {
+    return change(items, new Set(sizes.keys()), (item) => {
+        const { x, y, width, depth, height } = {
+            ...item,
+            ...sizes.get(item.id),
+        };
+
+        return { ...roundPoint({ x, y }), width, depth, height };
+    });
+}
+
 export function removeItems(items: Item[], ids: ReadonlySet<string>): Item[] {
     return items.some(({ id }) => ids.has(id))
         ? items.filter(({ id }) => !ids.has(id))
@@ -114,7 +133,7 @@ export function copiesBeside(
 function change(
     items: Item[],
     ids: ReadonlySet<string>,
-    placementOf: (item: Item) => Placement,
+    changeOf: (item: Item) => Partial<Placement & ItemSize>,
 ): ItemMove {
     let isChanged = false;
     let isOutside = false;
@@ -124,16 +143,20 @@ function change(
             return item;
         }
 
-        const { x, y, rotation } = placementOf(item);
+        const changed = { ...item, ...changeOf(item) };
 
-        if (x === item.x && y === item.y && rotation === item.rotation) {
+        if (
+            (Object.keys(changed) as (keyof Item)[]).every(
+                (key) => changed[key] === item[key],
+            )
+        ) {
             return item;
         }
 
         isChanged = true;
-        isOutside ||= !isInside({ x, y });
+        isOutside ||= !isInside(changed);
 
-        return { ...item, x, y, rotation };
+        return changed;
     });
 
     if (isOutside) {

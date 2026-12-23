@@ -31,27 +31,13 @@ export function formatExactLength(millimetres: number): string {
     });
 }
 
-/** How tall someone is, such as `165 cm`. */
-export function formatHeight(millimetres: number): string {
+/** A length as centimetres, down to the millimetre, such as `81.5 cm`. */
+export function formatCentimetres(millimetres: number): string {
     return t('editor.centimetres', { value: millimetres / 10 });
 }
 
-/** A size as in the library, such as `160 × 90 × 82 cm`. */
-export function formatSize({
-    width,
-    depth,
-    height,
-}: {
-    width: number;
-    depth: number;
-    height: number;
-}): string {
-    return t('library.size', {
-        width: width / 10,
-        depth: depth / 10,
-        height: height / 10,
-    });
-}
+/** How tall someone is, such as `165 cm`. */
+export const formatHeight = formatCentimetres;
 
 /** A round length without empty decimals, such as `50 cm` or `2 m`. */
 export function formatRoundLength(millimetres: number): string {

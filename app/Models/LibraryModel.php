@@ -54,17 +54,28 @@ class LibraryModel extends Model
             'width' => $this->width_mm,
             'depth' => $this->depth_mm,
             'height' => $this->height_mm,
-            'limits' => [
-                'width' => ['min' => $this->min_width_mm, 'max' => $this->max_width_mm],
-                'depth' => ['min' => $this->min_depth_mm, 'max' => $this->max_depth_mm],
-                'height' => ['min' => $this->min_height_mm, 'max' => $this->max_height_mm],
-            ],
+            'limits' => $this->sizeLimits(),
             'mount' => $this->mount,
             'emitsLight' => $this->emits_light,
             'tintable' => $this->tintable,
             'keepsProportions' => $this->keeps_proportions,
             'modelUrl' => asset("library/{$this->id}.glb"),
             'pictureUrl' => asset("library/{$this->id}.webp"),
+        ];
+    }
+
+    /**
+     * The smallest and the largest size of an item on each axis. The editor
+     * holds sizes within these and the server checks them when items are saved.
+     *
+     * @return array{width: array{min: int, max: int}, depth: array{min: int, max: int}, height: array{min: int, max: int}}
+     */
+    public function sizeLimits(): array
+    {
+        return [
+            'width' => ['min' => $this->min_width_mm, 'max' => $this->max_width_mm],
+            'depth' => ['min' => $this->min_depth_mm, 'max' => $this->max_depth_mm],
+            'height' => ['min' => $this->min_height_mm, 'max' => $this->max_height_mm],
         ];
     }
 

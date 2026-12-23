@@ -34,6 +34,7 @@ final class ItemsDocument implements HomeDocument
                 'y' => Limits::millimetres('coordinate'),
                 // Degrees, not a length, so a fraction is fine.
                 'rotation' => ['required', 'numeric:strict', 'min:0', 'lt:360'],
+                // The limits of the model are checked in problems().
                 'width' => Limits::millimetres('itemSize'),
                 'depth' => Limits::millimetres('itemSize'),
                 'height' => Limits::millimetres('itemSize'),
@@ -49,11 +50,21 @@ final class ItemsDocument implements HomeDocument
 
         // One query, however many items there are.
         $used = array_values(array_unique(array_column($document, 'libraryModelId')));
-        $known = array_flip(LibraryModel::query()->whereIn('id', $used)->pluck('id')->all());
+        $limits = LibraryModel::query()->whereIn('id', $used)->get()
+            ->mapWithKeys(fn (LibraryModel $model): array => [$model->id => $model->sizeLimits()])
+            ->all();
 
         foreach ($document as $index => $item) {
-            if (! isset($known[$item['libraryModelId']])) {
+            $allowed = $limits[$item['libraryModelId']] ?? null;
+
+            if ($allowed === null) {
                 $problems["items.{$index}.libraryModelId"] = __('homes.invalid_library_model');
+
+                continue;
+            }
+
+            foreach (ItemSize::outsideLimits($item, $allowed) as $axis) {
+                $problems["items.{$index}.{$axis}"] = __('homes.invalid_item_size', $allowed[$axis]);
             }
         }
 

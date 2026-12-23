@@ -50,7 +50,7 @@ defineOptions({
     }),
 });
 
-const store = createHomeStore(props.home, props.variant);
+const store = createHomeStore(props.home, props.variant, props.library);
 const walkSettings = createWalkSettings(props.walkSettings);
 const saveState = computed(() =>
     combineSaveStates([store.saveState.value, walkSettings.saveState.value]),

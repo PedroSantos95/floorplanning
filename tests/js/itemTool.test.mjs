@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { shallowRef } from 'vue';
 import { createLibraryDrags } from '../../resources/js/editor/libraryDrag.ts';
+import { onPlan } from '../../resources/js/editor/model/footprint.ts';
+import { distance } from '../../resources/js/editor/model/geometry.ts';
 import { toPlan } from '../../resources/js/editor/model/viewport.ts';
 import { createHistory } from '../../resources/js/editor/store/history.ts';
 import { createItemActions } from '../../resources/js/editor/store/itemActions.ts';
@@ -9,6 +12,15 @@ import { createSelection } from '../../resources/js/editor/store/selection.ts';
 import { createSelectTool } from '../../resources/js/editor/view2d/tools/selectTool.ts';
 import { t } from '../../resources/js/lib/i18n.ts';
 import { freeze, itemOf, ROOM } from './plans.mjs';
+
+const LIBRARY = new Map(
+    JSON.parse(
+        readFileSync(
+            new URL('../../resources/library/catalogue.json', import.meta.url),
+            'utf8',
+        ),
+    ).models.map((model) => [model.id, model]),
+);
 
 /** Two items in the room, on a screen where 1 pixel is 10 mm. */
 const ITEMS = freeze([
@@ -37,7 +49,7 @@ function setUp(initialItems = ITEMS) {
     });
     const tool = createSelectTool({
         store: { plan, items, ...history, ...selection, itemActions },
-        library: new Map([['box', { name: 'Box' }]]),
+        library: LIBRARY,
         view,
     });
     const at = (x, y, keys = {}) => ({
@@ -63,6 +75,12 @@ function setUp(initialItems = ITEMS) {
         move,
         release,
         shown: () => shown,
+        sizes: () =>
+            items.value.map(({ width, depth, height }) => [
+                width,
+                depth,
+                height,
+            ]),
         places: () => items.value.map(({ x, y, rotation }) => [x, y, rotation]),
         selected: () => tool.selection.value.map(({ id }) => id).sort(),
         click: (...place) => {
@@ -186,6 +204,243 @@ await test('the handle turns in steps of 15 degrees, or freely with Alt', () => 
     assert.deepEqual(places()[0], [1000, 1000, 0]);
     release(270, 199);
     assert.equal(undoAll(), 0);
+});
+
+/** A sofa of 160 by 90 cm, which can be 130 to 200 cm wide. */
+const SOFA = freeze([
+    itemOf({
+        id: 'sofa',
+        libraryModelId: 'sofa-two-seat',
+        x: 1000,
+        y: 1000,
+        width: 1600,
+        depth: 900,
+        height: 820,
+    }),
+]);
+
+const TABLE = itemOf({
+    id: 'table',
+    libraryModelId: 'dining-table-round',
+    x: 3000,
+    y: 2500,
+    width: 1100,
+    depth: 1100,
+    height: 750,
+});
+
+await test('a side is dragged up to its limit in one step', () => {
+    const { click, press, move, release, tool, ...home } = setUp(SOFA);
+
+    click(200, 200);
+    assert.deepEqual(
+        tool.sideHandles.value.map(({ side, at }) => [side, at.x, at.y]),
+        [
+            ['back', 1000, 550],
+            ['right', 1800, 1000],
+            ['front', 1000, 1450],
+            ['left', 200, 1000],
+        ],
+    );
+
+    // A click changes nothing.
+    click(280, 200);
+    assert.equal(home.items.value, SOFA);
+
+    press(280, 200);
+    assert.equal(tool.cursor.value, 'ew-resize');
+    move(290.4, 230);
+    assert.deepEqual(home.sizes(), [[1700, 900, 820]]);
+    assert.deepEqual(home.places(), [[1050, 1000, 0]]);
+    assert.deepEqual(tool.resizing.value, { side: 'right', text: '170 cm' });
+    assert.equal(tool.hint.value.text, t('editor.select_dragging'));
+    move(290.4, 230, { alt: true });
+    assert.deepEqual(home.sizes(), [[1704, 900, 820]]);
+
+    move(400, 200);
+    assert.deepEqual(home.sizes(), [[2000, 900, 820]]);
+    assert.deepEqual(home.places(), [[1200, 1000, 0]]);
+    assert.equal(tool.hint.value.text, 'Width for this model: 130 to 200 cm.');
+    assert.equal(home.key('r'), true);
+    move(-100, 200);
+    assert.deepEqual(home.sizes(), [[1300, 900, 820]]);
+    assert.deepEqual(home.places(), [[850, 1000, 0]]);
+    release(-100, 200);
+    assert.equal(tool.resizing.value, undefined);
+    assert.equal(home.undoAll(), 1);
+    assert.equal(home.items.value, SOFA);
+    home.history.redo();
+    assert.deepEqual(home.sizes(), [[1300, 900, 820]]);
+});
+
+await test('Escape and undo take a resize back, and back again is no step', () => {
+    const { click, press, move, release, tool, items, key, undoAll } =
+        setUp(SOFA);
+
+    click(200, 200);
+    press(200, 245);
+    move(200, 255);
+    assert.equal(items.value[0].depth, 1000);
+    key('Escape');
+    release(200, 255);
+    assert.equal(items.value, SOFA);
+
+    press(200, 245);
+    move(200, 255);
+    assert.equal(tool.undo(), true);
+    release(200, 255);
+    assert.equal(items.value, SOFA);
+
+    press(200, 245);
+    move(200, 255);
+    move(200, 245);
+    release(200, 245);
+    assert.equal(items.value[0].depth, 900);
+    assert.equal(undoAll(), 0);
+});
+
+await test('the sides of a turned item are dragged along the item', () => {
+    const { click, press, move, release, sizes, places, tool } = setUp(
+        freeze([{ ...SOFA[0], rotation: 90 }]),
+    );
+
+    click(200, 200);
+    // The right side is now below.
+    press(200, 280);
+    assert.equal(tool.cursor.value, 'ns-resize');
+    move(230, 300);
+    release(230, 300);
+    assert.deepEqual(sizes(), [[1800, 900, 820]]);
+    assert.deepEqual(places(), [[1000, 1100, 90]]);
+});
+
+await test('one drag after the other does not move the opposite side', () => {
+    const { click, press, move, release, items, tool } = setUp(
+        freeze([{ ...SOFA[0], rotation: 37 }]),
+    );
+    const left = () =>
+        onPlan(items.value[0], { x: -items.value[0].width / 2, y: 0 });
+    const start = left();
+
+    click(200, 200);
+
+    for (let time = 0; time < 60; time++) {
+        const { at } = tool.sideHandles.value.find(
+            ({ side }) => side === 'right',
+        );
+        const [x, y] = [100 + at.x / 10, 100 + at.y / 10];
+        const by = time % 2 === 0 ? 7.3 : -6.9;
+
+        press(x, y);
+        move(x + by, y + by, { alt: true });
+        release(x + by, y + by, { alt: true });
+        assert.ok(distance(left(), start) < 0.7072);
+    }
+});
+
+await test('the handles of a small item leave room to drag it', () => {
+    const { click, drag, tool, places, sizes } = setUp(
+        freeze([itemOf({ id: 'a', x: 1000, y: 1000, width: 60, depth: 40 })]),
+    );
+
+    click(200, 200);
+
+    const points = [
+        ...tool.sideHandles.value.map(({ at }) => at),
+        { x: 1000, y: 1000 },
+        tool.turnHandle.value,
+    ].map(({ x, y }) => ({ x: x / 10, y: y / 10 }));
+
+    points.forEach((a, index) =>
+        points.slice(index + 1).forEach((b) => assert.ok(distance(a, b) >= 18)),
+    );
+    drag([200, 200], [230, 200]);
+    assert.deepEqual(places()[0], [1300, 1000, 0]);
+    // The handle stands off, and the item follows the pointer all the same.
+    drag([248, 200], [258, 200]);
+    assert.deepEqual(sizes()[0], [160, 40, 600]);
+});
+
+await test('a typed size is corrected to the limit with a note', () => {
+    const { click, tool, sizes, places, undoAll, items } = setUp(SOFA);
+
+    click(200, 200);
+    assert.equal(tool.setItemSize('width', '900'), true);
+    assert.deepEqual(sizes(), [[2000, 900, 820]]);
+    assert.deepEqual(places(), [[1000, 1000, 0]]);
+    assert.deepEqual(tool.hint.value, {
+        text: 'Width for this model: 130 to 200 cm.',
+        isProblem: true,
+    });
+    assert.equal(tool.setItemSize('height', '90'), true);
+    assert.deepEqual(sizes(), [[2000, 900, 900]]);
+    assert.equal(tool.hint.value.text, t('editor.select_item'));
+    assert.equal(tool.setItemSize('depth', 'deep'), false);
+    assert.equal(tool.hint.value.text, t('editor.item_not_a_size'));
+    assert.equal(tool.hasDefaultSize.value, false);
+    tool.resetSize();
+    assert.deepEqual(sizes(), [[1600, 900, 820]]);
+    assert.equal(tool.hasDefaultSize.value, true);
+    assert.equal(undoAll(), 3);
+    assert.equal(items.value, SOFA);
+});
+
+await test('proportions are kept where the model says so, until switched', () => {
+    const { click, drag, tool, sizes, undoAll } = setUp(freeze([TABLE]));
+
+    click(400, 350);
+    assert.equal(tool.keepsProportions.value, true);
+    drag([455, 350], [500, 350]);
+    assert.deepEqual(sizes(), [[1173, 1173, 800]]);
+    tool.setItemSize('width', '160');
+    assert.deepEqual(sizes(), [[1173, 1173, 800]]);
+    assert.equal(
+        tool.hint.value.text,
+        'Width in these proportions: 99.7 to 117.3 cm. Turn off Keep proportions for 70 to 160 cm.',
+    );
+    tool.keepProportions(false);
+    assert.equal(tool.keepsProportions.value, false);
+    tool.setItemSize('width', '160');
+    assert.deepEqual(sizes(), [[1600, 1173, 800]]);
+    assert.equal(undoAll(), 2);
+    // The switch is not part of the home.
+    assert.equal(tool.keepsProportions.value, false);
+});
+
+await test('a typed size goes to every item within its own limits', () => {
+    const { click, tool, sizes, undoAll } = setUp(
+        freeze([...SOFA, TABLE, itemOf({ id: 'box', x: 5000, y: 1000 })]),
+    );
+
+    click(200, 200);
+    click(400, 350, { shift: true });
+    assert.deepEqual(tool.sideHandles.value, []);
+    assert.equal(tool.keepsProportions.value, 'indeterminate');
+    click(600, 200, { shift: true });
+    tool.setItemSize('width', '110');
+    assert.deepEqual(sizes(), [
+        [1300, 900, 820],
+        [1100, 1100, 750],
+        [1100, 600, 600],
+    ]);
+    assert.equal(
+        tool.hint.value.text,
+        'Some items stopped at their own limit. Width: Two-seat sofa 130 to 200 cm.',
+    );
+    tool.keepProportions(false);
+    assert.equal(tool.keepsProportions.value, false);
+    tool.setItemSize('depth', '80');
+    assert.deepEqual(
+        sizes().map(([, depth]) => depth),
+        [800, 800, 800],
+    );
+    tool.resetSize();
+    assert.deepEqual(sizes(), [
+        [1600, 900, 820],
+        [1100, 1100, 750],
+        [600, 600, 600],
+    ]);
+    assert.equal(undoAll(), 3);
 });
 
 await test('R turns by 90 degrees and four times is where it began', () => {

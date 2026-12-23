@@ -1,10 +1,10 @@
 import type { ComputedRef } from 'vue';
 import { computed, shallowRef } from 'vue';
 import { t } from '../../../lib/i18n.ts';
-import { formatDegrees } from '../../format.ts';
+import { formatCentimetres, formatDegrees } from '../../format.ts';
 import type { HomeDocuments } from '../../model/documents.ts';
 import type { ItemEdit, ItemRefusal } from '../../model/editItems.ts';
-import { placeItem, removeItems } from '../../model/editItems.ts';
+import { placeItem, removeItems, resizeItems } from '../../model/editItems.ts';
 import type { EditRefusal, WallEdit, WallEnd } from '../../model/editWalls.ts';
 import { setWallLength, setWallSize } from '../../model/editWalls.ts';
 import { angleBetween, isFlat, turnHandle } from '../../model/footprint.ts';
@@ -22,7 +22,15 @@ import {
     subtract,
 } from '../../model/geometry.ts';
 import type { Item, Placement } from '../../model/items.ts';
+import type { ItemAxis } from '../../model/itemSize.ts';
 import {
+    isSameSize,
+    resized,
+    sizedModelOf,
+    sizeOf,
+} from '../../model/itemSize.ts';
+import {
+    parseCentimetres,
     parseDegrees,
     parseLength,
     parseOpeningSize,
@@ -42,6 +50,14 @@ import {
     wallNear,
 } from '../../model/openings.ts';
 import type { Opening, Plan, Wall } from '../../model/plan.ts';
+import type { ItemSide } from '../../model/resizeSide.ts';
+import {
+    axisOf,
+    ITEM_SIDES,
+    outwards,
+    sideHandle,
+    withSideMoved,
+} from '../../model/resizeSide.ts';
 import { setRoomName } from '../../model/roomNames.ts';
 import type { Room } from '../../model/rooms.ts';
 import { roomAt } from '../../model/rooms.ts';
@@ -60,8 +76,10 @@ import {
 } from '../../model/selection.ts';
 import { snapItem } from '../../model/snapItem.ts';
 import type { Snap } from '../../model/snapping.ts';
+import { snapSide } from '../../model/snapSide.ts';
 import { segmentOf, sideways } from '../../model/wallSegments.ts';
-import { itemRefusedText } from './itemTexts.ts';
+import type { HeldSize } from './itemTexts.ts';
+import { heldSizeText, itemRefusedText } from './itemTexts.ts';
 import { lostText, OPENING_REACH_PIXELS, refusedText } from './openingTexts.ts';
 import type { PlanPointer, Tool, ToolContext, ToolHint } from './tool.ts';
 import { SNAP_PIXELS } from './wallTool.ts';
@@ -72,6 +90,10 @@ const DRAG_PIXELS = 4;
 /** From the back of an item to the handle that turns it. */
 const HANDLE_AWAY_PIXELS = 26;
 const HANDLE_PIXELS = 11;
+/** Smaller, to stay clear of each other and of the handle that turns. */
+const SIDE_HANDLE_PIXELS = 9;
+/** On a small item the handles stand off, so that it can still be dragged. */
+const SIDE_HANDLE_LEAST_PIXELS = 18;
 const TURN_STEP = 15;
 
 const NUDGE = 10;
@@ -102,6 +124,18 @@ export type SelectTool = Tool & {
     turnHandle: ComputedRef<Point | undefined>;
     /** The rotation as text while the handle is dragged. */
     turning: ComputedRef<string | undefined>;
+    /** The handles that move a side of the item, when only one is selected. */
+    sideHandles: ComputedRef<{ side: ItemSide; at: Point }[]>;
+    /** The side that is dragged and the new size as text. */
+    resizing: ComputedRef<{ side: ItemSide; text: string } | undefined>;
+    /** Type a size for all selected items, each within its own limits. */
+    setItemSize: (axis: ItemAxis, text: string) => boolean;
+    /** Whether the selected items keep their proportions. */
+    keepsProportions: ComputedRef<boolean | 'indeterminate'>;
+    keepProportions: (keeps: boolean) => void;
+    /** All selected items have the default size of their model. */
+    hasDefaultSize: ComputedRef<boolean>;
+    resetSize: () => void;
     /** The centre line of the wall, when only one is selected. */
     segment: ComputedRef<Segment | undefined>;
     /** The end that moves when the user types another length. */
@@ -148,6 +182,14 @@ type Press = {
     };
     /** Set when the handle of an item was pressed. */
     turn?: { item: Item; base: Item[]; group: symbol; isMoving: boolean };
+    /** Set when the handle on a side of an item was pressed. */
+    resize?: {
+        item: Item;
+        side: ItemSide;
+        base: HomeDocuments;
+        group: symbol;
+        isMoving: boolean;
+    };
     isBox?: boolean;
 };
 
@@ -171,6 +213,9 @@ export function createSelectTool({
     const namingAt = shallowRef<Point>();
     const flipped = shallowRef<string>();
 
+    /** Where the middle of a resized item is before rounding. */
+    const exactCentres = new WeakMap<Item, Point>();
+
     /** Nudges that follow each other all start from the same plan. */
     let nudges:
         | {
@@ -187,17 +232,47 @@ export function createSelectTool({
         items: store.items.value,
     });
 
+    const nameOf = ({ libraryModelId: id }: Item) =>
+        library.get(id)?.name ?? id;
+
     const items = computed(() => {
         const ids = idsOf(selection.value, 'item');
 
         return store.items.value.filter(({ id }) => ids.has(id));
     });
 
+    /** Millimetres from the middle of an item to the handles of its sides. */
+    const leastAway = () => SIDE_HANDLE_LEAST_PIXELS / view.value.scale;
+
     const handle = computed(() =>
         onlyItem(selection.value) && items.value[0]
-            ? turnHandle(items.value[0], HANDLE_AWAY_PIXELS / view.value.scale)
+            ? turnHandle(
+                  items.value[0],
+                  HANDLE_AWAY_PIXELS / view.value.scale +
+                      Math.max(0, leastAway() - items.value[0].depth / 2),
+              )
             : undefined,
     );
+
+    const sideHandles = computed(() => {
+        const [item] = items.value;
+
+        return onlyItem(selection.value) && item
+            ? ITEM_SIDES.map((side) => ({
+                  side,
+                  at: sideHandle(item, side, leastAway()),
+              }))
+            : [];
+    });
+
+    const sideAt = (at: PlanPointer): ItemSide | undefined =>
+        isOnHandle(at)
+            ? undefined
+            : sideHandles.value.find(
+                  (one) =>
+                      distance(one.at, at.plan) * view.value.scale <=
+                      SIDE_HANDLE_PIXELS,
+              )?.side;
 
     const isOnHandle = (at: PlanPointer) =>
         handle.value !== undefined &&
@@ -224,7 +299,10 @@ export function createSelectTool({
             return press.value.hit;
         }
 
-        return pointer.value && !press.value && !isOnHandle(pointer.value)
+        return pointer.value &&
+            !press.value &&
+            !isOnHandle(pointer.value) &&
+            !sideAt(pointer.value)
             ? hitAt(pointer.value)
             : undefined;
     });
@@ -282,7 +360,7 @@ export function createSelectTool({
             return { text: t('editor.item_turning') };
         }
 
-        if (press.value?.drag) {
+        if (press.value?.drag || press.value?.resize) {
             return { text: t('editor.select_dragging') };
         }
 
@@ -463,6 +541,76 @@ export function createSelectTool({
         applyToItems(turned, group);
     };
 
+    const keepsProportions = ({ id, libraryModelId }: Item): boolean =>
+        itemActions.keptProportions.value.get(id) ??
+        library.get(libraryModelId)?.keepsProportions ??
+        false;
+
+    /** What stopped a size, to tell the user. */
+    const heldBy = (
+        item: Item,
+        axis: ItemAxis,
+        range: HeldSize['range'],
+    ): HeldSize => ({
+        name: nameOf(item),
+        range,
+        limits: sizedModelOf(item, library).limits[axis],
+    });
+
+    /** Move one side of an item. The opposite side stays where it is. */
+    const resizeTo = (at: PlanPointer) => {
+        const { at: grabbed, resize } = press.value!;
+        const { item, side, base, group } = resize!;
+        const axis = axisOf(side);
+        const by = dot(subtract(at.plan, grabbed.plan), outwards(item, side));
+        const centre = exactCentres.get(item);
+        const length = Math.max(1, item[axis] + by);
+        const wanted: ReturnType<typeof snapSide> = at.alt
+            ? { length }
+            : snapSide({
+                  item: withSideMoved(item, side, { [axis]: length }, centre),
+                  side,
+                  others: {
+                      ...base,
+                      items: removeItems(base.items, new Set([item.id])),
+                  },
+                  tolerance: SNAP_PIXELS / view.value.scale,
+              });
+        const { size, range, isHeld } = resized(
+            item,
+            axis,
+            wanted.length,
+            sizedModelOf(item, library),
+            keepsProportions(item),
+        );
+        const moved = withSideMoved(item, side, size, centre);
+
+        snapped.value = isHeld ? undefined : wanted.snap;
+
+        if (
+            !applyToItems(
+                isSameSize(item, size)
+                    ? { items: base.items }
+                    : resizeItems(base.items, new Map([[item.id, moved]])),
+                group,
+            )
+        ) {
+            snapped.value = undefined;
+
+            return;
+        }
+
+        const now = store.items.value.find(({ id }) => id === item.id);
+
+        if (now && now !== item) {
+            exactCentres.set(now, { x: moved.x, y: moved.y });
+        }
+
+        if (isHeld) {
+            problem.value = heldSizeText(axis, [heldBy(item, axis, range)]);
+        }
+    };
+
     const drag = (at: PlanPointer) => {
         const { at: grabbed, drag: current } = press.value!;
         const { base, selection: dragged, group } = current!;
@@ -530,6 +678,19 @@ export function createSelectTool({
             return;
         }
 
+        if (pressed.resize) {
+            const { resize } = pressed;
+
+            resize.isMoving ||=
+                distance(at.screen, pressed.at.screen) >= DRAG_PIXELS;
+
+            if (resize.isMoving) {
+                resizeTo(at);
+            }
+
+            return;
+        }
+
         if (
             !pressed.drag &&
             !pressed.isBox &&
@@ -558,16 +719,19 @@ export function createSelectTool({
         }
     };
 
+    /** What the pointer is changing. */
+    const changing = () =>
+        press.value?.drag ?? press.value?.turn ?? press.value?.resize;
+
     /** Nothing else may change the home in the middle of these. */
-    const isBusy = () =>
-        !!(press.value?.drag || press.value?.turn || press.value?.isBox);
+    const isBusy = () => !!(changing() || press.value?.isBox);
 
     /** Take back what the pointer is doing. */
     const cancel = () => {
-        const changing = press.value?.drag ?? press.value?.turn;
+        const change = changing();
 
-        if (changing) {
-            store.cancel(changing.group);
+        if (change) {
+            store.cancel(change.group);
         } else if (press.value?.isBox) {
             store.select(press.value.before);
         }
@@ -687,7 +851,86 @@ export function createSelectTool({
         namingAt,
         stopTyping,
         items,
-        nameOf: ({ libraryModelId: id }) => library.get(id)?.name ?? id,
+        nameOf,
+        sideHandles,
+        resizing: computed(() => {
+            const resize = press.value?.resize;
+            const [item] = items.value;
+
+            return resize?.isMoving && item
+                ? {
+                      side: resize.side,
+                      text: formatCentimetres(item[axisOf(resize.side)]),
+                  }
+                : undefined;
+        }),
+        keepsProportions: computed(() => {
+            const kept = new Set(items.value.map(keepsProportions));
+
+            return kept.size > 1 ? 'indeterminate' : kept.has(true);
+        }),
+        keepProportions(keeps) {
+            problem.value = undefined;
+            itemActions.keepProportions(
+                items.value.map(({ id }) => id),
+                keeps,
+            );
+        },
+        hasDefaultSize: computed(() =>
+            items.value.every((item) =>
+                isSameSize(item, sizedModelOf(item, library)),
+            ),
+        ),
+        resetSize() {
+            applyToItems(
+                resizeItems(
+                    store.items.value,
+                    new Map(
+                        items.value.map((item) => [
+                            item.id,
+                            sizeOf(sizedModelOf(item, library)),
+                        ]),
+                    ),
+                ),
+            );
+        },
+        setItemSize(axis, text) {
+            const length = parseCentimetres(text);
+
+            if (length === undefined) {
+                return notALength(t('editor.item_not_a_size'));
+            }
+
+            const results = items.value.map((item) => ({
+                item,
+                ...resized(
+                    item,
+                    axis,
+                    length,
+                    sizedModelOf(item, library),
+                    keepsProportions(item),
+                ),
+            }));
+
+            applyToItems(
+                resizeItems(
+                    store.items.value,
+                    new Map(results.map(({ item, size }) => [item.id, size])),
+                ),
+            );
+
+            const held = results.filter(({ isHeld }) => isHeld);
+
+            if (held.length > 0) {
+                problem.value = heldSizeText(
+                    axis,
+                    held.map(({ item, range }) => heldBy(item, axis, range)),
+                    results.length > 1,
+                );
+            }
+
+            return true;
+        },
         turnHandle: handle,
         turning: computed(() =>
             press.value?.turn && items.value[0]
@@ -714,6 +957,14 @@ export function createSelectTool({
 
             if (!press.value && pointer.value && isOnHandle(pointer.value)) {
                 return 'grab';
+            }
+
+            const side =
+                press.value?.resize?.side ??
+                (!press.value && pointer.value && sideAt(pointer.value));
+
+            if (side && items.value[0]) {
+                return resizeCursor(outwards(items.value[0], side));
             }
 
             const target = hovered.value;
@@ -845,6 +1096,24 @@ export function createSelectTool({
                 return;
             }
 
+            const side = sideAt(at);
+
+            if (side) {
+                press.value = {
+                    at,
+                    before: selection.value,
+                    resize: {
+                        item: items.value[0],
+                        side,
+                        base: documents(),
+                        group: Symbol('resize'),
+                        isMoving: false,
+                    },
+                };
+
+                return;
+            }
+
             const before = selection.value;
             const hit = hitAt(at);
 
@@ -864,7 +1133,13 @@ export function createSelectTool({
             press.value = undefined;
             snapped.value = undefined;
 
-            if (!pressed || pressed.drag || pressed.turn || pressed.isBox) {
+            if (
+                !pressed ||
+                pressed.drag ||
+                pressed.turn ||
+                pressed.resize ||
+                pressed.isBox
+            ) {
                 return;
             }
 
@@ -971,7 +1246,7 @@ export function createSelectTool({
         undo() {
             problem.value = undefined;
 
-            if (!press.value?.drag && !press.value?.turn) {
+            if (!changing()) {
                 return false;
             }
 
@@ -982,7 +1257,7 @@ export function createSelectTool({
         redo() {
             problem.value = undefined;
 
-            return (press.value?.drag ?? press.value?.turn) !== undefined;
+            return changing() !== undefined;
         },
     };
 }

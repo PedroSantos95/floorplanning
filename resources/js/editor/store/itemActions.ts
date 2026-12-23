@@ -1,3 +1,4 @@
+import { shallowRef } from 'vue';
 import type { HomeDocuments } from '../model/documents.ts';
 import type { ItemEdit, ItemRefusal } from '../model/editItems.ts';
 import { addItems, copiesBeside, turnItems } from '../model/editItems.ts';
@@ -23,6 +24,13 @@ export type ItemActions = {
     /** Every paste goes one place further from what was copied. */
     paste: () => ItemRefusal | undefined;
     canPaste: () => boolean;
+    /**
+     * Where the user has set «Keep proportions», by item id. Every other item
+     * does what its model says. This is how the editor works on the item and not
+     * part of the home, so it is neither saved nor undone.
+     */
+    keptProportions: Readonly<{ value: ReadonlyMap<string, boolean> }>;
+    keepProportions: (ids: Iterable<string>, keeps: boolean) => void;
 };
 
 export function createItemActions({
@@ -34,6 +42,7 @@ export function createItemActions({
     Pick<History<HomeDocuments>, 'run'> & {
         items: Readonly<{ value: Item[] }>;
     }): ItemActions {
+    const keptProportions = shallowRef<ReadonlyMap<string, boolean>>(new Map());
     let copied: { items: Item[]; pasted: number } | undefined;
 
     /** Turns that follow each other start from the same items, see `turn`. */
@@ -116,5 +125,12 @@ export function createItemActions({
             return refused;
         },
         canPaste: () => copied !== undefined,
+        keptProportions,
+        keepProportions(ids, keeps) {
+            keptProportions.value = new Map([
+                ...keptProportions.value,
+                ...[...ids].map((id) => [id, keeps] as const),
+            ]);
+        },
     };
 }

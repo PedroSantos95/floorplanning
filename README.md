@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -134,6 +134,9 @@ Open **Library** and drag a model onto the plan. Its outline shows the true size
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Select, move, delete   | As under "Change the plan", also together with walls. Alt moves to the millimetre instead of the centimetre                                |
 | Turn                   | Drag the round handle behind a selected item. It stops every 15 degrees, and Alt turns that off. R turns the whole selection by 90 degrees |
+| Resize                 | Drag the bar on one of the four sides of a selected item. The opposite side stays. It stops at whole centimetres, and Alt turns that off   |
+| Type a size            | In the panel, for all selected items. A number without a unit is in centimetres. The middle of the item stays                              |
+| Reset the size         | **Reset size** goes back to the size in the library                                                                                        |
 | Duplicate              | Ctrl+D puts copies to the right of the selected items                                                                                      |
 | Copy and paste         | Ctrl+C and Ctrl+V, within the home. Every paste goes one place further to the right                                                        |
 | Type a place, an angle | In the panel. The position is the middle of the item. It can be below zero                                                                 |
@@ -141,6 +144,8 @@ Open **Library** and drag a model onto the plan. Its outline shows the true size
 - The thick line with the small triangle is the front.
 - Rugs are drawn below everything else and lamps on the ceiling above, with a dashed outline. Of two other items the smaller one is on top, so that it can be clicked. An item comes before a wall under the pointer.
 - The label of a room moves aside for furniture. When there is no free place, a click selects the item.
+- Every size stays within the smallest and the largest value of its model. A drag stops there, and a typed size is corrected. The help line says what the range is. The height can only be typed.
+- **Keep proportions** changes the other two sizes too. All three stop as soon as one of them is at its limit, so the shape is never stretched. A round table of 110 cm reaches 117.3 cm that way, because it can be at most 80 cm high. Turn the switch off for the full range. It is on for models that should keep their shape, such as round tables, and off for others. It holds for one item until the page is closed.
 - Several items turn around the middle of all of them. Walls in the selection do not turn.
 
 ## Draw over a plan image
@@ -230,7 +235,7 @@ The rules are in `model/planImage.ts`, and the tool in `view2d/tools/imageTool.t
 | `id`                       | A readable text, the same on every computer. Never change or remove one, because homes refer to it |
 | `category`                 | One of `LIBRARY_CATEGORIES` in `library.ts`, with its label in `lang/en.json`                      |
 | `width`, `depth`, `height` | The default size, which is the size of the shape in the file                                       |
-| `limits`                   | The smallest and the largest size on each axis, so that the model never looks stretched            |
+| `limits`                   | The smallest and the largest size on each axis, so that the model never looks stretched. See below |
 | `mount`                    | `floor` or `ceiling`. A model for the ceiling hangs from the top of its height                     |
 | `emitsLight`               | It is a lamp. The part that gives light has the material `glow`                                    |
 | `tintable`                 | It can take the colour of a product. That part has the material `main`                             |
@@ -238,6 +243,8 @@ The rules are in `model/planImage.ts`, and the tool in `view2d/tools/imageTool.t
 | `source`                   | An entry of `sources`, with the address, the author, the licence and the day it was checked        |
 
 A model file is a binary glTF file, `public/library/<id>.glb`, of at most 200 KB and in metres. Its lowest point is at 0, also for a lamp on the ceiling, and it stands in the middle of its width and depth. The front faces `+z`, which is down on the plan. The picture beside it is `<id>.webp`.
+
+Limits can be changed. When they become narrower, a home with a size outside them still opens. The editor shows the nearest allowed size, around the same middle, and saves it with the next change of the items.
 
 ### Add a model
 
@@ -324,15 +331,15 @@ Clicks, Shift, the rectangle, dragging, Escape, the arrow keys, Delete and undo 
 
 **Items.** `Item` is in `model/items.ts` and `newItem(model, id)` makes one. All sizes on the plan come from the item and never from its model. The rules are pure functions in `editor/model`:
 
-| Function                                                                         | Gives                                                                                                               |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `footprintOf(item)`                                                              | The four corners, clockwise from the back left, not rounded                                                         |
-| `frontOf(item)`                                                                  | The direction of its front                                                                                          |
-| `onPlan(item, point)`, `inItem(item, point)`                                     | A point from the item's own sides to the plan and back. `x` goes to its right and `y` to its front, from the middle |
-| `itemAt(items, point)`, `isOnItem(item, point)`                                  | The item on top at a point, and whether one is there                                                                |
-| `itemsBounds(items)`                                                             | The rectangle around the footprints                                                                                 |
-| `isFlat(item)`                                                                   | It lies under other things, such as a rug                                                                           |
-| `addItems`, `placeItem`, `moveItems`, `turnItems`, `removeItems`, `copiesBeside` | A new list, or why not. The same list when nothing changed                                                          |
+| Function                                                                                        | Gives                                                                                                               |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `footprintOf(item)`                                                                             | The four corners, clockwise from the back left, not rounded                                                         |
+| `frontOf(item)`                                                                                 | The direction of its front                                                                                          |
+| `onPlan(item, point)`, `inItem(item, point)`                                                    | A point from the item's own sides to the plan and back. `x` goes to its right and `y` to its front, from the middle |
+| `itemAt(items, point)`, `isOnItem(item, point)`                                                 | The item on top at a point, and whether one is there                                                                |
+| `itemsBounds(items)`                                                                            | The rectangle around the footprints                                                                                 |
+| `isFlat(item)`                                                                                  | It lies under other things, such as a rug                                                                           |
+| `addItems`, `placeItem`, `moveItems`, `turnItems`, `resizeItems`, `removeItems`, `copiesBeside` | A new list, or why not. The same list when nothing changed                                                          |
 
 A larger `rotation` turns an item clockwise on the plan. At 0 its front faces down, at 90 to the left. Three.js turns the other way, so in the scene `rotation.y` is `-rotation` in radians. `model/footprint.ts` says this in one place.
 
@@ -341,6 +348,23 @@ A larger `rotation` turns an item clockwise on the plan. At 0 its front faces do
 **A drag from the library.** `libraryDrag.ts` follows the pointer and knows no view. A view calls `libraryDrags.accept({ element, drop })` and stops with the function it gets back. While `libraryDrags.current.value.over` is its own target, it draws `newItem(model, …)` under the pointer. `drop` places it with `store.itemActions.place`. `PlanEditor.vue` does this under "Items from the library", and `Show.vue` hands the same `libraryDrags` to every view.
 
 **Where a dragged item goes.** Every drag asks `snapItem` in `model/snapItem.ts`: one item, a group by the item that was grabbed, and a model from the library. It gets the item where the pointer wants it, the home without what is dragged, and the tolerance in millimetres. It returns the place and the rotation, and a `snap` to show. Now it only rounds to whole centimetres. It is not asked while Alt is held.
+
+**The size of an item.** `model/itemSize.ts` holds the rules, and everything that changes a size has to ask it. `resizeItems` alone does not check the limits.
+
+| Function                                    | Gives                                                                                                          |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `outsideLimits(size, limits)`               | The axes that are too small or too large. `App\Homes\ItemSize::outsideLimits` is the same on the server        |
+| `heldSize(size, limits)`                    | The nearest allowed size, each axis on its own                                                                 |
+| `resized(size, axis, length, model, keeps)` | The size after one axis changes, alone or in proportion, the `range` of that axis, and whether it was `isHeld` |
+| `sizedModelOf(item, library)`               | The default size and the limits of its model                                                                   |
+| `heldItems(items, library)`                 | The items of a saved home, corrected where a size is outside its limits                                        |
+
+- The limits come from `library_models` on both sides. `tests/fixtures/item-sizes.json` holds cases that the tests of both sides run. Add a case there when you change the rule.
+- In proportion, the default size of the model is the basis as long as the item is that size times one factor. So rounding does not add up. Otherwise the current size is the basis.
+- Whether an item keeps its proportions is in `store.itemActions.keptProportions` and not in the item. It says how the user works on it, and the size alone says what it is. It is neither saved nor undone.
+- `model/resizeSide.ts` moves one side and leaves the opposite one. The stored middle is in whole millimetres, so that side can be off by up to 0.7 mm. The tool remembers the middle before rounding, so that this does not add up.
+
+**Where a dragged side goes.** Every drag of a side asks `snapSide` in `model/snapSide.ts`. It gets the item with that side where the pointer wants it, the side, the home without the item, and the tolerance in millimetres. It returns the length along the axis of the side, and a `snap` to show. Now it only rounds to whole centimetres. The limits come after it, and when they do not allow the length the snap is not shown. It is not asked while Alt is held.
 
 **The panel of an item** is in `SelectPanel.vue`. `ToolContext.library` holds the models by id, with their limits.
 
@@ -496,7 +520,7 @@ A home has one plan and at least one variant. They are two JSON documents, each 
 | Plan     | `homes.plan`, `homes.plan_version`         | `PUT /homes/{home}/plan`                     | `{ "version": 1, "plan": { … } }`  |
 | Items    | `variants.items`, `variants.items_version` | `PUT /homes/{home}/variants/{variant}/items` | `{ "version": 1, "items": [ … ] }` |
 
-The plan is `{ schema, vertices, walls, openings, rooms, sun }`. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. Each refers to its model by `libraryModelId`, and the server refuses a model that is not in `library_models`. `x` and `y` are the middle of the item. An item with the `mount` `ceiling` hangs from the ceiling, wherever that is, and its `elevation` is 0. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
+The plan is `{ schema, vertices, walls, openings, rooms, sun }`. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. Each refers to its model by `libraryModelId`, and the server refuses a model that is not in `library_models` and a size outside the limits of the model. `x` and `y` are the middle of the item. An item with the `mount` `ceiling` hangs from the ceiling, wherever that is, and its `elevation` is 0. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
 
 Every save sends the whole document and the version it started from.
 

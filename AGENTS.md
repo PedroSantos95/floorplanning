@@ -16,6 +16,7 @@
 - The plan image is private like its home. Read "The plan image" in README.md first. Its file is read only through `PlanImageController`, and an upload is checked and drawn anew by `app/Homes/PlanPicture.php`. `mmPerPixel` counts the pixels of the stored file. Convert only with `editor/model/planImage.ts`.
 - Delete homes and users through their models, so that their files go too.
 - Everything the user or the app adds can be dragged, resized and deleted, with undo and redo.
+- Whatever changes the size of an item asks `model/itemSize.ts`, and the server checks the same limits in `app/Homes/ItemSize.php`. Change both together with `tests/fixtures/item-sizes.json`.
 - The furniture library is `resources/library/catalogue.json` with files in `public/library`. Never change or remove a model id. Accept a model only when its source page confirms commercial use and changes today. Read "Furniture library" in README.md first.
 - `editor/model` holds plain TypeScript. It imports neither Vue nor Three.js, and `vp check` enforces this. Use relative imports with the `.ts` extension there so `node --test` can load it.
 - Three.js objects are never reactive. Keep the renderer, scene, meshes, materials and lights in plain variables outside Vue state. If one must sit in Vue state, wrap it in `markRaw` or `shallowRef`. Never put one in `ref` or `reactive`.

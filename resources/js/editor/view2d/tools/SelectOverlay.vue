@@ -5,6 +5,7 @@ import { fromBelow, itemsBounds } from '@/editor/model/footprint';
 import { direction } from '@/editor/model/geometry';
 import type { Item } from '@/editor/model/items';
 import type { Plan } from '@/editor/model/plan';
+import { outwards } from '@/editor/model/resizeSide';
 import type { Selected } from '@/editor/model/selection';
 import { idsOf } from '@/editor/model/selection';
 import type { View } from '@/editor/model/viewport';
@@ -27,6 +28,8 @@ const { tool, view, plan, items } = defineProps<{
 /** Pixels from the back of the item to its handle, and on to the angle. */
 const HANDLE_LINE = 26;
 const TURNING_AWAY = 28;
+/** Pixels from a side to the size it gets. */
+const SIZE_AWAY = 36;
 
 const outlines = computed(() => wallOutlines(plan));
 
@@ -122,6 +125,31 @@ const turnHandle = computed(() => {
             y: end.y + towards.y * TURNING_AWAY,
         },
     };
+});
+
+/** Bars along the sides, with the new size outside the one that is dragged. */
+const sideHandles = computed(() => {
+    const [item] = tool.items.value;
+
+    return item
+        ? tool.sideHandles.value.map(({ side, at }) => {
+              const { x, y } = toScreen(view, at);
+              const out = outwards(item, side);
+
+              return {
+                  side,
+                  transform: `translate(${x} ${y}) rotate(${(Math.atan2(out.y, out.x) * 180) / Math.PI})`,
+                  size:
+                      tool.resizing.value?.side === side
+                          ? {
+                                text: tool.resizing.value.text,
+                                x: x + out.x * SIZE_AWAY,
+                                y: y + out.y * SIZE_AWAY,
+                            }
+                          : undefined,
+              };
+          })
+        : [];
 });
 
 /** A highlighted wall would cover its own doors and windows. */
@@ -277,7 +305,41 @@ const movingEnd = computed(() => {
             data-test="moving-end"
             class="fill-orange-600 stroke-background dark:fill-orange-400"
         />
-        <g v-if="turnHandle" class="stroke-sky-600" stroke-width="2">
+        <g
+            v-for="{ side, transform, size } in sideHandles"
+            :key="side"
+            data-test="side-handle"
+            :data-side="side"
+        >
+            <rect
+                :transform="transform"
+                x="-3.5"
+                y="-7"
+                width="7"
+                height="14"
+                rx="3"
+                class="stroke-sky-600"
+                :class="size ? 'fill-sky-600' : 'fill-background'"
+                stroke-width="2"
+            />
+            <text
+                v-if="size"
+                :x="size.x"
+                :y="size.y"
+                text-anchor="middle"
+                dominant-baseline="central"
+                data-test="resizing"
+                class="fill-foreground stroke-background text-sm font-medium tabular-nums [paint-order:stroke]"
+                stroke-width="4"
+            >
+                {{ size.text }}
+            </text>
+        </g>
+        <g
+            v-if="turnHandle && !tool.resizing.value"
+            class="stroke-sky-600"
+            stroke-width="2"
+        >
             <line
                 :x1="turnHandle.start.x"
                 :y1="turnHandle.start.y"

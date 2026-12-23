@@ -1,0 +1,62 @@
+{
+    "default size": {
+        "model": "sofa-two-seat",
+        "size": { "width": 1600, "depth": 900, "height": 820 },
+        "outside": [],
+        "held": { "width": 1600, "depth": 900, "height": 820 }
+    },
+    "smallest size": {
+        "model": "sofa-two-seat",
+        "size": { "width": 1300, "depth": 750, "height": 650 },
+        "outside": [],
+        "held": { "width": 1300, "depth": 750, "height": 650 }
+    },
+    "largest size": {
+        "model": "sofa-two-seat",
+        "size": { "width": 2000, "depth": 1100, "height": 1000 },
+        "outside": [],
+        "held": { "width": 2000, "depth": 1100, "height": 1000 }
+    },
+    "one millimetre too wide": {
+        "model": "sofa-two-seat",
+        "size": { "width": 2001, "depth": 900, "height": 820 },
+        "outside": ["width"],
+        "held": { "width": 2000, "depth": 900, "height": 820 }
+    },
+    "one millimetre too shallow": {
+        "model": "sofa-two-seat",
+        "size": { "width": 1600, "depth": 749, "height": 820 },
+        "outside": ["depth"],
+        "held": { "width": 1600, "depth": 750, "height": 820 }
+    },
+    "too low": {
+        "model": "sofa-two-seat",
+        "size": { "width": 1600, "depth": 900, "height": 1 },
+        "outside": ["height"],
+        "held": { "width": 1600, "depth": 900, "height": 650 }
+    },
+    "wrong on every axis": {
+        "model": "dining-table-round",
+        "size": { "width": 1601, "depth": 699, "height": 1000 },
+        "outside": ["width", "depth", "height"],
+        "held": { "width": 1600, "depth": 700, "height": 800 }
+    },
+    "oval, though it usually keeps its proportions": {
+        "model": "dining-table-round",
+        "size": { "width": 1600, "depth": 1100, "height": 750 },
+        "outside": [],
+        "held": { "width": 1600, "depth": 1100, "height": 750 }
+    },
+    "box of an ordinary size": {
+        "model": "box",
+        "size": { "width": 600, "depth": 400, "height": 2000 },
+        "outside": [],
+        "held": { "width": 600, "depth": 400, "height": 2000 }
+    },
+    "box above and below its limits": {
+        "model": "box",
+        "size": { "width": 10001, "depth": 9, "height": 5000 },
+        "outside": ["width", "depth"],
+        "held": { "width": 10000, "depth": 10, "height": 5000 }
+    }
+}

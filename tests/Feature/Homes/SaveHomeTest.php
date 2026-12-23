@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -449,12 +450,67 @@ class SaveHomeTest extends TestCase
         ];
     }
 
+    /**
+     * The same cases as in tests/js/itemSize.test.mjs.
+     *
+     * @param  array<string, int>  $size
+     * @param  list<string>  $outside
+     * @param  array<string, int>  $held
+     */
+    #[DataProvider('itemSizes')]
+    public function test_a_size_outside_the_limits_of_its_model_answers_422(string $model, array $size, array $outside, array $held): void
+    {
+        $answer = $this->saveItems([$this->item(['libraryModelId' => $model, ...$size])], 1);
+
+        if ($outside === []) {
+            $answer->assertOk();
+        } else {
+            $answer->assertUnprocessable()->assertJsonCount(count($outside), 'errors')
+                ->assertJsonValidationErrors(array_map(fn (string $axis): string => "items.0.{$axis}", $outside));
+            $this->assertSame([], $this->variant->fresh()->items);
+        }
+
+        // What the editor makes of it is always accepted.
+        $this->saveItems([$this->item(['libraryModelId' => $model, ...$held])], $this->variant->fresh()->items_version)->assertOk();
+    }
+
+    /**
+     * @return array<string, array{string, array<string, int>, list<string>, array<string, int>}>
+     */
+    public static function itemSizes(): array
+    {
+        $cases = json_decode((string) file_get_contents(__DIR__.'/../../fixtures/item-sizes.json'), true, flags: JSON_THROW_ON_ERROR);
+
+        return array_map(fn (array $case): array => [$case['model'], $case['size'], $case['outside'], $case['held']], $cases);
+    }
+
+    public function test_the_limits_of_a_size_are_named(): void
+    {
+        $this->saveItems([
+            $this->item(),
+            $this->item(['libraryModelId' => 'sofa-two-seat', 'width' => 2001, 'depth' => 900, 'height' => 820]),
+        ], 1)->assertJsonCount(1, 'errors')->assertJsonPath('errors', [
+            'items.1.width' => ['This size has to be between 1300 and 2000 mm for its model.'],
+        ]);
+    }
+
+    public function test_a_home_with_a_size_from_before_its_limits_still_opens(): void
+    {
+        $items = [$this->item(['width' => 9000])];
+        $this->variant->forceFill(['items' => $items])->save();
+
+        // The editor corrects it, see heldItems() in itemSize.ts.
+        $this->get(route('homes.show', $this->home))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('variant.items', $items));
+        $this->saveItems([[...$items[0], 'width' => 2200]], 1)->assertOk();
+    }
+
     public function test_every_item_with_an_unknown_model_is_named(): void
     {
         $this->saveItems([
             $this->item(),
             $this->item(['libraryModelId' => 'gone']),
-            $this->item(['libraryModelId' => 'bed-double']),
+            $this->item(['libraryModelId' => 'box']),
             $this->item(['libraryModelId' => 'gone']),
         ], 1)->assertUnprocessable()->assertJsonCount(2, 'errors')->assertJsonValidationErrors([
             'items.1.libraryModelId' => __('homes.invalid_library_model'),
@@ -469,8 +525,13 @@ class SaveHomeTest extends TestCase
         $items = array_map(fn (int $i): array => $this->item([
             'x' => -400000 - $i,
             'rotation' => 359.9,
-            'libraryModelId' => $i % 2 === 0 ? 'dining-table-rectangular' : 'ceiling-lamp-pendant',
-            'mount' => $i % 2 === 0 ? 'floor' : 'ceiling',
+            ...$i % 2 === 0 ? [] : [
+                'libraryModelId' => 'ceiling-lamp-bar',
+                'mount' => 'ceiling',
+                'width' => 1000,
+                'depth' => 180,
+                'height' => 850,
+            ],
         ]), range(1, Limits::count('items')));
         DB::enableQueryLog();
 

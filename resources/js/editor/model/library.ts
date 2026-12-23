@@ -23,7 +23,7 @@ export const LIBRARY_CATEGORIES = [
 
 export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
 
-type Range = { min: number; max: number };
+export type Range = { min: number; max: number };
 
 /**
  * A 3D model the app ships with, as the server sends it. In its file the
