@@ -13,9 +13,12 @@ import {
 } from 'vue';
 import type { Item, Variant } from '@/editor/model/items';
 import type { Home, Plan } from '@/editor/model/plan';
+import type { WalkSettings } from '@/editor/model/walkSettings';
 import SaveIndicator from '@/editor/SaveIndicator.vue';
 import SaveProblemAlert from '@/editor/SaveProblemAlert.vue';
+import { combineSaveStates } from '@/editor/store/autosave';
 import { createHomeStore } from '@/editor/store/homeStore';
+import { createWalkSettings } from '@/editor/store/walkSettings';
 import PlanEditor from '@/editor/view2d/PlanEditor.vue';
 import ViewMessage from '@/editor/view3d/ViewMessage.vue';
 import type { ViewMode } from '@/editor/viewMode';
@@ -25,7 +28,11 @@ import { guardLeaving } from '@/lib/leaveGuard';
 import { dashboard } from '@/routes';
 import { show } from '@/routes/homes';
 
-const props = defineProps<{ home: Home; variant: Variant }>();
+const props = defineProps<{
+    home: Home;
+    variant: Variant;
+    walkSettings: WalkSettings;
+}>();
 
 defineOptions({
     layout: ({ home }: { home: Home }) => ({
@@ -37,7 +44,10 @@ defineOptions({
 });
 
 const store = createHomeStore(props.home, props.variant);
-const { saveState } = store;
+const walkSettings = createWalkSettings(props.walkSettings);
+const saveState = computed(() =>
+    combineSaveStates([store.saveState.value, walkSettings.saveState.value]),
+);
 
 /** Three.js is large, so it is fetched when the 3D view is first opened. */
 const HomeView3D = defineAsyncComponent({
@@ -93,6 +103,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     removeGuard?.();
     store.dispose();
+    walkSettings.dispose();
 });
 
 /** Give up the unsaved changes and load what is stored. */
@@ -142,6 +153,7 @@ function reload() {
             >
                 <HomeView3D
                     :store="store"
+                    :walk-settings="walkSettings"
                     :visible="shows3D"
                     @done="focusPlan"
                 />

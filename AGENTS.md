@@ -17,7 +17,7 @@
 - `editor/model` holds plain TypeScript. It imports neither Vue nor Three.js, and `vp check` enforces this. Use relative imports with the `.ts` extension there so `node --test` can load it.
 - Three.js objects are never reactive. Keep the renderer, scene, meshes, materials and lights in plain variables outside Vue state. If one must sit in Vue state, wrap it in `markRaw` or `shallowRef`. Never put one in `ref` or `reactive`.
 - Whoever creates a renderer, geometry, material or texture disposes it when the view leaves the page, stops its `ResizeObserver` and calls `renderer.forceContextLoss()`. `view3d/homeScene.ts` and `HomeView3D.vue` do this.
-- Draw a 3D frame when something changed, not in a permanent loop. Ask for it with `request()` in `view3d/frames.ts`.
+- Draw a 3D frame when something changed, not in a permanent loop. Only a walk draws all the time, and it stops when the walk ends. Ask for it with `request()` in `view3d/frames.ts`.
 - Import Three.js by name from `three` and only from files that the editor page loads, so other pages do not download it.
 
 ## AI calls

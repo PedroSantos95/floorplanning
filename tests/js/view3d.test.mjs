@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Vector3 } from 'three';
+import { createCeilingLayer } from '../../resources/js/editor/view3d/ceilingLayer.ts';
 import { createFloorLayer } from '../../resources/js/editor/view3d/floorLayer.ts';
 import { createFrames } from '../../resources/js/editor/view3d/frames.ts';
 import { createMaterials } from '../../resources/js/editor/view3d/materials.ts';
 import { createOpeningLayer } from '../../resources/js/editor/view3d/openingLayer.ts';
 import { createOrbitCamera } from '../../resources/js/editor/view3d/orbitCamera.ts';
+import { createWalkCamera } from '../../resources/js/editor/view3d/walkCamera.ts';
 import { createWallLayer } from '../../resources/js/editor/view3d/wallLayer.ts';
 import { EMPTY, planOf, ROOM, withOpenings } from './plans.mjs';
 
@@ -292,4 +294,216 @@ await test('the camera shows the whole home until the user takes it', () => {
     assert.ok(sees(orbit, boxOf(200, 200)));
     assert.ok(changes > 0);
     orbit.dispose();
+});
+
+await test('a ceiling hangs over every room and looks down', () => {
+    const materials = createMaterials();
+    const layer = createCeilingLayer(materials);
+
+    layer.update({ plan: ROOMS, items: [] });
+    assert.equal(layer.object.children.length, 2);
+
+    for (const { geometry } of layer.object.children) {
+        const { position, normal } = geometry.attributes;
+        const [a, b, c] = [0, 1, 2].map((at) =>
+            new Vector3().fromBufferAttribute(
+                position,
+                geometry.index.getX(at),
+            ),
+        );
+
+        assert.equal(position.getY(0), 2.5);
+        assert.equal(normal.getY(0), -1);
+        assert.ok(b.sub(a).cross(c.sub(a)).y < 0);
+    }
+
+    // Nobody sees it until a walk starts.
+    assert.equal(materials.ceiling.colorWrite, false);
+    layer.dispose();
+});
+
+/** A canvas in a browser that gives the pointer, or does not. */
+function lockingCanvas(gives = true) {
+    const canvas = fakeCanvas();
+    const change = (element) => {
+        canvas.pointerLockElement = element;
+        canvas.dispatchEvent(new Event('pointerlockchange'));
+    };
+
+    return Object.assign(canvas, {
+        pointerLockElement: null,
+        requestPointerLock: async () => {
+            if (!gives) {
+                throw new Error('refused');
+            }
+
+            change(canvas);
+        },
+        exitPointerLock: () => change(null),
+        look: (movementX, movementY = 0) =>
+            canvas.dispatchEvent(
+                Object.assign(new Event('mousemove'), { movementX, movementY }),
+            ),
+    });
+}
+
+const START = { point: { x: 1000, y: 3000 }, facing: { x: 0, y: -1 } };
+
+async function startWalk(gives) {
+    const canvas = lockingCanvas(gives);
+    let ends = 0;
+    const walker = createWalkCamera(canvas, () => ends++);
+
+    walker.setPlan(ROOM);
+    walker.setEyeHeight(1600);
+
+    return {
+        canvas,
+        walker,
+        answer: await walker.start(START),
+        ends: () => ends,
+        near: (...expected) =>
+            assert.ok(
+                walker.camera.position.distanceTo(new Vector3(...expected)) <
+                    0.002,
+                JSON.stringify(walker.camera.position),
+            ),
+    };
+}
+
+await test('the speed is the same at every frame rate', async () => {
+    for (const gap of [7, 16, 33, 200]) {
+        const { walker, near } = await startWalk();
+        let time = 5000;
+
+        near(1, 1.6, 3);
+        walker.step(time);
+        assert.equal(walker.keyDown({ code: 'KeyW' }), true);
+
+        for (const end = time + 1400; time < end;) {
+            time = Math.min(end, time + gap);
+            walker.step(time);
+        }
+
+        // 1.4 seconds at 1.4 metres per second.
+        near(1, 1.6, 3 - 1.96);
+        walker.dispose();
+    }
+});
+
+await test('keys, Shift and the mouse set the way', async () => {
+    const { canvas, walker, near } = await startWalk();
+    let time = 0;
+    const go = (...codes) => {
+        codes.forEach((code) => walker.keyDown({ code }));
+        walker.step(time);
+        walker.step((time += 100));
+        codes.forEach((code) => walker.keyUp({ code }));
+    };
+
+    go('ArrowRight');
+    near(1.14, 1.6, 3);
+    go('KeyA');
+    near(1, 1.6, 3);
+    go('ArrowUp', 'KeyS');
+    near(1, 1.6, 3);
+    go('KeyW', 'ShiftLeft');
+    near(1, 1.6, 2.72);
+
+    // A quarter turn to the right, at 0.002 radians for a pixel.
+    canvas.look(Math.PI / 2 / 0.002);
+    go('KeyW');
+    near(1.14, 1.6, 2.72);
+
+    // Looking at the floor does not slow anyone down.
+    canvas.look(0, 5000);
+    go('KeyW');
+    near(1.28, 1.6, 2.72);
+
+    walker.keyDown({ code: 'KeyW' });
+    walker.releaseKeys();
+    go();
+    near(1.28, 1.6, 2.72);
+    assert.equal(walker.keyDown({ code: 'KeyV' }), false);
+
+    walker.setEyeHeight(1000);
+    near(1.28, 1, 2.72);
+    walker.dispose();
+});
+
+await test('a long gap between frames counts as a short one', async () => {
+    const { walker, near } = await startWalk();
+
+    walker.step(0);
+    walker.keyDown({ code: 'KeyW' });
+    walker.step(60_000);
+    near(1, 1.6, 3 - 0.35);
+    walker.dispose();
+});
+
+await test('a walk ends once, whoever ends it', async () => {
+    const lost = await startWalk();
+
+    assert.equal(lost.answer, 'walking');
+    lost.canvas.exitPointerLock();
+    assert.equal(lost.walker.isWalking(), false);
+    lost.walker.stop();
+    assert.equal(lost.ends(), 1);
+
+    const stopped = await startWalk();
+
+    stopped.walker.stop();
+    assert.equal(stopped.canvas.pointerLockElement, null);
+    assert.equal(stopped.ends(), 1);
+});
+
+await test('a refused pointer or a closed view starts no walk', async () => {
+    const error = console.error;
+
+    console.error = () => {};
+
+    const refused = await startWalk(false);
+
+    // The event that some browsers send instead of a rejection.
+    refused.canvas.requestPointerLock = () => {
+        refused.canvas.dispatchEvent(new Event('pointerlockerror'));
+    };
+    assert.equal(refused.answer, 'refused');
+    assert.equal(await refused.walker.start(START), 'refused');
+    assert.equal(refused.walker.isWalking(), false);
+    assert.equal(refused.ends(), 0);
+    console.error = error;
+
+    const canvas = lockingCanvas();
+    const walker = createWalkCamera(canvas, () => {});
+
+    walker.setPlan(ROOM);
+
+    const answer = walker.start(START);
+
+    walker.dispose();
+    assert.notEqual(await answer, 'walking');
+    assert.equal(canvas.pointerLockElement, null);
+});
+
+await test('the walker makes way for a wall that appears', async () => {
+    const { walker, ends } = await startWalk();
+    const wall = (thickness) =>
+        planOf(
+            [
+                [-20_000, 3000],
+                [20_000, 3000],
+            ],
+            [[0, 1]],
+            { thickness, height: 2500 },
+        );
+
+    walker.setPlan(wall(100));
+    assert.ok(Math.abs(walker.camera.position.z - 3) >= 0.299);
+    assert.equal(walker.isWalking(), true);
+
+    // Nothing but wall for metres around.
+    walker.setPlan(wall(30_000));
+    assert.equal(walker.isWalking(), false);
+    assert.equal(ends(), 1);
 });

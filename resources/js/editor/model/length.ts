@@ -41,6 +41,17 @@ export function parseOpeningSize(text: string): number | undefined {
           );
 }
 
+/**
+ * Read how tall someone is or how high their eyes are. Without a unit, a number
+ * below 10 is in metres, one below 1000 in centimetres and any other in
+ * millimetres.
+ */
+export function parseHeight(text: string): number | undefined {
+    return parse(text, (value) =>
+        value < 10 ? 'm' : value < 1000 ? 'cm' : 'mm',
+    );
+}
+
 function parse(
     text: string,
     guess: (value: number, hasDecimals: boolean) => keyof typeof FACTORS,

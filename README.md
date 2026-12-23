@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. The same home can be seen in 3D, alone or beside the plan. Placing items and walking through the home are not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. Placing items is not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -130,6 +130,26 @@ The rules are in `model/editWalls.ts`:
 - The 3D view cannot change the home yet. While the plan is hidden, its other shortcuts do nothing.
 - Without WebGL the 3D view shows a message and the plan keeps working. To try that, start Chrome with `--disable-3d-apis`.
 
+## Walk through the home
+
+**Walk** at the top right of the 3D view, then click the floor where the walk starts. Enter or **Start at the door** starts just inside the first door, or in the middle of the largest room when there is no door.
+
+| Action                     | Input                                                         |
+| -------------------------- | ------------------------------------------------------------- |
+| Look around                | Mouse                                                         |
+| Walk                       | W, A, S, D or the arrow keys, by the place of the key         |
+| Walk faster                | Hold Shift: 2.8 instead of 1.4 metres per second              |
+| Standing, seated and so on | 1 to 4                                                        |
+| Type an eye height         | E, then the height and Enter                                  |
+| Undo and redo a change     | The same keys as on the plan. All its other shortcuts are off |
+| Stop                       | Esc                                                           |
+
+- The browser hides and holds the pointer during a walk. When it lets go, also because of another window, the walk ends. When it refuses, the user is told to try again. Chrome refuses for about a second after Esc.
+- Walls and windows stop the walker, who is 50 cm wide, and doorways do not. Open door leaves are not in the way, because nobody can close them yet and one could shut off part of a room.
+- When undo or redo puts a wall where the walker stands, the walker steps aside, in the same room if there is a place. Without any place nearby the walk ends.
+- Rooms have a ceiling at the height of their highest wall, and only during a walk.
+- The ruler button, or **Walking** in the settings, holds the user's height and the eye height of each preset. `165`, `1.65` and `1650` are the same height. Standing eyes are at 94% of the height until another eye height is typed, and again after the height is changed. The heights belong to the user and count in every home. The preset in use is not stored.
+
 ## Extend the editor
 
 **A command.** Every change to a home goes through `store.run`. A command gets the current documents and returns new versions of those it changes. That is all: undo, redo and saving come with it.
@@ -201,6 +221,7 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 | `wallSurfaces(plan)`          | The triangles of every wall that can be seen. Where parts or walls touch there are none                                                                                          |
 | `floorsOf(plan)`              | The floor of every room, and the floor under walls with a doorway                                                                                                                |
 | `openingBoxes(plan, opening)` | The open door, or the frame and the pane of a window, as boxes                                                                                                                   |
+| `ceilingsOf(plan)`            | The ceiling of every room with its height                                                                                                                                        |
 
 **A layer** is one kind of thing in the scene, such as the walls. Write `view3d/<name>Layer.ts` with a `CreateLayer` (`view3d/layer.ts`) and add it to `LAYERS` in `homeScene.ts`. Its `update` gets the plan and the items when they have changed. Compare with what is shown and replace only what looks different. `dispose` releases the geometry the layer made.
 
@@ -208,9 +229,13 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 
 **Frames.** Nothing is drawn until something calls `request()` of `view3d/frames.ts`. It draws one frame. The home, the camera and the size of the view do this already. For a picture that keeps moving, ask for the next frame while drawing this one, and stop asking when it ends. A hidden view draws nothing.
 
-**Another camera.** `view3d/orbitCamera.ts` is one way to look at the home. A second one, such as walking, goes in a file beside it. Let `homeScene.ts` choose which camera it draws with, and turn the orbit camera off with `setEnabled(false)`. The plan listens to keys on `window`, so a view that uses keys has to stop them from getting there.
+**Cameras.** `view3d/orbitCamera.ts` looks from outside and `view3d/walkCamera.ts` walks. `homeScene.ts` chooses which one it draws with, and `showWalking` there switches everything that differs between them. The plan listens to keys on `window`, so `HomeView3D.vue` listens before it and stops the keys of a walk.
 
-**Light.** One soft light, and one that comes over the shoulder of the camera to keep the walls apart. Both are in `homeScene.ts` until the sun takes their place.
+**Walking.** The rules are in `model/walking.ts`, on the plan and without Three.js. `walk(plan, from, by)` moves a circle and takes away only what goes into a wall. A long way is cut into steps shorter than the circle, so neither a slow frame nor a high speed gets through a thin wall. What else shall stop the walker goes in `obstaclesOf`. `placeToStand(plan, point)` gives the nearest free place.
+
+**Light.** One soft light, and one that comes over the shoulder of the camera to keep the walls apart. During a walk that one stands still and a weaker one comes from the other side, or the walls would change with every look. All are in `homeScene.ts` until the sun takes their place.
+
+**Ceilings** face down. Outside a walk their material writes neither colour nor depth, so they are not seen from anywhere and can still throw a shadow.
 
 The ground is drawn first and does not hide anything, so floors can lie at the same height. Nothing can be shown below it.
 
@@ -238,6 +263,10 @@ Every save sends the whole document and the version it started from.
 The version is compared inside the `UPDATE` statement (`app/Actions/Homes/SaveDocument.php`), so only one of two saves that arrive together is stored. Laravel trims text in a save and turns empty text into `null`.
 
 The editor saves 800 ms after the last change, one request at a time. It repeats a save that got no answer and stops after a conflict.
+
+### Heights of the user
+
+How tall the user is and the eye heights of walk mode are columns of `users`, in whole millimetres. An empty column means the default in `User::walkSettings()`, and an empty standing eye height follows from the height. The editor and the settings page get them as `walkSettings` and save them with `PUT /settings/walking`, always for the signed-in user. There is no version: the last save counts. The limits are in `limits.json`.
 
 ### Add a field to a saved document
 

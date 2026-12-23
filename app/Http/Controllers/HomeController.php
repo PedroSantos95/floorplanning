@@ -48,7 +48,7 @@ class HomeController extends Controller
     /**
      * Open a home in the editor.
      */
-    public function show(Home $home): Response
+    public function show(Request $request, Home $home): Response
     {
         $variant = $home->variants()->oldest('id')->firstOrFail();
 
@@ -66,6 +66,7 @@ class HomeController extends Controller
                 'items' => $variant->items,
                 'itemsVersion' => $variant->items_version,
             ],
+            'walkSettings' => $request->user()->walkSettings(),
         ]);
     }
 

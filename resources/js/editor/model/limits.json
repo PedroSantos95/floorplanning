@@ -13,5 +13,7 @@
     "openingHeight": { "min": 100, "max": 10000 },
     "openingSill": { "min": 0, "max": 9900 },
     "itemSize": { "min": 1, "max": 20000 },
-    "itemElevation": { "min": 0, "max": 10000 }
+    "itemElevation": { "min": 0, "max": 10000 },
+    "bodyHeight": { "min": 500, "max": 2500 },
+    "eyeHeight": { "min": 300, "max": 2500 }
 }

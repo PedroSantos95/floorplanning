@@ -19,6 +19,11 @@ export function formatExactLength(millimetres: number): string {
     });
 }
 
+/** How tall someone is, such as `165 cm`. */
+export function formatHeight(millimetres: number): string {
+    return t('editor.centimetres', { value: millimetres / 10 });
+}
+
 /** A round length without empty decimals, such as `50 cm` or `2 m`. */
 export function formatRoundLength(millimetres: number): string {
     return millimetres < 1000

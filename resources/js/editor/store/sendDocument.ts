@@ -7,10 +7,33 @@ const TIMEOUT_MS = 30_000;
 /** Statuses that sending the same document again cannot change. */
 const REFUSED = [403, 404, 413, 422];
 
-/** Send one save and turn whatever comes back into an answer. */
-export async function sendDocument(
+/** Send one save of a document that has a version. */
+export function sendDocument(
+    to: UrlMethodPair,
+    body: Record<string, unknown>,
+): Promise<SaveAnswer> {
+    return send(to, body, (data) => {
+        const { version } = JSON.parse(data) as { version?: unknown };
+
+        return typeof version === 'number'
+            ? { result: 'saved', version }
+            : { result: 'failed' };
+    });
+}
+
+/** Send one save of something without versions, where the last one wins. */
+export function sendUnversioned(
+    to: UrlMethodPair,
+    body: Record<string, unknown>,
+): Promise<SaveAnswer> {
+    return send(to, body, () => ({ result: 'saved', version: 0 }));
+}
+
+/** Turn whatever comes back into an answer. */
+async function send(
     { url, method }: UrlMethodPair,
     body: Record<string, unknown>,
+    read: (data: string) => SaveAnswer,
 ): Promise<SaveAnswer> {
     try {
         const { data } = await http.getClient().request({
@@ -23,11 +46,8 @@ export async function sendDocument(
             },
             signal: AbortSignal.timeout(TIMEOUT_MS),
         });
-        const { version } = JSON.parse(data) as { version?: unknown };
 
-        return typeof version === 'number'
-            ? { result: 'saved', version }
-            : { result: 'failed' };
+        return read(data);
     } catch (error) {
         const status = (error as { response?: { status?: number } }).response
             ?.status;
