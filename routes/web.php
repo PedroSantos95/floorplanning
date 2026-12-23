@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AiCallController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\PlanDetectionController;
 use App\Http\Controllers\PlanImageController;
 use App\Http\Controllers\ProductController;
 use Illuminate\Support\Facades\Auth;
@@ -26,6 +27,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('image/{planImage}', [PlanImageController::class, 'show'])->can('view', 'home')->name('image.show');
         Route::delete('image/{planImage}', [PlanImageController::class, 'destroy'])->can('update', 'home')->name('image.destroy');
         Route::put('image/{planImage}/placement', [PlanImageController::class, 'savePlacement'])->can('update', 'home')->name('image.placement.save');
+        Route::post('image/{planImage}/detection', [PlanDetectionController::class, 'store'])->can('update', 'home')->name('image.detect');
     });
 
     Route::get('ai/calls/{aiCall}', [AiCallController::class, 'show'])

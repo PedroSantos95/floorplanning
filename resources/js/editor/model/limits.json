@@ -12,6 +12,7 @@
     "planImageBytes": 8388608,
     "planImagePixels": 40000000,
     "planImageSide": 4000,
+    "detectionSide": 1568,
     "planImageScale": { "min": 0.01, "max": 1000 },
     "planImageOpacity": { "min": 10, "max": 100 },
     "wallThickness": { "min": 10, "max": 1000 },

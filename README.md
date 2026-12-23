@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. A list of fit checks says which items overlap a wall or each other. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. A list of fit checks says which items overlap a wall or each other. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -186,6 +186,25 @@ Open **Library** and drag a model onto the plan. Its outline shows the true size
 - A picture taken at an angle is not straightened.
 
 The rules are in `model/planImage.ts`, and the tool in `view2d/tools/imageTool.ts`. See "The plan image" for what is stored and how a pixel becomes a place on the plan.
+
+### Detect the walls
+
+**Detect walls** in the panel of the image reads the walls, doors and windows with one AI call. It needs the scale and the [AI connection](#connect-the-ai). The editor stays usable meanwhile. What was found lies over the image as a preview, and nothing is in the plan until the user accepts it.
+
+| Action                   | Input                                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Take it over             | **Accept**, or with walls in the plan **Add to my walls** or **Replace my walls**. Each is one step in undo   |
+| Leave it                 | **Discard**                                                                                                   |
+| See it once more         | **Detect walls** again. The answer is stored, so it is there at once and costs no call                        |
+| Read the image once more | **Detect again**, which asks first because it uses another call. Its answer takes the place of the stored one |
+
+- It was tested with clean plans and a straight scan, see `docs/tests/plan-recognition`. Photos taken at an angle and small blurry pictures were not tested.
+- The preview follows the image when it is moved, turned or scaled. It is hidden with the image, and it goes away when the image is replaced or removed.
+- Walls that lean up to 3 degrees are straightened, also when the whole scan is a little crooked. They can then lie slightly beside the lines of the image.
+- Doors are 2.00 m high. Windows are 1.20 m high and 0.90 m above the floor. The AI does not read to which side a door opens: a door in an outside wall opens into the room, and any other one has to be checked.
+- **Add to my walls** joins the walls that are there and leaves out what is there already. **Replace my walls** also removes the doors and windows. Furniture stays, and so does the name of a room when there is a room at its place again.
+
+"Read walls from the plan image" says how it works.
 
 ## See the home in 3D
 
@@ -534,7 +553,7 @@ async function find() {
 </template>
 ```
 
-`AiButton` shows «Working…» and why a call failed. Without a connection it is disabled and says «AI is not connected». Give a reason of the feature in `disabled-reason`. When the user leaves the page the call goes on, and the next press shows its answer.
+`AiButton` shows «Working…» and why a call failed. Without a connection it is disabled and says «AI is not connected». Give a reason of the feature in `disabled-reason`. When the user leaves the page the call goes on, and the next press shows its answer. `failure` holds the reason of a failed call, as in `App\Ai\AiFailure`.
 
 **In tests** the provider is `FakeProvider`. It answers with `tests/fixtures/ai/<purpose>.json`, or with what `answer($purpose, …)` was given, which can also be an `AiFailure`. `app(AiProvider::class)->asked` holds what was sent. A test that tries to start the real tool fails. To try a feature in the browser without spending a call, set `AI_PROVIDER=fake`.
 
@@ -591,6 +610,22 @@ imageToPlan(image, { x: 310, y: 95 }, { width: 1568, height: 1254 });
 The result is not rounded. Without a scale it uses the stand-in of 10 m, so check `mmPerPixel` first.
 
 In the editor `store.planImage` holds the image. Its placement changes with `store.run(({ planImage }) => …)` like everything else, and `store.uploadPlanImage` and `store.removePlanImage` do the two things that cannot be undone. These also take the steps of the old image out of undo and redo.
+
+### Read walls from the plan image
+
+`POST /homes/{home}/image/{image}/detection` with `{ "again": false }` asks the AI, or gives the stored answer, as every feature of the [AI connection](#use-the-ai-connection) does. The question is in `app/Homes/DetectionQuestion.php`. It is about the file alone, so the same file is the same question wherever it lies, also after it was uploaded again. An answer that has the wrong shape is not asked for again without `again` either, because it has cost a call.
+
+The answer stays in pixels of the image as it was sent, at most `detectionSide` of `limits.json` on its longest side. `editor/model/detection.ts` turns it into walls each time it is shown:
+
+| Function         | Does                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `readDetection`  | Checks the answer. No walls, more than 500 or one outside the image means that nothing was detected                                        |
+| `placeDetection` | Puts it where the image lies now, then straightens, lines up and joins the walls, removes doubles and short marks and fits the openings in |
+| `addDetection`   | Adds it to a plan or replaces the walls, for one `store.run`                                                                               |
+
+`store/detection.ts` holds the call and the preview for as long as the page is open. `DetectionLayer.vue` and `DetectionCard.vue` show it with every tool.
+
+To try it without a call, start the server and the queue worker with `AI_PROVIDER=fake` and upload `docs/tests/plan-recognition/images/02-clean-flat.png`. The recorded answer in `tests/fixtures/ai/plan-detection.json` is the one for that picture. Its outside walls are 12 m by 8 m from middle to middle.
 
 ### Heights of the user
 

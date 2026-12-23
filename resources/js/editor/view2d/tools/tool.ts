@@ -3,6 +3,7 @@ import type { Point } from '../../model/geometry.ts';
 import type { LibraryModel } from '../../model/library.ts';
 import type { HomeSettings } from '../../model/plan.ts';
 import type { View } from '../../model/viewport.ts';
+import type { PlanDetection } from '../../store/detection.ts';
 import type { HomeStore } from '../../store/homeStore.ts';
 
 /** The pointer over the plan. */
@@ -44,6 +45,8 @@ export type ToolContext = {
         | 'removePlanImage'
     >;
     settings: HomeSettings;
+    /** Reads the plan image with the AI. It goes on when the tool is left. */
+    detection: PlanDetection;
     /** The models that items refer to, by id. */
     library: ReadonlyMap<string, LibraryModel>;
     view: { readonly value: View };

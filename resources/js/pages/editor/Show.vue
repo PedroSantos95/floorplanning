@@ -14,6 +14,7 @@ import {
     watch,
 } from 'vue';
 import { Button } from '@/components/ui/button';
+import { useAiCall } from '@/composables/useAiCall';
 import FitChecksPanel from '@/editor/FitChecksPanel.vue';
 import { createLibraryDrags } from '@/editor/libraryDrag';
 import LibraryPanel from '@/editor/LibraryPanel.vue';
@@ -28,6 +29,7 @@ import ProductPanel from '@/editor/ProductPanel.vue';
 import SaveIndicator from '@/editor/SaveIndicator.vue';
 import SaveProblemAlert from '@/editor/SaveProblemAlert.vue';
 import { combineSaveStates } from '@/editor/store/autosave';
+import { createDetection } from '@/editor/store/detection';
 import { createHomeStore } from '@/editor/store/homeStore';
 import { createWalkSettings } from '@/editor/store/walkSettings';
 import PlanEditor from '@/editor/view2d/PlanEditor.vue';
@@ -38,6 +40,7 @@ import { t } from '@/lib/i18n';
 import { guardLeaving } from '@/lib/leaveGuard';
 import { dashboard } from '@/routes';
 import { show } from '@/routes/homes';
+import { detect } from '@/routes/homes/image';
 
 const props = defineProps<{
     home: Home;
@@ -57,6 +60,16 @@ defineOptions({
 
 const store = createHomeStore(props.home, props.variant, props.library);
 const walkSettings = createWalkSettings(props.walkSettings);
+const { ask, ...call } = useAiCall();
+const detection = createDetection({
+    store,
+    settings: props.home.settings,
+    call: {
+        ...call,
+        ask: (planImage, again) =>
+            ask(detect({ home: props.home.id, planImage }), { again }),
+    },
+});
 const saveState = computed(() =>
     combineSaveStates([store.saveState.value, walkSettings.saveState.value]),
 );
@@ -288,6 +301,7 @@ function reload() {
                 ref="planEditor"
                 :store="store"
                 :settings="home.settings"
+                :detection="detection"
                 :library="library"
                 :library-drags="libraryDrags"
                 :visible="shows2D"

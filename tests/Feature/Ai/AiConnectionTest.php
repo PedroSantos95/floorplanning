@@ -227,6 +227,7 @@ class AiConnectionTest extends TestCase
             'id' => $call->id,
             'status' => 'done',
             'answer' => ['word' => 'ready'],
+            'failure' => null,
             'message' => null,
         ]);
 

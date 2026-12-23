@@ -25,8 +25,11 @@ import { snapItem } from '@/editor/model/snapItem';
 import { hasSameShape } from '@/editor/model/sun';
 import { toPlan } from '@/editor/model/viewport';
 import { randomId } from '@/editor/model/walls';
+import type { PlanDetection } from '@/editor/store/detection';
 import type { HomeStore } from '@/editor/store/homeStore';
 import ToolbarButton from '@/editor/ToolbarButton.vue';
+import DetectionCard from '@/editor/view2d/DetectionCard.vue';
+import DetectionLayer from '@/editor/view2d/DetectionLayer.vue';
 import ItemLayer from '@/editor/view2d/ItemLayer.vue';
 import { takenByItems } from '@/editor/view2d/itemNames';
 import NorthDial from '@/editor/view2d/NorthDial.vue';
@@ -53,6 +56,7 @@ import { t } from '@/lib/i18n';
 const {
     store,
     settings,
+    detection,
     library,
     libraryDrags,
     visible = true,
@@ -60,6 +64,7 @@ const {
 } = defineProps<{
     store: HomeStore;
     settings: HomeSettings;
+    detection: PlanDetection;
     library: LibraryModel[];
     /** Models that are dragged out of the library can be dropped here. */
     libraryDrags: LibraryDrags;
@@ -72,6 +77,7 @@ const {
 const surface = useTemplateRef<SVGSVGElement>('surface');
 const container = useTemplateRef<HTMLDivElement>('container');
 const { items, planImage, canUndo, canRedo } = store;
+const { preview: detected } = detection;
 
 /** The plan that is drawn. It stays the same while only the sun moves. */
 const plan = computed<Plan>((before) =>
@@ -117,6 +123,7 @@ function start(definition: ToolDefinition) {
         tool: definition.create({
             store,
             settings,
+            detection,
             library: models,
             view: target,
             glide,
@@ -170,6 +177,9 @@ watch(
 );
 
 function undo() {
+    // What it is about may be the step that is taken back.
+    detection.endAdded();
+
     if (!active.value.tool.undo?.()) {
         store.undo();
     }
@@ -531,6 +541,11 @@ onBeforeUnmount(() => {
                     :avoid="[...labels.map(labelBounds), ...taken]"
                     :clicks-lengths="active.definition.clicksLabels"
                 />
+                <DetectionLayer
+                    v-if="detected"
+                    :plan="detected.plan"
+                    :view="view"
+                />
                 <RoomLabels
                     :labels="labels"
                     :clickable="active.definition.clicksLabels"
@@ -586,6 +601,15 @@ onBeforeUnmount(() => {
                 {{ t('plan_image.unscaled') }}
             </button>
         </div>
+
+        <DetectionCard
+            :detection="detection"
+            :has-walls="plan.walls.length > 0"
+            :quiet="active.definition === IMAGE_TOOL"
+            class="absolute bottom-20 left-1/2 w-max max-w-[62%] -translate-x-1/2 @max-3xl:bottom-28 @max-3xl:max-w-[70%]"
+            @added="pick(SELECT_TOOL)"
+            @done="focusPlan"
+        />
 
         <component
             :is="active.definition.panel"

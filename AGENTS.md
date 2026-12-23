@@ -14,6 +14,7 @@
 - Walls meet only at corners. Whatever adds or moves a wall splits the walls it touches or crosses. Round a point to whole millimetres when it is placed, not while calculating.
 - The shape of the saved data and the rules for saving are a contract. Read "How a home is saved" in README.md before you change a field, and change the TypeScript type and the check in `app/Homes` together.
 - The plan image is private like its home. Read "The plan image" in README.md first. Its file is read only through `PlanImageController`, and an upload is checked and drawn anew by `app/Homes/PlanPicture.php`. `mmPerPixel` counts the pixels of the stored file. Convert only with `editor/model/planImage.ts`.
+- What the AI finds on the plan image is a preview until the user accepts it. Read "Read walls from the plan image" in README.md first. The stored answer stays in pixels, and only `editor/model/detection.ts` turns it into walls.
 - Delete homes and users through their models, so that their files go too.
 - Everything the user or the app adds can be dragged, resized and deleted, with undo and redo.
 - Whatever changes the size of an item asks `model/itemSize.ts`, and the server checks the same limits in `app/Homes/ItemSize.php`. Change both together with `tests/fixtures/item-sizes.json`.

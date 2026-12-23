@@ -130,7 +130,10 @@ final readonly class PlanPicture
         return (string) ob_get_clean();
     }
 
-    private static function allowMemory(): void
+    /**
+     * Call it before a picture of up to the pixel limit is read.
+     */
+    public static function allowMemory(): void
     {
         $limit = ini_parse_quantity((string) ini_get('memory_limit'));
 

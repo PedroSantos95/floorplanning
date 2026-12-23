@@ -4,12 +4,24 @@ export type AiCall = {
     status: 'waiting' | 'running' | 'done' | 'failed';
     /** Has the shape the feature asked for. Only when the status is `done`. */
     answer: Record<string, unknown> | null;
-    /** Why it failed, for the user. */
+    /** Why it failed, one of `App\Ai\AiFailure`. */
+    failure: string | null;
+    /** The same for the user. */
     message: string | null;
 };
 
 /** What a request for a call gave: the call, or why there is none. */
 export type AiReply = { call: AiCall } | { refused: string };
+
+/** A call that ended without an answer. */
+export class AiCallError extends Error {
+    readonly failure: string | null;
+
+    constructor(message: string, failure: string | null) {
+        super(message);
+        this.failure = failure;
+    }
+}
 
 const LOOK_AGAIN_AFTER_MS = 1000;
 
@@ -59,7 +71,7 @@ export async function followAiCall(options: {
     signal.throwIfAborted();
 
     if (call.status === 'failed' || call.answer === null) {
-        throw new Error(call.message ?? failed);
+        throw new AiCallError(call.message ?? failed, call.failure);
     }
 
     return call.answer;

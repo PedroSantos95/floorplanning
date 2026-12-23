@@ -19,6 +19,7 @@ import {
     setImageScale,
     shownScale,
 } from '../../model/planImage.ts';
+import type { PlanDetection } from '../../store/detection.ts';
 import { toPlan, toScreen } from '../../model/viewport.ts';
 import type { PlanPointer, Tool, ToolContext, ToolHint } from './tool.ts';
 
@@ -72,6 +73,7 @@ export type ImageTool = Tool & {
     /** The slider is let go, so the next change is a new step in undo. */
     endOpacity: () => void;
     setHidden: (hidden: boolean) => void;
+    detection: PlanDetection;
 };
 
 type Drag = {
@@ -88,6 +90,7 @@ export function createImageTool({
     view,
     fit,
     centre,
+    detection,
 }: ToolContext): ImageTool {
     const image = store.planImage;
     const chosen = shallowRef<ImageMode>();
@@ -306,6 +309,7 @@ export function createImageTool({
     return {
         image,
         isBusy: store.isImageBusy,
+        detection,
         mode,
         line,
         isLineDone,

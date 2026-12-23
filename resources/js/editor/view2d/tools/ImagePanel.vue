@@ -5,11 +5,13 @@ import {
     ImageUp,
     Move,
     Ruler,
+    ScanSearch,
     Scaling,
     Trash2,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
+import AiButton from '@/components/AiButton.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -94,6 +96,17 @@ const rotation = computed(() => {
 
     return `${degrees > 180 ? Math.round((degrees - 360) * 10) / 10 : degrees}°`;
 });
+
+// Detection
+
+const detection = tool.detection;
+const asksAgain = shallowRef(false);
+
+function detect(again = false) {
+    asksAgain.value = false;
+    emit('done');
+    void detection.detect(again);
+}
 
 // Upload
 
@@ -292,6 +305,35 @@ function fade(event: Event) {
                 />
             </div>
 
+            <div class="grid gap-1 border-y py-3" data-test="image-detection">
+                <AiButton
+                    :working="detection.working.value"
+                    :problem="detection.problem.value"
+                    :disabled-reason="detection.disabledReason.value"
+                    size="sm"
+                    @press="detect()"
+                >
+                    <ScanSearch />
+                    {{ t('detection.detect') }}
+                </AiButton>
+                <p class="text-xs text-muted-foreground">
+                    {{ t('detection.uses_call') }}
+                </p>
+                <Button
+                    v-if="
+                        detection.isAnswered.value && !detection.working.value
+                    "
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    class="justify-self-start"
+                    :disabled="detection.disabledReason.value !== undefined"
+                    data-test="detect-again"
+                    @click="asksAgain = true"
+                    >{{ t('detection.again') }}</Button
+                >
+            </div>
+
             <div class="grid grid-cols-2 gap-1">
                 <Button
                     type="button"
@@ -362,6 +404,32 @@ function fade(event: Event) {
                         data-test="image-replace-confirm"
                         @click="replacement && upload(replacement)"
                         >{{ t('plan_image.replace_submit') }}</Button
+                    >
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+
+        <Dialog v-model:open="asksAgain">
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{{ t('detection.again_title') }}</DialogTitle>
+                    <DialogDescription>{{
+                        t('detection.again_description')
+                    }}</DialogDescription>
+                </DialogHeader>
+                <DialogFooter class="gap-2">
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        @click="asksAgain = false"
+                        >{{ t('common.cancel') }}</Button
+                    >
+                    <AiButton
+                        :working="detection.working.value"
+                        variant="default"
+                        data-test="detect-again-confirm"
+                        @press="detect(true)"
+                        >{{ t('detection.again_submit') }}</AiButton
                     >
                 </DialogFooter>
             </DialogContent>

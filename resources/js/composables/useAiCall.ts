@@ -1,7 +1,7 @@
 import type { UrlMethodPair } from '@inertiajs/core';
 import { http } from '@inertiajs/vue3';
 import { onScopeDispose, readonly, ref } from 'vue';
-import { followAiCall } from '@/lib/aiCall';
+import { AiCallError, followAiCall } from '@/lib/aiCall';
 import type { AiCall, AiReply } from '@/lib/aiCall';
 import { t } from '@/lib/i18n';
 import { show } from '@/routes/ai/calls';
@@ -16,6 +16,8 @@ const TIMEOUT_MS = 30_000;
 export function useAiCall() {
     const working = ref(false);
     const problem = ref<string>();
+    /** Why the call itself failed, one of `App\Ai\AiFailure`. */
+    const failure = ref<string>();
     const left = new AbortController();
 
     onScopeDispose(() => left.abort());
@@ -35,6 +37,7 @@ export function useAiCall() {
 
         working.value = true;
         problem.value = undefined;
+        failure.value = undefined;
 
         try {
             return await followAiCall({
@@ -46,6 +49,10 @@ export function useAiCall() {
         } catch (error) {
             if (!left.signal.aborted) {
                 problem.value = (error as Error).message;
+                failure.value =
+                    error instanceof AiCallError
+                        ? (error.failure ?? undefined)
+                        : undefined;
             }
 
             return undefined;
@@ -54,7 +61,12 @@ export function useAiCall() {
         }
     }
 
-    return { working: readonly(working), problem: readonly(problem), ask };
+    return {
+        working: readonly(working),
+        problem: readonly(problem),
+        failure: readonly(failure),
+        ask,
+    };
 }
 
 async function start(

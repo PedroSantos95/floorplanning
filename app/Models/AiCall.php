@@ -61,6 +61,21 @@ class AiCall extends Model
     }
 
     /**
+     * The last call for the same question that the AI answered in a way that
+     * cannot be used. For a feature that may not ask twice by itself.
+     */
+    public static function unusableAnswer(User $user, AiRequest $request): ?self
+    {
+        return self::query()
+            ->whereBelongsTo($user)
+            ->where('purpose', $request->purpose)
+            ->where('fingerprint', $request->fingerprint())
+            ->where('failure', AiFailure::WrongShape)
+            ->latest('id')
+            ->first();
+    }
+
+    /**
      * Fails with a unique constraint when the user has a call that is not over.
      */
     public static function start(User $user, AiRequest $request): self
@@ -150,7 +165,7 @@ class AiCall extends Model
     /**
      * What the browser needs, see `resources/js/lib/aiCall.ts`.
      *
-     * @return array{id: int, status: string, answer: array<string, mixed>|null, message: string|null}
+     * @return array{id: int, status: string, answer: array<string, mixed>|null, failure: string|null, message: string|null}
      */
     public function forBrowser(): array
     {
@@ -158,6 +173,7 @@ class AiCall extends Model
             'id' => $this->id,
             'status' => $this->status,
             'answer' => $this->answer,
+            'failure' => $this->failure?->value,
             'message' => $this->failure?->message(),
         ];
     }
