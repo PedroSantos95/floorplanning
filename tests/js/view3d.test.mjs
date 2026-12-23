@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Vector3 } from 'three';
+import { createCameraLink } from '../../resources/js/editor/view3d/cameraLink.ts';
 import { createCeilingLayer } from '../../resources/js/editor/view3d/ceilingLayer.ts';
 import { createFloorLayer } from '../../resources/js/editor/view3d/floorLayer.ts';
 import { createFrames } from '../../resources/js/editor/view3d/frames.ts';
@@ -507,4 +508,64 @@ await test('the walker makes way for a wall that appears', async () => {
     walker.setPlan(wall(30_000));
     assert.equal(walker.isWalking(), false);
     assert.equal(ends(), 1);
+});
+
+await test('cameras with a link move together, whichever the user takes', () => {
+    const link = createCameraLink();
+    const [left, right] = [fakeCanvas(), fakeCanvas()];
+    let changes = 0;
+    const first = createOrbitCamera(left, boxOf(4, 3), () => {}, link);
+    const second = createOrbitCamera(right, boxOf(4, 3), () => changes++, link);
+    const together = () =>
+        first.camera.position.distanceTo(second.camera.position) < 1e-6 &&
+        first.camera.quaternion.angleTo(second.camera.quaternion) < 1e-6;
+    const zoom = (canvas, deltaY) =>
+        canvas.dispatchEvent(
+            Object.assign(new Event('wheel'), {
+                deltaY,
+                deltaMode: 0,
+                clientX: 400,
+                clientY: 300,
+            }),
+        );
+
+    first.resize(700, 700);
+    second.resize(700, 700);
+    assert.ok(together());
+
+    const before = first.camera.position.clone();
+
+    changes = 0;
+    zoom(left, -300);
+    assert.ok(first.camera.position.distanceTo(before) > 0.1);
+    assert.ok(together());
+    assert.ok(changes > 0);
+
+    zoom(right, 500);
+    assert.ok(together());
+
+    // The other one is not fitted again either, now that the user has it.
+    const own = second.camera.position.clone();
+
+    second.resize(500, 900);
+    assert.ok(second.camera.position.equals(own));
+
+    // One that comes later starts at the same place.
+    const third = createOrbitCamera(fakeCanvas(), boxOf(4, 3), () => {}, link);
+
+    assert.ok(third.camera.position.distanceTo(own) < 1e-6);
+    third.dispose();
+
+    second.resize(700, 700);
+    first.reset();
+    assert.ok(together());
+    assert.ok(sees(second, boxOf(4, 3)));
+
+    second.dispose();
+
+    const left2 = second.camera.position.clone();
+
+    zoom(left, -300);
+    assert.ok(second.camera.position.equals(left2));
+    first.dispose();
 });

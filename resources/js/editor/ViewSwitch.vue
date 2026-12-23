@@ -4,6 +4,8 @@ import type { ViewMode } from '@/editor/viewMode';
 import { VIEW_MODES } from '@/editor/viewMode';
 import { t } from '@/lib/i18n';
 
+const { modes = VIEW_MODES } = defineProps<{ modes?: readonly ViewMode[] }>();
+
 const mode = defineModel<ViewMode>({ required: true });
 </script>
 
@@ -14,7 +16,7 @@ const mode = defineModel<ViewMode>({ required: true });
         class="flex items-center gap-1 rounded-lg border bg-background p-1 shadow-sm"
     >
         <Button
-            v-for="option in VIEW_MODES"
+            v-for="option in modes"
             :key="option"
             type="button"
             variant="ghost"

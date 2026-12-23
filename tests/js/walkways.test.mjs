@@ -270,6 +270,18 @@ await test('a room whose only door is blocked cannot be entered', () => {
     }
 });
 
+await test('the state of a warning does not depend on the ids of the items', () => {
+    // A copy of a variant has the same items with other ids, and what was
+    // dismissed has to stay dismissed there.
+    const stateWith = (id, change) =>
+        check([
+            itemOf({ id, x: 700, y: 360, width: 1600, depth: 600, ...change }),
+        ]).warnings.find(({ kind }) => kind === 'room_cannot_be_entered').state;
+
+    assert.equal(stateWith('original'), stateWith('copy'));
+    assert.notEqual(stateWith('original'), stateWith('original', { y: 370 }));
+});
+
 await test('a door may be narrower than the walkway', () => {
     // The door is 800 wide, and a wheelchair needs 900 to move around.
     assert.deepEqual(kinds([], { width: 900 }), []);

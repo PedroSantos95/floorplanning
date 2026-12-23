@@ -28,6 +28,11 @@ export type AutosaveOptions<T> = {
 
 export type Autosave<T> = {
     change: (document: T) => void;
+    /**
+     * Save now instead of shortly. Resolves once everything is saved, also what
+     * changes meanwhile, or with false as soon as a save does not work.
+     */
+    flush: () => Promise<boolean>;
     dispose: () => void;
 };
 
@@ -51,12 +56,20 @@ export function createAutosave<T>({
     let sending = false;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let waiting: ((isSaved: boolean) => void)[] = [];
 
     const report = () =>
         onState({
             status: sending ? 'saving' : unsaved ? 'not_saved' : 'saved',
             problem,
         });
+
+    const endWaiting = (isSaved: boolean) => {
+        const waited = waiting;
+
+        waiting = [];
+        waited.forEach((resolve) => resolve(isSaved));
+    };
 
     const schedule = (milliseconds: number) => {
         clearTimeout(timer);
@@ -96,8 +109,12 @@ export function createAutosave<T>({
 
         const changedMeanwhile = unsaved !== undefined && unsaved !== current;
 
+        if (problem || !unsaved) {
+            endWaiting(!problem);
+        }
+
         if (problem !== 'conflict' && changedMeanwhile) {
-            schedule(delay);
+            schedule(waiting.length > 0 ? 0 : delay);
         } else if (problem === 'failed') {
             schedule(retryDelay);
         }
@@ -117,9 +134,26 @@ export function createAutosave<T>({
 
             report();
         },
+        flush() {
+            if (disposed || !unsaved || problem === 'conflict') {
+                return Promise.resolve(!disposed && !unsaved);
+            }
+
+            const saved = new Promise<boolean>((resolve) =>
+                waiting.push(resolve),
+            );
+
+            if (!sending) {
+                clearTimeout(timer);
+                void save();
+            }
+
+            return saved;
+        },
         dispose() {
             disposed = true;
             clearTimeout(timer);
+            endWaiting(false);
         },
     };
 }

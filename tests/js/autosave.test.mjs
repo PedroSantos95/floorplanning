@@ -163,3 +163,43 @@ await test('two documents show the state of the least finished one', () => {
         'conflict',
     );
 });
+
+await test('flush saves at once and waits for what changes meanwhile', async () => {
+    const { autosave, requests, answer } = setUp();
+    let result;
+
+    assert.equal(await autosave.flush(), true);
+    assert.equal(requests.length, 0);
+
+    autosave.change('a');
+    void autosave.flush().then((isSaved) => (result = isSaved));
+    assert.equal(requests.length, 1);
+    autosave.change('b');
+    await answer({ result: 'saved', version: 2 });
+    assert.equal(result, undefined);
+
+    mock.timers.tick(0);
+    assert.equal(requests[1].document, 'b');
+    assert.equal(requests[1].version, 2);
+    await answer({ result: 'saved', version: 3 });
+    assert.equal(result, true);
+
+    // The usual save does not come on top of it.
+    mock.timers.tick(5000);
+    assert.equal(requests.length, 2);
+});
+
+await test('flush says when it could not save', async () => {
+    for (const problem of ['failed', 'refused', 'conflict']) {
+        const { autosave, answer } = setUp();
+
+        autosave.change('a');
+
+        const flushed = autosave.flush();
+
+        await answer({ result: problem });
+        assert.equal(await flushed, false);
+        autosave.dispose();
+        assert.equal(await autosave.flush(), false);
+    }
+});

@@ -88,9 +88,9 @@ class ManageHomesTest extends TestCase
                 ->where('home.planVersion', 1)
                 ->where('home.settings', ['wallThickness' => 100, 'wallHeight' => 2500, 'walkwayWidth' => 600])
                 ->where('home.settingsVersion', 1)
-                ->where('variant.name', 'Main')
-                ->where('variant.items', [])
-                ->where('variant.itemsVersion', 1));
+                ->where('variants.0.name', 'Main')
+                ->where('variants.0.items', [])
+                ->where('variants.0.itemsVersion', 1));
     }
 
     public function test_renaming_a_home_leaves_its_plan_alone(): void

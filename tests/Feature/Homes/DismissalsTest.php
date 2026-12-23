@@ -43,9 +43,9 @@ class DismissalsTest extends TestCase
 
         $this->get(route('homes.show', $this->home))->assertInertia(
             fn (AssertableInertia $page) => $page
-                ->where('variant.dismissals', $dismissals)
-                ->where('variant.dismissalsVersion', 2)
-                ->where('variant.itemsVersion', 1),
+                ->where('variants.0.dismissals', $dismissals)
+                ->where('variants.0.dismissalsVersion', 2)
+                ->where('variants.0.itemsVersion', 1),
         );
 
         $this->saveDismissals([], 2)->assertOk()->assertExactJson(['version' => 3]);
@@ -86,8 +86,8 @@ class DismissalsTest extends TestCase
 
         $this->get(route('homes.show', $this->home))->assertInertia(
             fn (AssertableInertia $page) => $page
-                ->where('variant.dismissals', [])
-                ->where('variant.dismissalsVersion', 1),
+                ->where('variants.0.dismissals', [])
+                ->where('variants.0.dismissalsVersion', 1),
         );
         $this->saveDismissals([$this->dismissal()], 1)->assertOk();
     }

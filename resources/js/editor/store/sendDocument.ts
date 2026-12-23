@@ -49,8 +49,7 @@ async function send(
 
         return read(data);
     } catch (error) {
-        const status = (error as { response?: { status?: number } }).response
-            ?.status;
+        const { status } = responseOf(error);
 
         if (status === 409) {
             return { result: 'conflict' };
@@ -62,5 +61,24 @@ async function send(
                     ? 'refused'
                     : 'failed',
         };
+    }
+}
+
+/** What the server answered, when it did. */
+export function responseOf(error: unknown): { status?: number; data?: string } {
+    return (
+        (error as { response?: { status?: number; data?: string } }).response ??
+        {}
+    );
+}
+
+/** The message for the user in such an answer. */
+export function messageIn(data: string | undefined): string | undefined {
+    try {
+        const { message } = JSON.parse(data ?? '') as { message?: unknown };
+
+        return typeof message === 'string' ? message : undefined;
+    } catch {
+        return undefined;
     }
 }

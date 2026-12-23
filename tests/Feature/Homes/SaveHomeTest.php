@@ -511,7 +511,7 @@ class SaveHomeTest extends TestCase
 
         // The editor corrects it, see heldItems() in itemSize.ts.
         $this->get(route('homes.show', $this->home))->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('variant.items', $items));
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('variants.0.items', $items));
         $this->saveItems([[...$items[0], 'width' => 2200]], 1)->assertOk();
     }
 

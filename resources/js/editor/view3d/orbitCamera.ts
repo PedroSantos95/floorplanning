@@ -2,6 +2,8 @@ import type { Box3 } from 'three';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+import type { CameraLink, CameraPose } from './cameraLink.ts';
+
 const FIELD_OF_VIEW = 45;
 
 /** From where the whole home is shown: above the lower side of the plan. */
@@ -29,17 +31,21 @@ export type OrbitCamera = {
 /**
  * A camera that turns around the home: the left button turns, the right one
  * moves over the ground and the wheel zooms. Until the user takes it over, it
- * steps back when the home no longer fits in view.
+ * steps back when the home no longer fits in view. With a `link` it moves
+ * together with the other cameras of that link.
  */
 export function createOrbitCamera(
     element: HTMLElement,
     home: Box3,
     onChange: () => void,
+    link?: CameraLink,
 ): OrbitCamera {
     const camera = new PerspectiveCamera(FIELD_OF_VIEW);
     const controls = new OrbitControls(camera, element);
     let bounds = home;
     let isTakenOver = false;
+    let isFollowing = false;
+    let linked: ReturnType<CameraLink['join']> | undefined;
 
     controls.screenSpacePanning = false;
     controls.maxPolarAngle = LOWEST_ANGLE;
@@ -56,7 +62,31 @@ export function createOrbitCamera(
     controls.addEventListener('change', () => {
         adjustDepth();
         onChange();
+        tell();
     });
+
+    /** Let the other cameras of the link come along. */
+    const tell = () => {
+        if (!isFollowing) {
+            linked?.moved({
+                position: camera.position.toArray(),
+                target: controls.target.toArray(),
+                isTakenOver,
+            });
+        }
+    };
+
+    const follow = (pose: CameraPose) => {
+        isFollowing = true;
+        ({ isTakenOver } = pose);
+        controls.target.fromArray(pose.target);
+        camera.position.fromArray(pose.position);
+        controls.maxDistance = Infinity;
+        controls.update();
+        allowReach();
+        isFollowing = false;
+        onChange();
+    };
 
     const allowReach = () => {
         controls.maxDistance = Math.max(
@@ -77,9 +107,11 @@ export function createOrbitCamera(
         controls.update();
         allowReach();
         onChange();
+        tell();
     };
 
     reset();
+    linked = link?.join(follow);
 
     return {
         camera,
@@ -105,7 +137,10 @@ export function createOrbitCamera(
         setEnabled(enabled) {
             controls.enabled = enabled;
         },
-        dispose: () => controls.dispose(),
+        dispose() {
+            linked?.leave();
+            controls.dispose();
+        },
     };
 }
 

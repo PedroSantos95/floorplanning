@@ -34,6 +34,17 @@ export type Viewport = {
     reveal: (bounds: Bounds) => void;
 };
 
+const PIXELS_PER_LINE = 16;
+
+/** How much closer a turn of the wheel brings the plan. */
+export function wheelFactor(event: WheelEvent): number {
+    const pixels = event.deltaY * (event.deltaMode === 0 ? 1 : PIXELS_PER_LINE);
+    // A pinch on a trackpad arrives as small steps with Ctrl.
+    const speed = event.ctrlKey ? 0.01 : 0.0015;
+
+    return Math.exp(-Math.max(-300, Math.min(300, pixels)) * speed);
+}
+
 /**
  * Pan and zoom for the element, which starts with the given bounds in view.
  * When all of them are in view and its width changes, they stay in view.

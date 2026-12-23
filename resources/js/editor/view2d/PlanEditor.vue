@@ -33,14 +33,8 @@ import ToolbarButton from '@/editor/ToolbarButton.vue';
 import DetectionCard from '@/editor/view2d/DetectionCard.vue';
 import DetectionLayer from '@/editor/view2d/DetectionLayer.vue';
 import ItemLayer from '@/editor/view2d/ItemLayer.vue';
-import { takenByItems } from '@/editor/view2d/itemNames';
 import NorthDial from '@/editor/view2d/NorthDial.vue';
-import PlanGrid from '@/editor/view2d/PlanGrid.vue';
-import PlanImageLayer from '@/editor/view2d/PlanImageLayer.vue';
-import RoomFloors from '@/editor/view2d/RoomFloors.vue';
-import { labelBounds, roomLabels } from '@/editor/view2d/roomLabels';
-import RoomLabels from '@/editor/view2d/RoomLabels.vue';
-import ReachLayer from '@/editor/view2d/ReachLayer.vue';
+import PlanDrawing from '@/editor/view2d/PlanDrawing.vue';
 import ScaleBar from '@/editor/view2d/ScaleBar.vue';
 import SnapMarker from '@/editor/view2d/SnapMarker.vue';
 import {
@@ -52,8 +46,7 @@ import {
 import { itemRefusedText } from '@/editor/view2d/tools/itemTexts';
 import type { PlanPointer, ToolDefinition } from '@/editor/view2d/tools/tool';
 import { SNAP_PIXELS } from '@/editor/view2d/tools/wallTool';
-import { useViewport } from '@/editor/view2d/useViewport';
-import WallLayer from '@/editor/view2d/WallLayer.vue';
+import { useViewport, wheelFactor } from '@/editor/view2d/useViewport';
 import WarningLayer from '@/editor/view2d/WarningLayer.vue';
 import { t } from '@/lib/i18n';
 
@@ -64,6 +57,7 @@ const {
     library,
     libraryDrags,
     visible = true,
+    paused = false,
     showsWarnings = true,
     showsReach = false,
 } = defineProps<{
@@ -75,6 +69,8 @@ const {
     libraryDrags: LibraryDrags;
     /** While the plan is hidden, only undo and redo work. */
     visible?: boolean;
+    /** Something else is shown that cannot be changed, so no key works. */
+    paused?: boolean;
     /** Mark on the plan what does not fit. */
     showsWarnings?: boolean;
     /** Shade which floor a person can get to. */
@@ -118,9 +114,6 @@ const failedImage = shallowRef<string>();
 
 /** A hidden plan would be drawn again for every step of a drag in 3D. */
 const isDrawn = computed(() => visible && size.value.width > 0);
-
-const taken = computed(() => takenByItems(items.value, nameOf, view.value));
-const labels = computed(() => roomLabels(rooms.value, view.value, taken.value));
 
 /** The active tool, made anew every time the user picks one. */
 const active = shallowRef(
@@ -190,6 +183,13 @@ watch(
             active.value = start(active.value.definition);
         }
     },
+);
+
+// So does one that is in the middle of something in another variant.
+watch(
+    () => store.variants.current.value.id,
+    () => (active.value = start(active.value.definition)),
+    { flush: 'sync' },
 );
 
 function undo() {
@@ -347,17 +347,12 @@ function onPointerLeave() {
     active.value.tool.pointerLeave?.();
 }
 
-const PIXELS_PER_LINE = 16;
-
 function onWheel(event: WheelEvent) {
     const box = surface.value!.getBoundingClientRect();
-    const pixels = event.deltaY * (event.deltaMode === 0 ? 1 : PIXELS_PER_LINE);
-    // A pinch on a trackpad arrives as small steps with Ctrl.
-    const speed = event.ctrlKey ? 0.01 : 0.0015;
 
     zoom(
         { x: event.clientX - box.left, y: event.clientY - box.top },
-        Math.exp(-Math.max(-300, Math.min(300, pixels)) * speed),
+        wheelFactor(event),
     );
 }
 
@@ -437,7 +432,7 @@ onBeforeUnmount(() => stopAccepting?.());
 const SNAP_KEY = 's';
 
 function onKeyDown(event: KeyboardEvent) {
-    if (isForeignKey(event)) {
+    if (paused || isForeignKey(event)) {
         return;
     }
 
@@ -573,42 +568,30 @@ onBeforeUnmount(() => {
             @wheel.prevent="onWheel"
         >
             <template v-if="isDrawn">
-                <PlanImageLayer
-                    v-if="shownImage"
-                    :key="shownImage.id"
+                <PlanDrawing
+                    :plan="plan"
+                    :items="items"
                     :image="shownImage"
+                    :name-of="nameOf"
                     :view="view"
-                    @loaded="
+                    :size="size"
+                    :clicks-labels="active.definition.clicksLabels"
+                    :reach="
+                        showsReach ? store.fitChecks.reach.value : undefined
+                    "
+                    @image-loaded="
                         (isLoaded) =>
                             (failedImage = isLoaded
                                 ? undefined
                                 : shownImage?.url)
                     "
-                />
-                <PlanGrid :view="view" :size="size" />
-                <RoomFloors :rooms="rooms" :view="view" />
-                <ReachLayer
-                    v-if="showsReach"
-                    :rooms="store.fitChecks.reach.value"
-                    :view="view"
-                />
-                <ItemLayer :items="items" :name-of="nameOf" :view="view" />
-                <WallLayer
-                    :plan="plan"
-                    :view="view"
-                    :size="size"
-                    :avoid="[...labels.map(labelBounds), ...taken]"
-                    :clicks-lengths="active.definition.clicksLabels"
-                />
-                <DetectionLayer
-                    v-if="detected"
-                    :plan="detected.plan"
-                    :view="view"
-                />
-                <RoomLabels
-                    :labels="labels"
-                    :clickable="active.definition.clicksLabels"
-                />
+                >
+                    <DetectionLayer
+                        v-if="detected"
+                        :plan="detected.plan"
+                        :view="view"
+                    />
+                </PlanDrawing>
                 <component
                     :is="active.definition.overlay"
                     v-if="active.definition.overlay && !dropping"

@@ -5,7 +5,6 @@ import { computed, shallowReadonly, shallowRef, toRaw } from 'vue';
 import type { StoredDocuments } from '@/editor/model/documents';
 import type { Point } from '@/editor/model/geometry';
 import type { Item, Variant } from '@/editor/model/items';
-import { heldItems } from '@/editor/model/itemSize';
 import type { LibraryModel } from '@/editor/model/library';
 import type { Home, HomeSettings, Plan } from '@/editor/model/plan';
 import type {
@@ -13,7 +12,6 @@ import type {
     PlanImage,
     StoredPlanImage,
 } from '@/editor/model/planImage';
-import type { Dismissal } from '@/editor/model/warnings';
 import type { Autosave, SaveState } from '@/editor/store/autosave';
 import { combineSaveStates, createAutosave } from '@/editor/store/autosave';
 import type { FitChecks } from '@/editor/store/fitChecks';
@@ -26,18 +24,22 @@ import type { Selection } from '@/editor/store/selection';
 import { createSelection } from '@/editor/store/selection';
 import { sendDocument } from '@/editor/store/sendDocument';
 import { deletePlanImage, sendPlanImage } from '@/editor/store/sendPlanImage';
+import { variantRequests } from '@/editor/store/sendVariant';
+import type { Variants } from '@/editor/store/variants';
+import { createVariants, VARIANT_KEYS } from '@/editor/store/variants';
 import { t } from '@/lib/i18n';
 import { save as savePlacement } from '@/routes/homes/image/placement';
 import { save as savePlan } from '@/routes/homes/plan';
 import { save as saveSettings } from '@/routes/homes/settings';
-import { save as saveDismissals } from '@/routes/homes/variants/dismissals';
-import { save as saveItems } from '@/routes/homes/variants/items';
 
 export type HomeStore = Selection & {
     plan: Readonly<ShallowRef<Plan>>;
+    /** The furniture of the variant that is open. */
     items: Readonly<ShallowRef<Item[]>>;
     /** With the defaults for those the user has not changed. */
     settings: Readonly<ShallowRef<HomeSettings>>;
+    /** The furniture arrangements of the home, one of which is open. */
+    variants: Variants;
     /** The picture under the plan. Its placement changes with `run`. */
     planImage: Readonly<ShallowRef<PlanImage | undefined>>;
     saveState: ComputedRef<SaveState>;
@@ -78,22 +80,17 @@ export type HomeStore = Selection & {
 /**
  * The home being edited. Both views read it and change it through here. The
  * plan, the settings, the items and the dismissed warnings are saved apart, each
- * with its own version.
+ * with its own version. The plan and the settings are the same for every variant.
  */
 export function createHomeStore(
     home: Home,
-    variant: Variant,
+    storedVariants: Variant[],
+    openVariantId: number,
     library: readonly LibraryModel[],
 ): HomeStore {
     const models = new Map(library.map((model) => [model.id, model]));
     const plan = shallowRef(toRaw(home.plan));
-    const items = shallowRef(
-        // The server refuses a size outside the limits, also one from before
-        // they were made narrower. It is saved with the next change.
-        heldItems(toRaw(variant.items), models),
-    );
     const planState = shallowRef<SaveState>({ status: 'saved' });
-    const itemsState = shallowRef<SaveState>({ status: 'saved' });
 
     const planAutosave: Autosave<Plan> = createAutosave({
         version: home.planVersion,
@@ -101,25 +98,7 @@ export function createHomeStore(
             sendDocument(savePlan(home.id), { version, plan: document }),
         onState: (state) => (planState.value = state),
         onSaved: (document, version) =>
-            rememberInHistory('home', {
-                plan: document,
-                planVersion: version,
-            }),
-    });
-
-    const itemsAutosave: Autosave<Item[]> = createAutosave({
-        version: variant.itemsVersion,
-        send: (document, version) =>
-            sendDocument(saveItems({ home: home.id, variant: variant.id }), {
-                version,
-                items: document,
-            }),
-        onState: (state) => (itemsState.value = state),
-        onSaved: (document, version) =>
-            rememberInHistory('variant', {
-                items: document,
-                itemsVersion: version,
-            }),
+            rememberHome({ plan: document, planVersion: version }),
     });
 
     const settings = shallowRef(toRaw(home.settings));
@@ -134,29 +113,21 @@ export function createHomeStore(
             }),
         onState: (state) => (settingsState.value = state),
         onSaved: (document, version) =>
-            rememberInHistory('home', {
-                settings: document,
-                settingsVersion: version,
-            }),
+            rememberHome({ settings: document, settingsVersion: version }),
     });
 
-    const dismissals = shallowRef(toRaw(variant.dismissals));
-    const dismissalsState = shallowRef<SaveState>({ status: 'saved' });
-
-    const dismissalsAutosave: Autosave<Dismissal[]> = createAutosave({
-        version: variant.dismissalsVersion,
-        send: (document, version) =>
-            sendDocument(
-                saveDismissals({ home: home.id, variant: variant.id }),
-                { version, dismissals: document },
+    const variants = createVariants({
+        variants: toRaw(storedVariants),
+        openId: openVariantId,
+        library,
+        requests: variantRequests(home.id),
+        rememberVariants: (change) =>
+            router.replaceProp('variants', (stored: unknown) =>
+                change(stored as Variant[]),
             ),
-        onState: (state) => (dismissalsState.value = state),
-        onSaved: (document, version) =>
-            rememberInHistory('variant', {
-                dismissals: document,
-                dismissalsVersion: version,
-            }),
+        rememberOpenId: (id) => router.replaceProp('openVariantId', id),
     });
+    const { items, dismissals } = variants;
 
     const planImage = shallowRef<PlanImage>();
     const imageState = shallowRef<SaveState>({ status: 'saved' });
@@ -188,7 +159,7 @@ export function createHomeStore(
                 ),
             onState: (state) => (imageState.value = state),
             onSaved: (placement, version) =>
-                rememberInHistory('home', {
+                rememberHome({
                     planImage: {
                         ...image,
                         placement,
@@ -206,7 +177,7 @@ export function createHomeStore(
     });
 
     // Undo and redo arrive here too, so they are saved like any other change.
-    const { replace, ...history } = createHistory<StoredDocuments>(
+    const { replace, exchange, ...history } = createHistory<StoredDocuments>(
         {
             plan: plan.value,
             items: items.value,
@@ -222,26 +193,19 @@ export function createHomeStore(
                 planAutosave.change(current.plan);
             }
 
-            if (current.items !== items.value) {
-                items.value = current.items;
-                itemsAutosave.change(current.items);
-            }
-
             if (current.settings !== settings.value) {
                 settings.value = current.settings;
                 settingsAutosave.change(current.settings);
             }
 
-            if (current.dismissals !== dismissals.value) {
-                dismissals.value = current.dismissals;
-                dismissalsAutosave.change(current.dismissals);
-            }
+            variants.receive(current);
 
             if (current.planImage && current.planImage !== planImage.value) {
                 planImage.value = current.planImage;
                 imageAutosave?.change(current.planImage.placement);
             }
         },
+        VARIANT_KEYS,
     );
 
     const selection = createSelection(plan, items);
@@ -254,12 +218,14 @@ export function createHomeStore(
         run: history.run,
     });
 
+    variants.connect({ exchange }, () => selection.select([]));
+
     /** Show what the server has now. The steps for the old image go away. */
     const changeImage = (stored: StoredPlanImage | null) => {
         if (!isDisposed) {
             showImage(stored);
             replace('planImage', planImage.value);
-            rememberInHistory('home', { planImage: stored });
+            rememberHome({ planImage: stored });
         }
     };
 
@@ -293,8 +259,9 @@ export function createHomeStore(
         canUndo: computed(() => historyState.value.canUndo),
         canRedo: computed(() => historyState.value.canRedo),
         plan: shallowReadonly(plan),
-        items: shallowReadonly(items),
+        items,
         settings: shallowReadonly(settings),
+        variants: variants.manage,
         planImage: shallowReadonly(planImage),
         isImageBusy: shallowReadonly(isImageBusy),
         uploadPlanImage: (file, at) =>
@@ -330,9 +297,8 @@ export function createHomeStore(
         saveState: computed(() =>
             combineSaveStates([
                 planState.value,
-                itemsState.value,
                 settingsState.value,
-                dismissalsState.value,
+                variants.saveState.value,
                 imageState.value,
                 { status: isImageBusy.value ? 'saving' : 'saved' },
             ]),
@@ -341,10 +307,9 @@ export function createHomeStore(
             isDisposed = true;
             imageAutosave?.dispose();
             planAutosave.dispose();
-            itemsAutosave.dispose();
             settingsAutosave.dispose();
             fitChecks.dispose();
-            dismissalsAutosave.dispose();
+            variants.dispose();
         },
     };
 }
@@ -354,12 +319,9 @@ export function createHomeStore(
  * when the user comes back with the Back button. Without this, that would be
  * the plan as it was first opened.
  */
-function rememberInHistory(
-    prop: 'home' | 'variant',
-    saved: Partial<Home> | Partial<Variant>,
-): void {
-    router.replaceProp(prop, (current: unknown) => ({
-        ...(current as Home | Variant),
+function rememberHome(saved: Partial<Home>): void {
+    router.replaceProp('home', (current: unknown) => ({
+        ...(current as Home),
         ...saved,
     }));
 }

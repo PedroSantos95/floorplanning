@@ -53,8 +53,6 @@ class HomeController extends Controller
      */
     public function show(Request $request, Home $home): Response
     {
-        $variant = $home->variants()->oldest('id')->firstOrFail();
-
         return Inertia::render('editor/Show', [
             'home' => [
                 'id' => $home->id,
@@ -65,14 +63,9 @@ class HomeController extends Controller
                 'settingsVersion' => $home->settings_version,
                 'planImage' => $home->planImage?->forEditor(),
             ],
-            'variant' => [
-                'id' => $variant->id,
-                'name' => $variant->name,
-                'items' => $variant->items,
-                'itemsVersion' => $variant->items_version,
-                'dismissals' => $variant->dismissals,
-                'dismissalsVersion' => $variant->dismissals_version,
-            ],
+            'variants' => $home->variants->sortBy('id')->values()
+                ->map(fn (Variant $variant): array => $variant->forEditor()),
+            'openVariantId' => $home->openVariant()->id,
             'library' => LibraryModel::query()->orderBy('position')->get()
                 ->map(fn (LibraryModel $model): array => $model->forEditor()),
             'walkSettings' => $request->user()->walkSettings(),

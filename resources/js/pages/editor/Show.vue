@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { Armchair, Link, TriangleAlert } from '@lucide/vue';
+import { Armchair, Columns2, Link, TriangleAlert } from '@lucide/vue';
 import { useLocalStorage } from '@vueuse/core';
 import {
     computed,
@@ -15,6 +15,7 @@ import {
 } from 'vue';
 import { Button } from '@/components/ui/button';
 import { useAiCall } from '@/composables/useAiCall';
+import CompareView from '@/editor/CompareView.vue';
 import FitChecksPanel from '@/editor/FitChecksPanel.vue';
 import { createLibraryDrags } from '@/editor/libraryDrag';
 import LibraryPanel from '@/editor/LibraryPanel.vue';
@@ -33,6 +34,7 @@ import { combineSaveStates } from '@/editor/store/autosave';
 import { createDetection } from '@/editor/store/detection';
 import { createHomeStore } from '@/editor/store/homeStore';
 import { createWalkSettings } from '@/editor/store/walkSettings';
+import VariantPicker from '@/editor/VariantPicker.vue';
 import PlanEditor from '@/editor/view2d/PlanEditor.vue';
 import ViewMessage from '@/editor/view3d/ViewMessage.vue';
 import type { ViewMode } from '@/editor/viewMode';
@@ -45,7 +47,8 @@ import { detect } from '@/routes/homes/image';
 
 const props = defineProps<{
     home: Home;
-    variant: Variant;
+    variants: Variant[];
+    openVariantId: number;
     library: LibraryModel[];
     walkSettings: WalkSettings;
 }>();
@@ -59,7 +62,12 @@ defineOptions({
     }),
 });
 
-const store = createHomeStore(props.home, props.variant, props.library);
+const store = createHomeStore(
+    props.home,
+    props.variants,
+    props.openVariantId,
+    props.library,
+);
 const walkSettings = createWalkSettings(props.walkSettings);
 const { ask, ...call } = useAiCall();
 const detection = createDetection({
@@ -85,8 +93,14 @@ const HomeView3D = defineAsyncComponent({
 });
 
 const mode = shallowRef<ViewMode>('2d');
-const shows2D = computed(() => mode.value !== '3d');
-const shows3D = computed(() => mode.value !== '2d');
+
+/** How the two variants are shown while they are compared. */
+const compareMode = shallowRef<'2d' | '3d'>();
+const isComparing = computed(() => compareMode.value !== undefined);
+
+// The editor stays as it is behind the comparison, but it is hidden.
+const shows2D = computed(() => !isComparing.value && mode.value !== '3d');
+const shows3D = computed(() => !isComparing.value && mode.value !== '2d');
 
 /** Once opened, the 3D view stays and keeps its camera while it is hidden. */
 const hasOpened3D = shallowRef(false);
@@ -99,11 +113,23 @@ function focusPlan() {
     }
 }
 
-watch(mode, async () => {
+watch([mode, isComparing], async () => {
     hasOpened3D.value ||= shows3D.value;
     await nextTick();
     focusPlan();
 });
+
+function compare() {
+    compareMode.value = mode.value === '3d' ? '3d' : '2d';
+}
+
+function endCompare(editId?: number) {
+    compareMode.value = undefined;
+
+    if (editId !== undefined) {
+        store.variants.open(editId);
+    }
+}
 
 const libraryDrags = createLibraryDrags();
 
@@ -139,12 +165,14 @@ const showsReach = useLocalStorage('editor.reach', false);
 
 const modelNames = new Map(props.library.map(({ id, name }) => [id, name]));
 
-function itemName(id: string): string {
-    const model = store.items.value.find(
-        (item) => item.id === id,
-    )?.libraryModelId;
+function nameOf({ libraryModelId: id }: Item): string {
+    return modelNames.get(id) ?? id;
+}
 
-    return modelNames.get(model ?? '') ?? model ?? '';
+function itemName(id: string): string {
+    const item = store.items.value.find((entry) => entry.id === id);
+
+    return item ? nameOf(item) : '';
 }
 
 /** Select what a warning is about and bring it in view. */
@@ -223,60 +251,78 @@ function reload() {
             <h1 class="truncate text-xl font-semibold tracking-tight">
                 {{ home.name }}
             </h1>
-            <span class="text-sm text-muted-foreground">{{
-                variant.name
-            }}</span>
-            <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                class="ml-auto shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
-                :aria-pressed="panel === 'fit'"
-                :aria-label="t('fit.count', { count: openWarnings })"
-                data-test="fit-toggle"
-                @click="togglePanel('fit')"
-            >
-                <TriangleAlert />
-                {{ t('fit.title') }}
-                <span
-                    data-test="fit-count"
-                    class="min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums"
-                    :class="
-                        openWarnings > 0
-                            ? 'bg-orange-700 text-white'
-                            : 'bg-muted text-muted-foreground'
+            <template v-if="!isComparing">
+                <VariantPicker :variants="store.variants" @done="focusPlan" />
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="shrink-0 border shadow-sm"
+                    :disabled="store.variants.list.value.length < 2"
+                    :title="
+                        store.variants.list.value.length < 2
+                            ? t('variants.compare_one')
+                            : undefined
                     "
-                    >{{ openWarnings }}</span
+                    data-test="compare-open"
+                    @click="compare"
                 >
-            </Button>
-            <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                class="shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
-                :aria-pressed="panel === 'product'"
-                data-test="product-toggle"
-                @click="togglePanel('product')"
-            >
-                <Link />
-                {{ t('product.title') }}
-            </Button>
-            <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                class="shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
-                :aria-pressed="panel === 'library'"
-                data-test="library-toggle"
-                @click="togglePanel('library')"
-            >
-                <Armchair />
-                {{ t('library.title') }}
-            </Button>
-            <ViewSwitch v-model="mode" class="shrink-0" />
+                    <Columns2 />
+                    {{ t('variants.compare') }}
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="ml-auto shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
+                    :aria-pressed="panel === 'fit'"
+                    :aria-label="t('fit.count', { count: openWarnings })"
+                    data-test="fit-toggle"
+                    @click="togglePanel('fit')"
+                >
+                    <TriangleAlert />
+                    {{ t('fit.title') }}
+                    <span
+                        data-test="fit-count"
+                        class="min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums"
+                        :class="
+                            openWarnings > 0
+                                ? 'bg-orange-700 text-white'
+                                : 'bg-muted text-muted-foreground'
+                        "
+                        >{{ openWarnings }}</span
+                    >
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
+                    :aria-pressed="panel === 'product'"
+                    data-test="product-toggle"
+                    @click="togglePanel('product')"
+                >
+                    <Link />
+                    {{ t('product.title') }}
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
+                    :aria-pressed="panel === 'library'"
+                    data-test="library-toggle"
+                    @click="togglePanel('library')"
+                >
+                    <Armchair />
+                    {{ t('library.title') }}
+                </Button>
+                <ViewSwitch v-model="mode" class="shrink-0" />
+            </template>
             <SaveIndicator
                 :state="saveState"
                 class="w-24 shrink-0 justify-end"
+                :class="{ 'ml-auto': isComparing }"
             />
         </header>
 
@@ -286,7 +332,16 @@ function reload() {
             @reload="reload"
         />
 
-        <div class="flex min-h-96 flex-1 gap-4">
+        <CompareView
+            v-if="compareMode"
+            v-model:mode="compareMode"
+            :store="store"
+            :library="library"
+            :name-of="nameOf"
+            @close="endCompare()"
+            @edit="endCompare"
+        />
+        <div v-show="!isComparing" class="flex min-h-96 flex-1 gap-4">
             <LibraryPanel
                 v-if="panel === 'library'"
                 :library="library"
@@ -320,6 +375,7 @@ function reload() {
                 :library="library"
                 :library-drags="libraryDrags"
                 :visible="shows2D"
+                :paused="isComparing"
                 :shows-warnings="showsWarnings"
                 :shows-reach="showsReach"
                 class="min-w-0 flex-1"

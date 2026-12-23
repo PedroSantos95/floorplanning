@@ -22,31 +22,111 @@ export type History<T extends object> = {
      * cannot be undone. Steps that changed only that document go away.
      */
     replace: <K extends keyof T>(key: K, value: T[K]) => void;
+    /**
+     * Go on with other documents in the place of `ownKeys`, and with the steps
+     * that belong to them. Returns the steps of those that were there.
+     */
+    exchange: (own: Partial<T>, steps?: Steps<T>) => Steps<T>;
 };
 
 export type HistoryState = { canUndo: boolean; canRedo: boolean };
 
-type Step<T> = { before: T; after: T; group?: symbol };
+/** The part of a step that changed the shared documents, or the own ones. */
+type Step<T> = {
+    before: Partial<T>;
+    after: Partial<T>;
+    group?: symbol;
+    /**
+     * When it was last done or undone. Both parts of one step have the same
+     * time, and no two steps share one.
+     */
+    time: number;
+};
+
+/** What can be undone and redone in one set of documents. */
+export type Steps<T> = {
+    readonly done: readonly Step<T>[];
+    readonly undone: readonly Step<T>[];
+};
+
+const NO_STEPS = { done: [], undone: [] };
 
 /**
  * Undo and redo for documents that are replaced and never changed in place. A
  * step keeps the documents from before and after it, so every command can be
  * reversed without code of its own. Unchanged parts are shared between steps.
+ *
+ * Documents in `ownKeys` can be exchanged for others, as when another variant
+ * is opened. They have steps of their own, apart from those of the documents
+ * that stay. Undo takes back the latest step of the two. A command that changed
+ * both is one step for as long as both parts are there and the latest.
  */
 export function createHistory<T extends object>(
     initial: T,
     onChange: (current: T, state: HistoryState) => void,
+    ownKeys: readonly (keyof T)[] = [],
 ): History<T> {
-    let current = initial;
-    let done: Step<T>[] = [];
-    let undone: Step<T>[] = [];
+    const allKeys = Object.keys(initial) as (keyof T)[];
+    const keys = {
+        shared: allKeys.filter((key) => !ownKeys.includes(key)),
+        own: ownKeys,
+    };
+    const parts = ['shared', 'own'] as const;
 
-    const show = (documents: T) => {
-        current = documents;
+    let current = initial;
+    let steps: Record<(typeof parts)[number], Steps<T>> = {
+        shared: NO_STEPS,
+        own: NO_STEPS,
+    };
+    let clock = 0;
+
+    const show = (documents: Partial<T>) => {
+        current = { ...current, ...documents };
         onChange(current, {
-            canUndo: done.length > 0,
-            canRedo: undone.length > 0,
+            canUndo: parts.some((part) => steps[part].done.length > 0),
+            canRedo: parts.some((part) => steps[part].undone.length > 0),
         });
+    };
+
+    /** The time of the latest step, and the parts that have it. */
+    const latest = (list: keyof Steps<T>) => {
+        const times = parts.map((part) => steps[part][list].at(-1)?.time ?? 0);
+        const time = Math.max(...times);
+
+        return {
+            time,
+            parts: time > 0 ? parts.filter((_, i) => times[i] === time) : [],
+        };
+    };
+
+    /** Take the latest step from one list to the other one. */
+    const move = (
+        from: keyof Steps<T>,
+        to: keyof Steps<T>,
+        shows: 'before' | 'after',
+    ): boolean => {
+        const moved = latest(from).parts;
+        const time = ++clock;
+        let documents: Partial<T> = {};
+
+        for (const part of moved) {
+            const step = steps[part][from].at(-1)!;
+
+            documents = { ...documents, ...step[shows] };
+            steps = {
+                ...steps,
+                [part]: {
+                    [from]: steps[part][from].slice(0, -1),
+                    [to]: [...steps[part][to], { ...step, time }],
+                },
+            };
+        }
+
+        if (moved.length > 0) {
+            show(documents);
+        }
+
+        return moved.length > 0;
     };
 
     return {
@@ -57,65 +137,72 @@ export function createHistory<T extends object>(
                 return false;
             }
 
-            const last = done.at(-1);
-            const continues = group !== undefined && last?.group === group;
-            const before = continues ? last.before : current;
+            const last = latest('done');
+            const continues =
+                group !== undefined &&
+                last.parts.some(
+                    (part) => steps[part].done.at(-1)?.group === group,
+                );
+            const time = continues ? last.time : ++clock;
 
-            if (continues) {
-                done = done.slice(0, -1);
+            for (const part of parts) {
+                const { done } = steps[part];
+                const joined =
+                    continues && last.parts.includes(part)
+                        ? done.at(-1)
+                        : undefined;
+                const step = {
+                    before: joined?.before ?? pick(current, keys[part]),
+                    after: pick(after, keys[part]),
+                    group,
+                    time,
+                };
+                const earlier = joined ? done.slice(0, -1) : done;
+
+                steps = {
+                    ...steps,
+                    [part]: {
+                        // A drag that ends where it began leaves no step.
+                        done: isSame(step.before, step.after)
+                            ? earlier
+                            : [...earlier, step],
+                        undone: [],
+                    },
+                };
             }
 
-            // A drag that ends where it began leaves no step.
-            if (!isSame(before, after)) {
-                done = [...done, { before, after, group }];
-            }
-
-            undone = [];
             show(after);
 
             return true;
         },
-        undo() {
-            const step = done.at(-1);
-
-            if (!step) {
-                return false;
-            }
-
-            done = done.slice(0, -1);
-            undone = [...undone, step];
-            show(step.before);
-
-            return true;
-        },
-        redo() {
-            const step = undone.at(-1);
-
-            if (!step) {
-                return false;
-            }
-
-            undone = undone.slice(0, -1);
-            done = [...done, step];
-            show(step.after);
-
-            return true;
-        },
+        undo: () => move('done', 'undone', 'before'),
+        redo: () => move('undone', 'done', 'after'),
         cancel(group) {
-            const step = done.at(-1);
+            const cancelled = latest('done').parts.filter(
+                (part) => steps[part].done.at(-1)?.group === group,
+            );
+            let documents: Partial<T> = {};
 
-            if (step?.group !== group) {
-                return false;
+            for (const part of cancelled) {
+                const { done, undone } = steps[part];
+
+                documents = { ...documents, ...done.at(-1)!.before };
+                steps = {
+                    ...steps,
+                    [part]: { done: done.slice(0, -1), undone },
+                };
             }
 
-            done = done.slice(0, -1);
-            show(step.before);
+            if (cancelled.length > 0) {
+                show(documents);
+            }
 
-            return true;
+            return cancelled.length > 0;
         },
         replace(key, value) {
-            const replaceIn = (steps: Step<T>[]) =>
-                steps
+            const part = ownKeys.includes(key) ? 'own' : 'shared';
+            const replaceIn = (list: readonly Step<T>[]) =>
+                list
                     .map((step) => ({
                         ...step,
                         before: { ...step.before, [key]: value },
@@ -123,11 +210,30 @@ export function createHistory<T extends object>(
                     }))
                     .filter(({ before, after }) => !isSame(before, after));
 
-            done = replaceIn(done);
-            undone = replaceIn(undone);
-            show({ ...current, [key]: value });
+            steps = {
+                ...steps,
+                [part]: {
+                    done: replaceIn(steps[part].done),
+                    undone: replaceIn(steps[part].undone),
+                },
+            };
+            show({ [key]: value } as unknown as Partial<T>);
+        },
+        exchange(own, next = NO_STEPS) {
+            const before = steps.own;
+
+            steps = { ...steps, own: next };
+            show(own);
+
+            return before;
         },
     };
+}
+
+function pick<T extends object>(from: T, keys: readonly (keyof T)[]) {
+    return Object.fromEntries(
+        keys.map((key) => [key, from[key]]),
+    ) as Partial<T>;
 }
 
 function isSame<T extends object>(a: T, b: T): boolean {

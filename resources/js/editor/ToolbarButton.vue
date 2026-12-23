@@ -22,7 +22,8 @@ defineProps<{
 </script>
 
 <template>
-    <Tooltip>
+    <!-- It goes when the pointer leaves, so that it never covers a menu. -->
+    <Tooltip disable-hoverable-content>
         <TooltipTrigger as-child>
             <Button
                 v-bind="$attrs"

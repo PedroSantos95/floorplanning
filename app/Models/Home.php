@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Storage;
  * @property int $plan_version
  * @property array<string, mixed> $settings
  * @property int $settings_version
+ * @property int|null $open_variant_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -89,6 +90,24 @@ class Home extends Model
     }
 
     /**
+     * The variant the editor shows first: the one that was open last. A home
+     * that has not been switched, or whose last one is gone, opens the oldest.
+     */
+    public function openVariant(): Variant
+    {
+        return $this->variants->firstWhere('id', $this->open_variant_id)
+            ?? $this->variants->sortBy('id')->firstOrFail();
+    }
+
+    /**
+     * Looking at another variant does not change the home, so its date stays.
+     */
+    public function rememberOpenVariant(Variant $variant): void
+    {
+        self::withoutTimestamps(fn () => $this->forceFill(['open_variant_id' => $variant->id])->save());
+    }
+
+    /**
      * @return HasOne<PlanImage, $this>
      */
     public function planImage(): HasOne
@@ -141,6 +160,7 @@ class Home extends Model
             'plan_version' => 'integer',
             'settings' => 'array',
             'settings_version' => 'integer',
+            'open_variant_id' => 'integer',
         ];
     }
 }

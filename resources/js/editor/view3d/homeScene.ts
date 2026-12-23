@@ -21,6 +21,7 @@ import type { LibraryModel } from '../model/library.ts';
 import { hasSameShape, sunOf } from '../model/sun.ts';
 import { metresToMillimetres, millimetresToMetres } from '../model/units.ts';
 import { defaultStart } from '../model/walking.ts';
+import type { CameraLink } from './cameraLink.ts';
 import { createCeilingLayer } from './ceilingLayer.ts';
 import { createDaylight } from './daylight.ts';
 import { createFloorLayer } from './floorLayer.ts';
@@ -95,7 +96,8 @@ export type HomeScene = {
  * the canvas leaves the page.
  *
  * `onWalkEnd` is called when a walk ends, whoever ended it. `onModelProblem` is
- * called once, when the first model file cannot be loaded.
+ * called once, when the first model file cannot be loaded. Scenes
+ * with the same `link` are seen from the same place.
  *
  * @throws when the browser cannot create a WebGL context.
  */
@@ -106,11 +108,13 @@ export function createHomeScene(
         library,
         onWalkEnd,
         onModelProblem,
+        link,
     }: {
         read: () => HomeDocuments;
         library: readonly LibraryModel[];
         onWalkEnd: () => void;
         onModelProblem: () => void;
+        link?: CameraLink;
     },
 ): HomeScene {
     // Colours are given and shown as sRGB, which is what Three.js does unless
@@ -243,7 +247,12 @@ export function createHomeScene(
     };
 
     const frames = createFrames(draw);
-    const orbit = createOrbitCamera(canvas, homeBox(read()), frames.request);
+    const orbit = createOrbitCamera(
+        canvas,
+        homeBox(read()),
+        frames.request,
+        link,
+    );
     const updateOrbit = () =>
         orbit.setEnabled(isVisible && !isHeld && !walker.isWalking());
 

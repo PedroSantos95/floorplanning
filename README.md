@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. It stands in the 3D view too and can be placed, moved, turned and deleted there. A product from a shop can be added by pasting its address. Placing it is not built yet. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. It stands in the 3D view too and can be placed, moved, turned and deleted there. A product from a shop can be added by pasting its address. Placing it is not built yet. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. A home can have several variants, which are other furniture on the same walls, and two of them can be compared side by side. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -185,6 +185,26 @@ Doors and walkways:
 - Rugs, ceiling lamps and whatever begins 2 m or more above the floor are in nobody's way.
 - A room has one warning at most: it has no door, it cannot be entered, or a part of at least 1 m² cannot be reached. A room smaller than 1 m² only gets the first one.
 - A dismissed one comes back when the floor that cannot be reached, the doors of the room or the walkway width change, and for a blocked door when the item or the door changes. Moving something else in the room does not bring it back.
+
+## Variants
+
+A variant is one arrangement of the furniture. All variants of a home share its walls, doors, windows, rooms, sun, walkway width and plan image, so a change to those is seen in every one. The button beside the name of the home shows which variant is open, and the home opens with it the next time.
+
+| Action            | Input                                                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Open another one  | Choose it in the list, which also shows the number of items of each                                              |
+| Copy              | **Duplicate** copies the open variant with all items and dismissed warnings, and opens the copy                  |
+| Start without     | **New empty variant**                                                                                            |
+| Rename            | **Rename…**, at most 100 characters                                                                              |
+| Delete            | **Delete…**, after a question. The one before it opens. The last variant cannot be deleted                       |
+| Compare           | **Compare** shows two variants side by side in 2D or 3D. Dragging and zooming one side moves the other one along |
+| Leave the compare | **Close compare** or Escape, or **Edit this variant** above the one to go on with                                |
+
+- Ctrl+Z belongs to the variant that is open. It takes back the last step that was made in this variant or to what all variants share, such as a wall. Right after a change to another variant that can be a wall that was moved there. What was done to the furniture of another variant is skipped and waits until that one is open again.
+- A step that changed walls and furniture together is one step in its own variant. From another variant only its walls can be taken back.
+- Creating, renaming and deleting a variant is not part of undo.
+- Nothing can be changed while comparing.
+- A home has at most 20 variants, `variants` in `limits.json`.
 
 ## Draw over a plan image
 
@@ -389,6 +409,8 @@ Change a product only through `app/Actions/Products/SaveProduct.php`, which keep
 store.run(({ plan }) => ({ plan: removeWall(plan, id) }));
 ```
 
+`items` and `dismissals` are those of the open variant, and the other documents belong to the home.
+
 Put the rule, here `removeWall`, in `editor/model` as a pure function with a test. For a drag, pass the same `Symbol` as the second argument every time and the whole drag is one step. `store.cancel(symbol)` takes an unfinished drag back.
 
 **A tool.** Write `view2d/tools/<name>Tool.ts` with a function that receives a `ToolContext` and returns a `Tool` (`view2d/tools/tool.ts`), and add it to `TOOLS` in `view2d/tools/index.ts`. The toolbar button, the shortcut, the pointer in millimetres, panning and zooming come with it. What it draws on the plan goes in an overlay component, which gets the tool and the view. `SnapMarker` and `LengthLabel` can be used there.
@@ -503,7 +525,18 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 | `openingOutline(plan, opening)` | The four corners of the hole, at the thickness of the wall. It reaches from `sill` to `sill + height` above the floor              |
 | `doorSwing(plan, door)`         | The `hinge`, the `arc` and the `area` of a door: the quarter circle, as a polygon from the face of the wall, that has to stay free |
 
+**Variants.** `store.variants` (`store/variants.ts`) has the list, the open one and what can be done with them. `store.items` always holds the items of the open one.
+
+- Every variant keeps its own documents, versions, waiting saves and undo steps for as long as the page is open. A save that is waiting, and an answer that comes late, therefore belong to the variant that was changed. A new document of a variant goes into `VARIANT_KEYS` and into the session there.
+- `createHistory` keeps the steps of the variant apart from those of the home, and undo takes the latest of the two. `exchange` puts in the steps of another variant.
+- `VariantFacts.vue` shows what is known about a variant, in the list and in the compare. A total price goes there.
+- `CompareView.vue` is made of `view2d/PlanView.vue` and `view3d/SceneView.vue`, see below.
+
+**A plan to look at.** `view2d/PlanView.vue` shows a plan and items that cannot be changed, and needs no store. It gets its place from `useViewport`, and two of them with the same viewport move together. `view2d/PlanDrawing.vue` draws the layers for it and for the editor, so a new layer goes there.
+
 ## Extend the 3D view
+
+**A home to look at.** `view3d/SceneView.vue` shows a plan and items in 3D that cannot be changed, and needs no store. It gets the library too, for the models. Give several of them the same `createCameraLink()` and their cameras follow each other. Each has a renderer of its own, and releases it when it leaves the page. Load it with `defineAsyncComponent`, like `HomeView3D.vue`.
 
 `pages/editor/Show.vue` loads `view3d/HomeView3D.vue` when the 3D view is first opened, because Three.js is large. `view3d/homeScene.ts` holds the renderer, the light, the ground and the camera, and draws the layers. A hidden plan draws nothing, so that a drag in 3D stays smooth.
 
@@ -626,11 +659,21 @@ A home has one plan and at least one variant, which has its items and the warnin
 | Plan     | `homes.plan`, `homes.plan_version`         | `PUT /homes/{home}/plan`                     | `{ "version": 1, "plan": { … } }`  |
 | Items    | `variants.items`, `variants.items_version` | `PUT /homes/{home}/variants/{variant}/items` | `{ "version": 1, "items": [ … ] }` |
 
-The dismissals are saved with `PUT /homes/{home}/variants/{variant}/dismissals` and `{ "version": 1, "dismissals": [ … ] }`, in `variants.dismissals` and `variants.dismissals_version`. Each has a `kind`, the `ids` of what the warning is about, in `places` the space each of the items took at the time, and for some kinds a `state`, a short text that stands for what else the warning depends on. The server does not look the ids up, because the items are saved apart. Whoever copies a variant and gives the items new ids has to change them here too.
+The dismissals are saved with `PUT /homes/{home}/variants/{variant}/dismissals` and `{ "version": 1, "dismissals": [ … ] }`, in `variants.dismissals` and `variants.dismissals_version`. Each has a `kind`, the `ids` of what the warning is about, in `places` the space each of the items took at the time, and for some kinds a `state`, a short text that stands for what else the warning depends on. The server does not look the ids up, because the items are saved apart. `app/Homes/VariantCopy.php` copies a variant. The items get new ids there, and everything in the variant that refers to an item has to get them too. A `state` is a code that cannot be changed, so no item id may go into `stateOf`.
 
 The plan is `{ schema, vertices, walls, openings, rooms, sun }`. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. Each refers to its model by `libraryModelId`, and the server refuses a model that is not in `library_models` and a size outside the limits of the model. `x` and `y` are the middle of the item. An item with the `mount` `ceiling` hangs from the ceiling, wherever that is, and its `elevation` is 0. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree.
 
 The settings of the home, such as the walkway width, are saved with `PUT /homes/{home}/settings` and `{ "version": 1, "settings": { … } }`, with their version in `homes.settings_version`. The editor receives and sends all of them. `homes.settings` holds only those that differ from `Home::DEFAULT_SETTINGS`, so a home from before a setting existed gets its default. A new setting goes into `HomeSettings`, `Home::DEFAULT_SETTINGS` and `SettingsDocument`.
+
+The editor gets all variants as `variants` and the open one as `openVariantId`. That is `homes.open_variant_id`, and the oldest variant when it is empty or not there any more. It has no foreign key, because SQLite would have to build the table anew for it. These requests manage the variants. They have no version, and a variant of another home or another user gives a 404.
+
+| Request                                           | Does                                                                               |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `POST /homes/{home}/variants`                     | Adds an empty variant, opens it and answers with it                                |
+| `POST /homes/{home}/variants/{variant}/duplicate` | Adds a copy, opens it and answers with it. The editor saves the open changes first |
+| `PATCH /homes/{home}/variants/{variant}`          | Changes the name                                                                   |
+| `DELETE /homes/{home}/variants/{variant}`         | Deletes it. The last one gives a 409, and so does adding more than the limit       |
+| `PUT /homes/{home}/variants/{variant}/open`       | Remembers which one is open                                                        |
 
 Every save sends the whole document and the version it started from.
 

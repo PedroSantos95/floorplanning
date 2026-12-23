@@ -2,6 +2,7 @@ import { http } from '@inertiajs/vue3';
 import type { Point } from '@/editor/model/geometry';
 import limits from '@/editor/model/limits.json';
 import type { StoredPlanImage } from '@/editor/model/planImage';
+import { messageIn, responseOf } from '@/editor/store/sendDocument';
 import { t } from '@/lib/i18n';
 import { destroy, store } from '@/routes/homes/image';
 
@@ -91,21 +92,4 @@ async function loadPicture(url: string): Promise<void> {
 
     picture.src = url;
     await picture.decode().catch(() => undefined);
-}
-
-function responseOf(error: unknown): { status?: number; data?: string } {
-    return (
-        (error as { response?: { status?: number; data?: string } }).response ??
-        {}
-    );
-}
-
-function messageIn(data: string | undefined): string | undefined {
-    try {
-        const { message } = JSON.parse(data ?? '') as { message?: unknown };
-
-        return typeof message === 'string' ? message : undefined;
-    } catch {
-        return undefined;
-    }
 }

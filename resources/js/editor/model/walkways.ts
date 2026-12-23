@@ -148,7 +148,10 @@ function warningOf(
             walkwayWidth,
             area,
             doors.map(({ wallId, offset, width }) => [wallId, offset, width]),
-            isEntered ? [] : atDoors.map(spaceOf),
+            // Without their ids, which are others in a copy of the variant.
+            isEntered
+                ? []
+                : atDoors.map((item) => ({ ...spaceOf(item), id: undefined })),
         ]),
     };
 }

@@ -47,6 +47,24 @@ class Variant extends Model
     }
 
     /**
+     * The variant as the editor receives it, `Variant` in
+     * `resources/js/editor/model/items.ts`.
+     *
+     * @return array<string, mixed>
+     */
+    public function forEditor(): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'items' => $this->items,
+            'itemsVersion' => $this->items_version,
+            'dismissals' => $this->dismissals,
+            'dismissalsVersion' => $this->dismissals_version,
+        ];
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

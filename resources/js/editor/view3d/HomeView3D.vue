@@ -139,6 +139,9 @@ const tool = createItemTool(
 
 const { isBusy, hovered } = tool;
 
+// A copy can be ready, and is opened then, in the middle of a drag.
+watch(() => store.variants.current.value.id, tool.cancel);
+
 const selectedIds = computed(() => idsOf(store.selection.value, 'item'));
 
 watch(selectedIds, (ids) => scene?.items.select(ids));
