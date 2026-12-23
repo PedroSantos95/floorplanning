@@ -332,8 +332,12 @@ function reload() {
                 <HomeView3D
                     :store="store"
                     :walk-settings="walkSettings"
+                    :library="library"
+                    :library-drags="libraryDrags"
                     :visible="shows3D"
+                    :alone="!shows2D"
                     @done="focusPlan"
+                    @select="planEditor?.showSelection()"
                 />
             </div>
         </div>

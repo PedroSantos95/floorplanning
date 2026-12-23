@@ -86,7 +86,7 @@ import type { PlanPointer, Tool, ToolContext, ToolHint } from './tool.ts';
 import { SNAP_PIXELS } from './wallTool.ts';
 
 /** A press that moves less than this is a click. */
-const DRAG_PIXELS = 4;
+export const DRAG_PIXELS = 4;
 
 /** From the back of an item to the handle that turns it. */
 const HANDLE_AWAY_PIXELS = 26;
@@ -95,7 +95,7 @@ const HANDLE_PIXELS = 11;
 const SIDE_HANDLE_PIXELS = 9;
 /** On a small item the handles stand off, so that it can still be dragged. */
 const SIDE_HANDLE_LEAST_PIXELS = 18;
-const TURN_STEP = 15;
+export const TURN_STEP = 15;
 
 const NUDGE = 10;
 const LARGE_NUDGE = 100;

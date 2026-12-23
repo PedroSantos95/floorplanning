@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Home;
+use App\Models\LibraryModel;
 use App\Models\User;
 use App\Models\Variant;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -171,6 +172,87 @@ class HomeFactory extends Factory
 
         return $this->withPlan(self::plan($corners, $walls, $openings))
             ->has(Variant::factory()->state(['items' => $items]));
+    }
+
+    /**
+     * Furnish six rooms with 60 items, to test the speed of the 3D view: two
+     * living rooms, two bedrooms and two kitchens. The library has to be in the
+     * database.
+     */
+    public function furnishedRooms(): static
+    {
+        // Model, x and y from the corner of the room, rotation and elevation.
+        $rooms = [
+            [
+                ['sofa-three-seat', 2500, 3450, 180], ['tv-unit-low', 2500, 300, 0], ['rug-rectangular', 2500, 2200, 0],
+                ['coffee-table-rectangular', 2500, 2250, 0], ['armchair-club', 700, 2200, 270], ['shelf-tall', 4780, 900, 90],
+                ['floor-lamp-arc', 4200, 3300, 180], ['plant-tall', 500, 500, 0], ['ceiling-lamp-pendant', 2500, 2100, 0],
+                ['coffee-table-side', 900, 3450, 0],
+            ],
+            [
+                ['bed-double', 2500, 1130, 0], ['coffee-table-side', 1450, 330, 0], ['coffee-table-side', 3550, 330, 0],
+                ['table-lamp-shade', 1450, 330, 0, 550], ['table-lamp-shade', 3550, 330, 0, 550], ['wardrobe-three-door', 900, 3640, 180],
+                ['rug-round', 2500, 2700, 0], ['ceiling-lamp-flat', 2500, 2000, 0], ['desk-simple', 4600, 2900, 90],
+                ['chair-office', 4000, 2900, 270],
+            ],
+            [
+                ['dining-table-rectangular', 2500, 2500, 0], ['chair-wood', 2100, 1850, 0], ['chair-wood', 2900, 1850, 0],
+                ['chair-wood', 2100, 3150, 180], ['chair-wood', 2900, 3150, 180], ['ceiling-lamp-bar', 2500, 2500, 0],
+                ['fridge-freezer', 380, 390, 0], ['oven-cooker', 1050, 370, 0], ['washing-machine', 1700, 360, 0],
+                ['plant-snake', 4700, 3700, 0],
+            ],
+        ];
+        [$width, $depth] = [5000, 4000];
+        $corners = $walls = [];
+
+        for ($row = 0; $row <= 2; $row++) {
+            for ($column = 0; $column <= 3; $column++) {
+                $corner = count($corners);
+                $corners[] = [$column * $width, $row * $depth];
+
+                if ($column > 0) {
+                    $walls[] = [$corner - 1, $corner];
+                }
+
+                if ($row > 0) {
+                    $walls[] = [$corner - 4, $corner];
+                }
+            }
+        }
+
+        $window = ['type' => 'window', 'width' => 1600, 'height' => 1300, 'sill' => 900, 'offset' => 3300];
+
+        return $this
+            ->withPlan(self::plan($corners, $walls, [
+                ['wall' => 0, ...$window],
+                ['wall' => 1, ...$window],
+                ['wall' => 2, ...$window],
+            ]))
+            ->afterCreating(function (Home $home) use ($rooms, $width, $depth): void {
+                $models = LibraryModel::query()->get()->keyBy('id');
+                $items = [];
+
+                for ($place = 0; $place < 6; $place++) {
+                    foreach ($rooms[$place % 3] as $furniture) {
+                        [$id, $x, $y, $rotation] = $furniture;
+                        $model = $models->sole('id', $id);
+                        $items[] = [
+                            'id' => (string) Str::uuid(),
+                            'libraryModelId' => $id,
+                            'x' => ($place % 3) * $width + $x,
+                            'y' => intdiv($place, 3) * $depth + $y,
+                            'rotation' => $rotation,
+                            'width' => $model->width_mm,
+                            'depth' => $model->depth_mm,
+                            'height' => $model->height_mm,
+                            'elevation' => $furniture[4] ?? 0,
+                            'mount' => $model->mount,
+                        ];
+                    }
+                }
+
+                $home->variants()->sole()->forceFill(['items' => $items])->save();
+            });
     }
 
     /**

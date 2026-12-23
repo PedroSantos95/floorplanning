@@ -48,6 +48,12 @@ export function createMaterials() {
             color: 0x59626c,
             roughness: 0.6,
         }),
+        // Stands in for furniture whose model is not there.
+        placeholder: new MeshStandardMaterial({
+            ...THROWS_SHADOW,
+            color: 0xb9c0c7,
+            roughness: 0.9,
+        }),
         pane: new MeshStandardMaterial({
             color: 0x9fd0ea,
             roughness: 0.1,

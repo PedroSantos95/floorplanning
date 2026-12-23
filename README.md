@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. It stands in the 3D view too and can be placed, moved, turned and deleted there. A product from a shop can be added by pasting its address. Placing it is not built yet. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -63,6 +63,8 @@ With `npm run dev` running, the editor page puts its store on `window.homeStore`
 ```js
 homeStore.setPlan({ ...homeStore.plan.value, walls: [] });
 ```
+
+`php artisan db:seed --class=FurnishedHomeSeeder` adds a home with 60 items in six rooms, to test the speed of the 3D view. In tests use `Home::factory()->furnishedRooms()` after `LibrarySeeder`.
 
 ## Draw on the plan
 
@@ -128,7 +130,7 @@ The rules are in `model/editWalls.ts`:
 
 ## Furnish the home
 
-Open **Library** and drag a model onto the plan. Its outline shows the true size. The item is placed where the button is let go, also on a wall or outside every room.
+Open **Library** and drag a model onto the plan or into the 3D view, see "Furniture in 3D". Its outline shows the true size. The item is placed where the button is let go, also on a wall or outside every room.
 
 | Action                 | Input                                                                                                                                      |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -230,7 +232,7 @@ The rules are in `model/planImage.ts`, and the tool in `view2d/tools/imageTool.t
 
 | Action                 | Input                                   |
 | ---------------------- | --------------------------------------- |
-| Turn the camera        | Drag                                    |
+| Turn the camera        | Drag beside the furniture               |
 | Move the camera        | Drag with the right button              |
 | Zoom                   | Mouse wheel                             |
 | Show the whole home    | The button at the top right of the view |
@@ -238,8 +240,24 @@ The rules are in `model/planImage.ts`, and the tool in `view2d/tools/imageTool.t
 
 - The camera stays where it was when the view is hidden and shown again. Until the user moves it, it steps back when the home no longer fits.
 - Doors stand open, on the hinge and side that the plan shows.
-- The 3D view cannot change the home yet. While the plan is hidden, its other shortcuts do nothing.
+- Walls, doors and windows can only be changed on the plan. While it is hidden, its shortcuts for them do nothing.
 - Without WebGL the 3D view shows a message and the plan keeps working. To try that, start Chrome with `--disable-3d-apis`.
+
+### Furniture in 3D
+
+| Action          | Input                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| Place           | Drag a model from the library to the floor. A lamp for the ceiling hangs under the pointer                    |
+| Select          | Click an item. Shift and a click adds or takes away. A click beside every item or Escape clears the selection |
+| Move            | Drag an item. All selected items go along. Alt turns snapping off and Escape takes the drag back              |
+| Turn            | Drag the ring around a selected item. It stops every 15 degrees, and Alt turns that off. R turns by 90        |
+| Delete and copy | Delete, Ctrl+D, Ctrl+C and Ctrl+V, as on the plan                                                             |
+
+- Both views have the same selection. Beside the plan, all of the plan's keys work. The arrow keys work only there.
+- An item behind a wall cannot be picked. Turn the camera to see it.
+- A lamp hangs from the ceiling of the room it is in, and outside every room from the height of the highest wall.
+- While a model loads, a box of the size of the item stands in its place. When it cannot be loaded the box stays and a message says so once.
+- In a walk the furniture can be seen, but not selected or moved, and the walker goes through it.
 
 ## Walk through the home
 
@@ -487,7 +505,7 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 
 ## Extend the 3D view
 
-`pages/editor/Show.vue` loads `view3d/HomeView3D.vue` when the 3D view is first opened, because Three.js is large. `view3d/homeScene.ts` holds the renderer, the light, the ground and the camera, and draws the layers.
+`pages/editor/Show.vue` loads `view3d/HomeView3D.vue` when the 3D view is first opened, because Three.js is large. `view3d/homeScene.ts` holds the renderer, the light, the ground and the camera, and draws the layers. A hidden plan draws nothing, so that a drag in 3D stays smooth.
 
 **Shapes** are worked out in `editor/model` as pure functions, in millimetres. The scene turns them into metres. `x` of the plan is `x` of the scene, `y` of the plan is `z`, and the height is `y`, so nothing is mirrored.
 
@@ -501,9 +519,17 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 | `coversOf(plan)`                     | The same, with what closes the gap above a wall that is lower than both ceilings                                                                                                 |
 | `roofsOf(plan)`, `roofStepsOf(plan)` | What keeps the sun out from above: the covers, sunk into the walls, and the upright pieces between ceilings at different heights                                                 |
 
-**A layer** is one kind of thing in the scene, such as the walls. Write `view3d/<name>Layer.ts` with a `CreateLayer` (`view3d/layer.ts`) and add it to `LAYERS` in `homeScene.ts`. Its `update` gets the plan and the items when they have changed. Compare with what is shown and replace only what looks different. A change of the sun alone does not call it. `dispose` releases the geometry the layer made. Something that is ready later, such as a model that has to be loaded, calls the second argument of `CreateLayer` when it is there. That draws a frame with new shadows.
+**A layer** is one kind of thing in the scene, such as the walls. Write `view3d/<name>Layer.ts` with a `CreateLayer` (`view3d/layer.ts`) and add it to `PLAN_LAYERS` in `homeScene.ts`. Its `update` gets the home when the plan has changed. Items have a layer of their own, which hears of both. Compare with what is shown and replace only what looks different. A change of the sun alone does not call it. `dispose` releases the geometry the layer made. Something that is ready later, such as a model that has to be loaded, calls the second argument of `CreateLayer` when it is there. That draws a frame with new shadows.
 
-**Materials** are made once in `view3d/materials.ts`, shared by all layers and released by the scene.
+**Materials** are made once in `view3d/materials.ts`, shared by all layers and released by the scene. Those of furniture come from its files.
+
+**Items** are drawn by `view3d/itemLayer.ts`. Each has a group at its place, with the id of the item as its `name`, and in it a clone of the model at the size of the item. `bottomOf(plan, item)` in `model/itemHeight.ts` says how high it stands or hangs, for the fit checks too, and `ceilingAt(plan, point)` how high the ceiling is.
+
+- `view3d/modelFiles.ts` loads each file once. `get(modelId)` gives the shape or nothing, and `onLoad` tells when to ask again. A clone shares its geometry and its materials with every other item of the model. To change `main` or `glow` for one item, clone that material for it and dispose the clone.
+- `view3d/itemTool.ts` turns the pointer and the keys into commands. It knows the scene only as `pick(x, y)` and `placeAt(x, y, level)`, so it can be tested without one. An item is held at the height where it was grabbed and stays under the pointer.
+- Every drag asks `snapItem` as the plan does, see "Where a dragged item goes", with the tolerance worked out from the size of a pixel at that distance. The `snap` it returns is not drawn in 3D yet.
+- `view3d/itemMarks.ts` draws the selection as lines. They are not in the content, so they throw no shadow, and selecting draws one frame without new shadows.
+- The camera follows the plan and not the items, or it would move in the middle of a drag. **Show the whole home** counts both.
 
 **Frames.** Nothing is drawn until something calls `request()` of `view3d/frames.ts`. It draws one frame. The home, the camera and the size of the view do this already. For a picture that keeps moving, ask for the next frame while drawing this one, and stop asking when it ends. A hidden view draws nothing.
 
@@ -526,7 +552,7 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 
 - Set `castShadow` and `receiveShadow` on every mesh of a layer. A floor only receives and glass does neither.
 - Give a material that throws a shadow `THROWS_SHADOW` of `materials.ts`, also one from a model file. Without it light gets through where two shapes touch.
-- The shadow map has 4096 pixels on a side and lies tightly around everything in the layers, so items are included by themselves. In a home of 28 by 21 metres one pixel is about 8 mm.
+- The shadow map has 4096 pixels on a side and lies tightly around everything in the layers, so items are included by themselves. A moved item draws the shadows again. In a home of 28 by 21 metres one pixel is about 8 mm.
 - `SHADOW_OFFSET` in `daylight.ts` is the balance between stripes and light at corners. After a change look at thin walls, at a low sun and at the large home.
 
 **Ceilings** face down. Outside a walk their material writes neither colour nor depth, so they are not seen from anywhere. `roofLayer.ts` throws the shadow for them. It is never seen.

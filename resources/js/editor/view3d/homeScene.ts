@@ -3,6 +3,7 @@ import {
     CircleGeometry,
     Fog,
     Group,
+    MathUtils,
     Mesh,
     Plane,
     Raycaster,
@@ -13,8 +14,10 @@ import {
 } from 'three';
 import type { HomeDocuments } from '../model/documents.ts';
 import type { Point } from '../model/geometry.ts';
+import { footprintOf } from '../model/footprint.ts';
 import { boundsOf } from '../model/geometry.ts';
-import type { Plan } from '../model/plan.ts';
+import type { Item } from '../model/items.ts';
+import type { LibraryModel } from '../model/library.ts';
 import { hasSameShape, sunOf } from '../model/sun.ts';
 import { metresToMillimetres, millimetresToMetres } from '../model/units.ts';
 import { defaultStart } from '../model/walking.ts';
@@ -22,8 +25,12 @@ import { createCeilingLayer } from './ceilingLayer.ts';
 import { createDaylight } from './daylight.ts';
 import { createFloorLayer } from './floorLayer.ts';
 import { createFrames } from './frames.ts';
+import { createItemLayer } from './itemLayer.ts';
+import { createItemMarks } from './itemMarks.ts';
+import type { ItemHit, ItemView, PlanPlace } from './itemTool.ts';
 import type { CreateLayer } from './layer.ts';
 import { createMaterials } from './materials.ts';
+import { createModelFiles } from './modelFiles.ts';
 import { createOpeningLayer } from './openingLayer.ts';
 import { createOrbitCamera } from './orbitCamera.ts';
 import { createRoofLayer } from './roofLayer.ts';
@@ -31,8 +38,11 @@ import type { WalkAnswer, WalkCamera } from './walkCamera.ts';
 import { createWalkCamera } from './walkCamera.ts';
 import { createWallLayer } from './wallLayer.ts';
 
-/** Everything the scene shows of a home. Add a new kind of thing here. */
-const LAYERS: readonly CreateLayer[] = [
+/**
+ * Everything the scene shows of a plan. Add a new kind of thing here. The items
+ * are not in it, because they also need the library.
+ */
+const PLAN_LAYERS: readonly CreateLayer[] = [
     createFloorLayer,
     createWallLayer,
     createOpeningLayer,
@@ -44,6 +54,9 @@ const UP = new Vector3(0, 1, 0);
 
 /** How far outside the home a walk can start, in metres. */
 const GARDEN = 5;
+
+/** How near the pointer has to be to the ring that turns an item. */
+const RING_REACH = 7;
 
 /** What the camera looks at while the home is empty, in millimetres. */
 const EMPTY_HOME = { minX: -4000, minY: -3000, maxX: 4000, maxY: 3000 };
@@ -57,6 +70,15 @@ export type HomeScene = {
     setShadows: (shown: boolean) => void;
     /** A scene that is not visible draws nothing and catches up later. */
     setVisible: (visible: boolean) => void;
+    /** What the pointer is over and where, to select and drag items. */
+    items: ItemView & {
+        /** Mark these items as selected. */
+        select: (ids: ReadonlySet<string>) => void;
+        /** An item from the library that has not been dropped yet. */
+        showNew: (item?: Item) => void;
+        /** While something is dragged, the camera stays where it is. */
+        holdCamera: (held: boolean) => void;
+    };
     /** The point of the plan under a pointer on the floor or just outside. */
     floorAt: (clientX: number, clientY: number) => Point | undefined;
     walk: {
@@ -72,27 +94,48 @@ export type HomeScene = {
  * home when it draws and never changes it. The caller must call `dispose` when
  * the canvas leaves the page.
  *
- * `onWalkEnd` is called when a walk ends, whoever ended it.
+ * `onWalkEnd` is called when a walk ends, whoever ended it. `onModelProblem` is
+ * called once, when the first model file cannot be loaded.
  *
  * @throws when the browser cannot create a WebGL context.
  */
 export function createHomeScene(
     canvas: HTMLCanvasElement,
-    read: () => HomeDocuments,
-    onWalkEnd: () => void,
+    {
+        read,
+        library,
+        onWalkEnd,
+        onModelProblem,
+    }: {
+        read: () => HomeDocuments;
+        library: readonly LibraryModel[];
+        onWalkEnd: () => void;
+        onModelProblem: () => void;
+    },
 ): HomeScene {
     // Colours are given and shown as sRGB, which is what Three.js does unless
     // told otherwise. Textures with colours have to say so themselves.
     const renderer = new WebGLRenderer({ canvas, antialias: true });
     const materials = createMaterials();
     const daylight = createDaylight(renderer);
-    const layers = LAYERS.map((create) =>
-        create(materials, () => {
-            isContentNew = true;
-            frames.request();
-        }),
-    );
+    const redraw = () => {
+        isContentNew = true;
+        frames.request();
+    };
+    const planLayers = PLAN_LAYERS.map((create) => create(materials, redraw));
+    const files = createModelFiles({
+        library,
+        onLoad() {
+            itemLayer.showLoaded();
+            redraw();
+        },
+        onFail: onModelProblem,
+    });
+    const itemLayer = createItemLayer(materials, files, library);
+    const layers = [...planLayers, itemLayer];
     const content = new Group().add(...layers.map(({ object }) => object));
+    // Beside the content, because it neither throws a shadow nor takes one.
+    const marks = createItemMarks();
 
     const ground = new Mesh(
         new CircleGeometry(1, 64).rotateX(-Math.PI / 2),
@@ -105,25 +148,64 @@ export function createHomeScene(
     const fog = new Fog(0);
     scene.background = daylight.sky;
     scene.fog = fog;
-    scene.add(ground, daylight.object, content);
+    scene.add(ground, daylight.object, content, marks.object);
 
     let shown: HomeDocuments | undefined;
     let isVisible = true;
     let isContentNew = false;
+    let isHeld = false;
+    let selected: ReadonlySet<string> = new Set();
+    let newItem: Item | undefined;
+    let areMarksOld = true;
+
+    /** The home with what is being dragged out of the library. */
+    let withNew: { from: Item[]; item: Item; items: Item[] } | undefined;
+
+    const itemsToShow = (items: Item[]) => {
+        if (!newItem) {
+            return items;
+        }
+
+        // The same list as long as nothing has changed, like the store's.
+        if (withNew?.from !== items || withNew.item !== newItem) {
+            withNew = {
+                from: items,
+                item: newItem,
+                items: [...items, newItem],
+            };
+        }
+
+        return withNew.items;
+    };
 
     const draw = () => {
-        const documents = read();
+        const home = read();
+        const documents = { ...home, items: itemsToShow(home.items) };
+        const isPlanNew = !shown || !hasSameShape(documents.plan, shown.plan);
 
         // The sun is not for the layers, and it changes often during a drag.
-        if (
-            !shown ||
-            documents.items !== shown.items ||
-            !hasSameShape(documents.plan, shown.plan)
-        ) {
-            layers.forEach((layer) => layer.update(documents));
-            orbit.setHome(homeBox(documents.plan));
+        // The camera leaves items alone, or it would move while one is dragged.
+        if (isPlanNew) {
+            planLayers.forEach((layer) => layer.update(documents));
+            orbit.setHome(homeBox(documents));
             walker.setPlan(documents.plan);
             isContentNew = true;
+        }
+
+        if (isPlanNew || documents.items !== shown?.items) {
+            itemLayer.update(documents);
+            isContentNew = true;
+            areMarksOld = true;
+        }
+
+        if (areMarksOld) {
+            areMarksOld = false;
+            marks.show(
+                newItem
+                    ? [newItem]
+                    : documents.items.filter(({ id }) => selected.has(id)),
+                documents.plan,
+            );
         }
 
         if (!shown || documents.plan.sun !== shown.plan.sun) {
@@ -154,20 +236,27 @@ export function createHomeScene(
         ground.scale.setScalar(orbit.camera.far);
 
         daylight.follow(camera, orbit.camera.far * 0.9);
+        marks.object.visible = !isWalking;
+        marks.follow(camera, pixelAt);
 
         renderer.render(scene, camera);
     };
 
     const frames = createFrames(draw);
-    const orbit = createOrbitCamera(
-        canvas,
-        homeBox(read().plan),
-        frames.request,
-    );
+    const orbit = createOrbitCamera(canvas, homeBox(read()), frames.request);
+    const updateOrbit = () =>
+        orbit.setEnabled(isVisible && !isHeld && !walker.isWalking());
+
+    /** The size of a pixel at a point of the scene, in metres. */
+    const pixelAt = (point: Vector3) =>
+        (2 *
+            Math.tan(MathUtils.degToRad(orbit.camera.fov / 2)) *
+            orbit.camera.position.distanceTo(point)) /
+        Math.max(1, canvas.clientHeight);
 
     /** Everything that differs between walking and looking from outside. */
     const showWalking = (isWalking: boolean) => {
-        orbit.setEnabled(isVisible && !isWalking);
+        updateOrbit();
         walker.setFar(orbit.camera.far);
         materials.ceiling.colorWrite = isWalking;
         materials.ceiling.depthWrite = isWalking;
@@ -180,7 +269,7 @@ export function createHomeScene(
     });
     walker.setPlan(read().plan);
 
-    const floorAt = (clientX: number, clientY: number) => {
+    const rayAt = (clientX: number, clientY: number) => {
         const { left, top, width, height } = canvas.getBoundingClientRect();
         const ray = new Raycaster();
 
@@ -192,8 +281,92 @@ export function createHomeScene(
             orbit.camera,
         );
 
+        return ray;
+    };
+
+    const isOnRing = (clientX: number, clientY: number) => {
+        const { left, top, width, height } = canvas.getBoundingClientRect();
+
+        return (
+            marks.ring() !== undefined &&
+            marks.ringPoints().some((point) => {
+                const { x, y, z } = point.project(orbit.camera);
+
+                return (
+                    z < 1 &&
+                    Math.hypot(
+                        ((x + 1) / 2) * width + left - clientX,
+                        ((1 - y) / 2) * height + top - clientY,
+                    ) <= RING_REACH
+                );
+            })
+        );
+    };
+
+    const pick = (clientX: number, clientY: number): ItemHit | undefined => {
+        const ring = marks.ring();
+
+        // It is drawn on top of everything.
+        if (ring && !newItem && isOnRing(clientX, clientY)) {
+            return { part: 'ring', ...ring };
+        }
+
+        const ray = rayAt(clientX, clientY);
+        const hit = itemLayer.pick(ray);
+
+        if (!hit) {
+            return undefined;
+        }
+
+        // What stands behind a wall cannot be seen, and through glass it can.
+        ray.far = hit.distance;
+
+        const isHidden = ray
+            .intersectObjects<Mesh>(planLayers.map(({ object }) => object))
+            .some(({ object: { material } }) =>
+                [materials.wall, materials.leaf, materials.frame].some(
+                    (known) => known === material,
+                ),
+            );
+
+        return isHidden
+            ? undefined
+            : {
+                  part: 'item',
+                  id: hit.id,
+                  level: metresToMillimetres(hit.point.y),
+              };
+    };
+
+    const placeAt = (
+        clientX: number,
+        clientY: number,
+        level: number,
+    ): PlanPlace | undefined => {
+        const { ray } = rayAt(clientX, clientY);
+        const point = ray.intersectPlane(
+            new Plane(UP, -millimetresToMetres(level)),
+            new Vector3(),
+        );
+
+        // Near the horizon a pixel is many metres wide.
+        return point &&
+            point.distanceTo(orbit.camera.position) < orbit.reach() * 1.5
+            ? {
+                  point: {
+                      x: metresToMillimetres(point.x),
+                      y: metresToMillimetres(point.z),
+                  },
+                  pixel: pixelAt(point) * metresToMillimetres(1),
+              }
+            : undefined;
+    };
+
+    const floorAt = (clientX: number, clientY: number) => {
+        const ray = rayAt(clientX, clientY);
+
         const hit = ray
-            .intersectObjects<Mesh>(layers.map(({ object }) => object))
+            .intersectObjects<Mesh>(planLayers.map(({ object }) => object))
             .find(({ object: { material } }) =>
                 [materials.floor, materials.wall].some(
                     (known) => known === material,
@@ -210,7 +383,7 @@ export function createHomeScene(
             undefined;
 
         return point &&
-            homeBox(read().plan).expandByScalar(GARDEN).containsPoint(point)
+            homeBox(read()).expandByScalar(GARDEN).containsPoint(point)
             ? {
                   x: metresToMillimetres(point.x),
                   y: metresToMillimetres(point.z),
@@ -239,7 +412,10 @@ export function createHomeScene(
 
     return {
         refresh: frames.request,
-        resetCamera: orbit.reset,
+        resetCamera() {
+            orbit.setHome(homeBox(read()));
+            orbit.reset();
+        },
         setShadows(shown) {
             daylight.setShadows(shown);
             frames.request();
@@ -251,8 +427,26 @@ export function createHomeScene(
                 walker.stop();
             }
 
-            orbit.setEnabled(visible && !walker.isWalking());
+            updateOrbit();
             frames.setPaused(!visible);
+        },
+        items: {
+            pick,
+            placeAt,
+            select(ids) {
+                selected = ids;
+                areMarksOld = true;
+                frames.request();
+            },
+            showNew(item) {
+                newItem = item;
+                areMarksOld = true;
+                frames.request();
+            },
+            holdCamera(held) {
+                isHeld = held;
+                updateOrbit();
+            },
         },
         floorAt,
         walk: {
@@ -283,6 +477,8 @@ export function createHomeScene(
             canvas.removeEventListener('webglcontextrestored', frames.request);
             orbit.dispose();
             layers.forEach((layer) => layer.dispose());
+            files.dispose();
+            marks.dispose();
             daylight.dispose();
             ground.geometry.dispose();
             Object.values(materials).forEach((material) => material.dispose());
@@ -294,10 +490,18 @@ export function createHomeScene(
     };
 }
 
-/** The space the walls take, in metres. */
-function homeBox({ vertices, walls }: Plan): Box3 {
-    const { minX, minY, maxX, maxY } = boundsOf(vertices) ?? EMPTY_HOME;
-    const height = Math.max(0, ...walls.map((wall) => wall.height));
+/** The space the walls and the items take, in metres. */
+function homeBox({ plan: { vertices, walls }, items }: HomeDocuments): Box3 {
+    const { minX, minY, maxX, maxY } =
+        boundsOf([
+            ...vertices,
+            ...items.flatMap((item) => footprintOf(item)),
+        ]) ?? EMPTY_HOME;
+    const height = Math.max(
+        0,
+        ...walls.map((wall) => wall.height),
+        ...items.map((item) => item.height),
+    );
     const toScene = (x: number, y: number, level: number) =>
         new Vector3(
             millimetresToMetres(x),

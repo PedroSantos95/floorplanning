@@ -59,6 +59,16 @@ class SaveHomeTest extends TestCase
         $this->savePlan($plan, 1)->assertOk();
     }
 
+    public function test_the_furnished_synthetic_home_has_60_valid_items(): void
+    {
+        $home = Home::factory()->for($this->home->user)->furnishedRooms()->create();
+        $items = $home->variants()->sole()->items;
+
+        $this->assertCount(60, $items);
+        $this->savePlan($home->plan, 1)->assertOk();
+        $this->saveItems($items, 1)->assertOk();
+    }
+
     public function test_a_save_from_an_older_version_answers_409_and_saves_nothing(): void
     {
         $first = $this->room();

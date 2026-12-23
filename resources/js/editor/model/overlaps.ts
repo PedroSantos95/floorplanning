@@ -14,7 +14,7 @@ import {
 } from './geometry.ts';
 import type { Item } from './items.ts';
 import type { Plan } from './plan.ts';
-import { roomAt } from './rooms.ts';
+import { bottomOf } from './itemHeight.ts';
 import { hasSameShape } from './sun.ts';
 import { wallParts } from './wallParts.ts';
 import type { Warning } from './warnings.ts';
@@ -28,9 +28,6 @@ export const TOUCHING = 5;
 
 /** Slivers with less than this, in square millimetres, are no overlap. */
 const LEAST_AREA = 1;
-
-/** Where the ceiling is when a home has no walls. */
-const USUAL_CEILING = 2500;
 
 /** Something that stands straight up, from `bottom` to `top` above the floor. */
 type Solid = {
@@ -155,18 +152,9 @@ export function verticalRange(
     plan: Plan,
     item: Item,
 ): { bottom: number; top: number } {
-    if (item.mount === 'floor') {
-        return { bottom: item.elevation, top: item.elevation + item.height };
-    }
+    const bottom = bottomOf(plan, item);
 
-    const room = roomAt(plan, item);
-    const around = room && new Set(room.walls.map(({ wallId }) => wallId));
-    const heights = plan.walls
-        .filter(({ id }) => !around || around.has(id))
-        .map(({ height }) => height);
-    const top = heights.length > 0 ? Math.max(...heights) : USUAL_CEILING;
-
-    return { bottom: top - item.height, top };
+    return { bottom, top: bottom + item.height };
 }
 
 /** It lies on the floor under everything else and is in nobody's way. */

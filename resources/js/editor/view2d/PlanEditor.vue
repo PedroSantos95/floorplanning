@@ -116,6 +116,9 @@ const { view, target, size, pan, zoom, fit, glide, reveal } = useViewport(
 /** The address of the image that could not be loaded. */
 const failedImage = shallowRef<string>();
 
+/** A hidden plan would be drawn again for every step of a drag in 3D. */
+const isDrawn = computed(() => visible && size.value.width > 0);
+
 const taken = computed(() => takenByItems(items.value, nameOf, view.value));
 const labels = computed(() => roomLabels(rooms.value, view.value, taken.value));
 
@@ -163,10 +166,16 @@ function focusPlan() {
     surface.value?.focus({ preventScroll: true });
 }
 
-/** Bring the selection in view, with the tool that shows it. */
-function showSelection(bounds: Bounds) {
+/**
+ * Show the selection with the tool that can, and bring it in view when its
+ * bounds are given.
+ */
+function showSelection(bounds?: Bounds) {
     pick(SELECT_TOOL);
-    reveal(bounds);
+
+    if (bounds) {
+        reveal(bounds);
+    }
 }
 
 defineExpose({ focus: focusPlan, showSelection });
@@ -201,6 +210,9 @@ function redo() {
 const hint = computed(
     () => active.value.tool.hint?.value ?? { text: t('editor.hand_hint') },
 );
+// Not the object, which is a new one for every step of a drag.
+const hintText = computed(() => hint.value.text);
+const hintIsProblem = computed(() => hint.value.isProblem === true);
 
 // Pointer
 
@@ -560,7 +572,7 @@ onBeforeUnmount(() => {
             @mousedown.middle.prevent
             @wheel.prevent="onWheel"
         >
-            <template v-if="size.width">
+            <template v-if="isDrawn">
                 <PlanImageLayer
                     v-if="shownImage"
                     :key="shownImage.id"
@@ -667,7 +679,7 @@ onBeforeUnmount(() => {
 
         <component
             :is="active.definition.panel"
-            v-if="active.definition.panel && size.width"
+            v-if="active.definition.panel && isDrawn"
             :key="active.definition.id"
             :tool="active.tool"
             :view="view"
@@ -726,12 +738,12 @@ onBeforeUnmount(() => {
 
         <p
             v-if="!dropping"
-            :role="hint.isProblem ? 'alert' : 'status'"
+            :role="hintIsProblem ? 'alert' : 'status'"
             data-test="hint"
             class="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[60%] -translate-x-1/2 rounded-md border bg-background px-3 py-1.5 text-center text-sm shadow-sm @max-3xl:bottom-14 @max-3xl:max-w-[90%]"
-            :class="hint.isProblem ? 'border-destructive text-destructive' : ''"
+            :class="hintIsProblem ? 'border-destructive text-destructive' : ''"
         >
-            {{ hint.text }}
+            {{ hintText }}
         </p>
         <p
             v-else

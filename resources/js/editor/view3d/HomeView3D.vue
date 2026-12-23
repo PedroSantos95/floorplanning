@@ -9,28 +9,52 @@ import {
     useTemplateRef,
     watch,
 } from 'vue';
+import { toast } from 'vue-sonner';
 import EyeHeightPanel from '@/editor/EyeHeightPanel.vue';
 import { isForeignKey } from '@/editor/keyboard';
+import type { LibraryDrag, LibraryDrags } from '@/editor/libraryDrag';
 import type { Point } from '@/editor/model/geometry';
+import type { LibraryModel } from '@/editor/model/library';
+import { idsOf } from '@/editor/model/selection';
 import { EYE_HEIGHT_PRESETS } from '@/editor/model/walkSettings';
+import { randomId } from '@/editor/model/walls';
 import type { HomeStore } from '@/editor/store/homeStore';
 import type { WalkSettingsStore } from '@/editor/store/walkSettings';
+import { itemRefusedText } from '@/editor/view2d/tools/itemTexts';
+import type { ToolHint } from '@/editor/view2d/tools/tool';
 import SunPanel from '@/editor/SunPanel.vue';
 import ToolbarButton from '@/editor/ToolbarButton.vue';
 import type { HomeScene } from '@/editor/view3d/homeScene';
 import { createHomeScene } from '@/editor/view3d/homeScene';
+import { createItemTool } from '@/editor/view3d/itemTool';
 import ViewMessage from '@/editor/view3d/ViewMessage.vue';
 import { t } from '@/lib/i18n';
 
-const { store, walkSettings, visible } = defineProps<{
+const {
+    store,
+    walkSettings,
+    library,
+    libraryDrags,
+    visible,
+    alone = false,
+} = defineProps<{
     store: HomeStore;
     walkSettings: WalkSettingsStore;
+    library: LibraryModel[];
+    /** Models that are dragged out of the library can be dropped here. */
+    libraryDrags: LibraryDrags;
     /** Nothing is drawn while the view is hidden. */
     visible: boolean;
+    /** The plan is hidden and leaves its keys to this view. */
+    alone?: boolean;
 }>();
 
-/** Gives the keyboard back to the plan. */
-const emit = defineEmits<{ done: [] }>();
+const emit = defineEmits<{
+    /** Gives the keyboard back to the plan. */
+    done: [];
+    /** An item was picked here. */
+    select: [];
+}>();
 
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
 const eyeHeights = useTemplateRef('eyeHeights');
@@ -56,14 +80,17 @@ let scene: HomeScene | undefined;
 
 onMounted(() => {
     try {
-        scene = createHomeScene(
-            canvas.value!,
-            () => ({ plan: store.plan.value, items: store.items.value }),
+        scene = createHomeScene(canvas.value!, {
+            read: () => ({ plan: store.plan.value, items: store.items.value }),
+            library,
             onWalkEnd,
-        );
+            onModelProblem: () => toast.error(t('editor.view3d_model_failed')),
+        });
         scene.walk.setEyeHeight(eyeHeight.value);
         scene.setShadows(showsShadows.value);
+        scene.items.select(selectedIds.value);
         scene.setVisible(visible);
+        stopAccepting = libraryDrags.accept(dropTarget);
     } catch (error) {
         console.error(error);
         hasFailed.value = true;
@@ -82,6 +109,7 @@ watch(
     () => visible,
     (isVisible) => {
         if (!isVisible) {
+            tool.cancel();
             leave();
         }
 
@@ -94,7 +122,138 @@ onBeforeUnmount(() => {
     window.removeEventListener('keyup', onKeyUp, { capture: true });
     window.removeEventListener('blur', onBlur);
     clearTimeout(hintTimer);
+    stopAccepting?.();
     scene?.dispose();
+});
+
+// Items
+
+const tool = createItemTool(
+    store,
+    {
+        pick: (x, y) => scene?.items.pick(x, y),
+        placeAt: (x, y, level) => scene?.items.placeAt(x, y, level),
+    },
+    new Map(library.map((model) => [model.id, model])),
+);
+
+const { isBusy, hovered } = tool;
+
+const selectedIds = computed(() => idsOf(store.selection.value, 'item'));
+
+watch(selectedIds, (ids) => scene?.items.select(ids));
+watch(isBusy, (held) => scene?.items.holdCamera(held), { flush: 'sync' });
+
+const dropTarget = {
+    element: () =>
+        phase.value === 'walking'
+            ? null
+            : (canvas.value?.parentElement ?? null),
+    drop,
+};
+
+/** What a drop would add now. Without an item the pointer is not on the floor. */
+const dropping = computed(() => {
+    const drag = libraryDrags.current.value;
+
+    return drag?.over === dropTarget ? { item: itemUnder(drag) } : undefined;
+});
+
+watch(
+    () => dropping.value?.item,
+    (item) => scene?.items.showNew(item),
+);
+
+watch(libraryDrags.current, (drag) => {
+    if (!drag) {
+        tool.endDrop();
+    }
+});
+
+function itemUnder({ model, clientX: x, clientY: y, alt }: LibraryDrag) {
+    // The plan can change below a drag, so this has to follow it.
+    return tool.itemUnder(model, { x, y, alt });
+}
+
+function drop(drag: LibraryDrag) {
+    const item = itemUnder(drag);
+
+    if (!item) {
+        return;
+    }
+
+    leave();
+    emit('select');
+
+    const refused = store.itemActions.place({ ...item, id: randomId() });
+
+    if (refused) {
+        toast.error(itemRefusedText(refused));
+    }
+}
+
+let stopAccepting: (() => void) | undefined;
+
+function readPointer(event: PointerEvent) {
+    return {
+        x: event.clientX,
+        y: event.clientY,
+        alt: event.altKey,
+        shift: event.shiftKey,
+    };
+}
+
+function onPointerMove(event: PointerEvent) {
+    // Otherwise the button is held for the camera or for the library.
+    if (phase.value === 'orbit' && (isBusy.value || event.buttons === 0)) {
+        tool.pointerMove(readPointer(event));
+    }
+}
+
+function onPointerUp(event: PointerEvent) {
+    if (phase.value === 'orbit' && event.button === 0) {
+        tool.pointerUp(readPointer(event));
+    }
+}
+
+/** Keys while the view is seen from outside. */
+function onOrbitKeyDown(event: KeyboardEvent) {
+    if (isBusy.value) {
+        // Nothing else may change the home in the middle of a drag.
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (
+            event.key === 'Escape' ||
+            ((event.ctrlKey || event.metaKey) &&
+                event.key.toLowerCase() === 'z')
+        ) {
+            tool.cancel();
+        } else if (event.key === 'Alt') {
+            tool.setAlt(true);
+        }
+    } else if (alone && visible && !isForeignKey(event)) {
+        if (tool.keyDown(event)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    }
+}
+
+const cursor = computed(() => {
+    if (phase.value === 'choosing') {
+        return 'cursor-crosshair';
+    }
+
+    if (isBusy.value || dropping.value) {
+        return 'cursor-grabbing';
+    }
+
+    return hovered.value === 'item'
+        ? 'cursor-move'
+        : hovered.value === 'ring'
+          ? 'cursor-pointer'
+          : 'cursor-grab active:cursor-grabbing';
 });
 
 function reset() {
@@ -109,7 +268,29 @@ const HINT_MS = 6000;
 const isHintShown = shallowRef(true);
 let hintTimer: ReturnType<typeof setTimeout> | undefined;
 
-const hint = computed(() => problem.value ?? t(`walk.hint_${phase.value}`));
+const hint = computed((): ToolHint => {
+    if (problem.value) {
+        return { text: problem.value, isProblem: true };
+    }
+
+    if (dropping.value) {
+        return {
+            text: dropping.value.item
+                ? t('editor.item_dropping')
+                : t('editor.view3d_no_floor'),
+        };
+    }
+
+    return (
+        (phase.value === 'orbit' ? tool.hint.value : undefined) ?? {
+            text: t(`walk.hint_${phase.value}`),
+        }
+    );
+});
+
+// Not the object, which is a new one for every step of a drag.
+const hintText = computed(() => hint.value.text);
+const hintIsProblem = computed(() => hint.value.isProblem === true);
 
 const hasDoor = computed(() =>
     store.plan.value.openings.some(({ type }) => type === 'door'),
@@ -176,8 +357,18 @@ const CLICK_PIXELS = 4;
 
 let pressedAt: Point = { x: 0, y: 0 };
 
-function onPointerDown({ clientX, clientY }: PointerEvent) {
-    pressedAt = { x: clientX, y: clientY };
+function onPointerDown(event: PointerEvent) {
+    pressedAt = { x: event.clientX, y: event.clientY };
+
+    if (phase.value !== 'orbit' || event.button !== 0) {
+        return;
+    }
+
+    // This comes before the camera, which stays where it is while it is held.
+    if (tool.pointerDown(readPointer(event))) {
+        canvas.value?.setPointerCapture(event.pointerId);
+        emit('select');
+    }
 }
 
 function onClick({ clientX, clientY }: MouseEvent) {
@@ -198,7 +389,13 @@ function onClick({ clientX, clientY }: MouseEvent) {
 }
 
 function onKeyDown(event: KeyboardEvent) {
-    if (phase.value === 'orbit' || isForeignKey(event)) {
+    if (phase.value === 'orbit') {
+        onOrbitKeyDown(event);
+
+        return;
+    }
+
+    if (isForeignKey(event)) {
         return;
     }
 
@@ -219,6 +416,10 @@ function onKeyDown(event: KeyboardEvent) {
 
     // Undo and redo go on to the plan. The walker makes way for a wall.
     if (event.ctrlKey || event.metaKey) {
+        if (!['z', 'y'].includes(event.key.toLowerCase())) {
+            event.stopPropagation();
+        }
+
         return;
     }
 
@@ -265,11 +466,17 @@ function useWalkingKey(event: KeyboardEvent): boolean {
 
 function onKeyUp(event: KeyboardEvent) {
     scene?.walk.keyUp(event);
+
+    if (event.key === 'Alt' && isBusy.value) {
+        event.preventDefault();
+        tool.setAlt(false);
+    }
 }
 
 /** The keys are let go somewhere else after switching windows. */
 function onBlur() {
     scene?.walk.releaseKeys();
+    tool.setAlt(false);
 }
 </script>
 
@@ -288,12 +495,12 @@ function onBlur() {
             data-test="view3d"
             :data-phase="phase"
             class="absolute inset-0 size-full touch-none outline-none"
-            :class="
-                phase === 'choosing'
-                    ? 'cursor-crosshair'
-                    : 'cursor-grab active:cursor-grabbing'
-            "
-            @pointerdown="onPointerDown"
+            :class="cursor"
+            @pointerdown.capture="onPointerDown"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+            @pointercancel="tool.cancel"
+            @pointerleave="tool.pointerLeave"
             @click="onClick"
         ></canvas>
         <div
@@ -373,12 +580,14 @@ function onBlur() {
         >
             <p
                 v-if="isHintShown"
-                :role="problem ? 'alert' : 'status'"
+                :role="hintIsProblem ? 'alert' : 'status'"
                 data-test="view3d-hint"
                 class="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-md border bg-background px-3 py-1.5 text-center text-sm shadow-sm"
-                :class="problem ? 'border-destructive text-destructive' : ''"
+                :class="
+                    hintIsProblem ? 'border-destructive text-destructive' : ''
+                "
             >
-                {{ hint }}
+                {{ hintText }}
             </p>
         </Transition>
     </template>

@@ -3,7 +3,7 @@ import { computed, shallowRef } from 'vue';
 import type { Item } from '../model/items.ts';
 import type { Plan } from '../model/plan.ts';
 import type { Selected } from '../model/selection.ts';
-import { existing } from '../model/selection.ts';
+import { existing, isSame } from '../model/selection.ts';
 
 export type Selection = {
     /** Only what still exists. It is not part of undo and is not saved. */
@@ -22,9 +22,19 @@ export function createSelection(
     const chosen = shallowRef<readonly Selected[]>([]);
 
     return {
-        selection: computed(() =>
-            existing({ plan: plan.value, items: items.value }, chosen.value),
-        ),
+        // The same list as long as nothing in it has changed. Otherwise every
+        // step of a drag would draw all that shows the selection again.
+        selection: computed<readonly Selected[]>((before) => {
+            const next = existing(
+                { plan: plan.value, items: items.value },
+                chosen.value,
+            );
+
+            return before?.length === next.length &&
+                before.every((one, at) => isSame(one, next[at]))
+                ? before
+                : next;
+        }),
         select(selection) {
             chosen.value = selection;
         },
