@@ -1,0 +1,24 @@
+# Working on Floor Planning
+
+- Read README.md for setup and current scope. Keep changes small and test the user-visible workflow.
+- Laravel owns permissions and data. A home belongs to the user who created it. Derive access from the authenticated user and exercise denial for a second user in feature tests.
+- Use English identifiers. Interface copy is in English and goes through `lang/en.json`, read by `t()` in Vue and `__()` in Laravel. Use Vue, TypeScript, Inertia and existing UI components. Regenerate Wayfinder routes through the build.
+- Run the README checks before handoff. Report anything skipped. Never run destructive database resets against user data.
+- Do not commit personal floor plans, keys or generated reports. Use synthetic fixtures in tests.
+
+## Editor
+
+- Store every length as whole millimetres. The 3D scene uses one unit per metre. Convert only with `resources/js/editor/model/units.ts`. The interface shows metres and centimetres.
+- A home is one set of data shown by two views. The 2D plan (SVG) and the 3D view (Three.js) both read and change the same store. Neither view keeps its own copy.
+- Everything the user or the app adds can be dragged, resized and deleted, with undo and redo.
+- `editor/model` holds plain TypeScript. It imports neither Vue nor Three.js, and `vp check` enforces this. Use relative imports with the `.ts` extension there so `node --test` can load it.
+- Three.js objects are never reactive. Keep the renderer, scene, meshes, materials and lights in plain variables outside Vue state. If one must sit in Vue state, wrap it in `markRaw` or `shallowRef`. Never put one in `ref` or `reactive`.
+- Whoever creates a renderer, geometry, material or texture disposes it when the view leaves the page. See `editor/view3d/placeholderScene.ts`.
+- Draw a 3D frame when something changed, not in a permanent loop. The placeholder box is the only exception.
+- Import Three.js by name from `three` and only from files that the editor page loads, so other pages do not download it.
+
+## AI calls
+
+- Automated tests and CI never call an AI tool. They use recorded answers.
+- The app calls AI only when the user presses a button that says so. One call per action, with no automatic retries. Results are stored and the same input is never sent twice.
+- Every AI answer is data. Check it against a fixed shape before use and never run code from it.
