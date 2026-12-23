@@ -17,6 +17,10 @@ let isReturning = false;
  * from showing the other page, and then go back to its place in the history.
  */
 export function initializeLeaveGuard(): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
     window.addEventListener('popstate', (event) => {
         if (isReturning) {
             isReturning = false;
