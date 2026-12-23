@@ -1,0 +1,355 @@
+<?php
+
+namespace Tests\Feature\Homes;
+
+use App\Homes\Limits;
+use App\Homes\PlanDocument;
+use App\Models\Home;
+use App\Models\User;
+use App\Models\Variant;
+use Closure;
+use Database\Factories\HomeFactory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class SaveHomeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Home $home;
+
+    private Variant $variant;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $user = User::factory()->create();
+        $this->home = Home::factory()->for($user)->create();
+        $this->variant = $this->home->variants()->sole();
+        $this->actingAs($user);
+    }
+
+    public function test_a_save_stores_the_plan_and_answers_with_the_next_version(): void
+    {
+        $plan = $this->room();
+
+        $this->savePlan($plan, 1)->assertOk()->assertExactJson(['version' => 2]);
+        $this->assertStored($plan, 2);
+
+        $plan['vertices'][0]['x'] = -250;
+
+        $this->savePlan($plan, 2)->assertOk()->assertExactJson(['version' => 3]);
+        $this->assertStored($plan, 3);
+    }
+
+    public function test_a_save_from_an_older_version_answers_409_and_saves_nothing(): void
+    {
+        $first = $this->room();
+        $this->savePlan($first, 1)->assertOk();
+
+        $this->savePlan($this->room(), 1)->assertConflict()->assertJson(['version' => 2]);
+
+        $this->assertStored($first, 2);
+    }
+
+    public function test_a_save_from_a_version_that_does_not_exist_yet_answers_409(): void
+    {
+        $this->savePlan($this->room(), 2)->assertConflict();
+
+        $this->assertStored(PlanDocument::empty(), 1);
+    }
+
+    public function test_a_repeated_save_does_not_raise_the_version_again(): void
+    {
+        $plan = $this->room();
+
+        $this->savePlan($plan, 1)->assertExactJson(['version' => 2]);
+        // The answer was lost and the browser sends the same save again.
+        $this->savePlan($plan, 1)->assertOk()->assertExactJson(['version' => 2]);
+        // A save without a change.
+        $this->savePlan($plan, 2)->assertOk()->assertExactJson(['version' => 2]);
+
+        $this->savePlan(PlanDocument::empty(), 2)->assertOk()->assertExactJson(['version' => 3]);
+    }
+
+    public function test_the_order_of_keys_does_not_make_a_save_different(): void
+    {
+        $plan = $this->room();
+        $this->savePlan($plan, 1)->assertOk();
+
+        $plan['walls'] = array_map(array_reverse(...), $plan['walls']);
+
+        $this->savePlan(array_reverse($plan), 1)->assertOk()->assertExactJson(['version' => 2]);
+    }
+
+    public function test_only_one_of_two_saves_that_arrive_together_is_stored(): void
+    {
+        $other = $this->room();
+        // The other save is stored after this one has read the home and
+        // before it writes.
+        $this->beforeNextUpdateOf('homes', fn () => $this->storePlan($other, 2));
+
+        $this->savePlan($this->room(), 1)->assertConflict()->assertJson(['version' => 2]);
+
+        $this->assertStored($other, 2);
+    }
+
+    public function test_the_same_save_arriving_twice_together_is_stored_once(): void
+    {
+        $plan = $this->room();
+        $this->beforeNextUpdateOf('homes', fn () => $this->storePlan($plan, 2));
+
+        $this->savePlan($plan, 1)->assertOk()->assertExactJson(['version' => 2]);
+
+        $this->assertStored($plan, 2);
+    }
+
+    public function test_a_home_deleted_during_a_save_answers_404(): void
+    {
+        $this->beforeNextUpdateOf('homes', fn () => DB::table('homes')->delete());
+
+        $this->savePlan($this->room(), 1)->assertNotFound();
+    }
+
+    public function test_items_are_saved_apart_from_the_plan_with_their_own_version(): void
+    {
+        $items = [$this->item(['rotation' => 37.5])];
+
+        $this->saveItems($items, 1)->assertOk()->assertExactJson(['version' => 2]);
+        $this->saveItems($items, 1)->assertOk()->assertExactJson(['version' => 2]);
+        $this->saveItems([$this->item()], 1)->assertConflict()->assertJson(['version' => 2]);
+
+        $this->assertSame($items, $this->variant->fresh()->items);
+        $this->assertStored(PlanDocument::empty(), 1);
+        $this->savePlan($this->room(), 1)->assertOk();
+    }
+
+    public function test_saving_items_marks_the_home_as_changed(): void
+    {
+        $this->travel(1)->hours();
+
+        $this->saveItems([$this->item()], 1)->assertOk();
+
+        $this->assertTrue($this->home->fresh()->updated_at->gt($this->home->updated_at));
+    }
+
+    /**
+     * @param  Closure(array<string, mixed>): array<string, mixed>  $change
+     */
+    #[DataProvider('invalidPlans')]
+    public function test_a_plan_that_fails_the_check_answers_422_and_is_not_stored(string $error, Closure $change): void
+    {
+        $this->savePlan($change($this->room()), 1)->assertUnprocessable()->assertJsonValidationErrors($error);
+
+        $this->assertStored(PlanDocument::empty(), 1);
+    }
+
+    /**
+     * @return array<string, array{string, Closure}>
+     */
+    public static function invalidPlans(): array
+    {
+        $set = fn (string $path, mixed $value): array => [
+            "plan.{$path}",
+            function (array $plan) use ($path, $value): array {
+                data_set($plan, $path, $value);
+
+                return $plan;
+            },
+        ];
+
+        return [
+            'decimal coordinate' => $set('vertices.0.x', 10.5),
+            'decimal thickness' => $set('walls.0.thickness', 100.5),
+            'length as text' => $set('walls.0.height', '2500'),
+            'missing length' => $set('walls.0.height', null),
+            'wall too thick' => $set('walls.0.thickness', 1001),
+            'wall without thickness' => $set('walls.0.thickness', 0),
+            'coordinate out of range' => $set('vertices.0.y', 500001),
+            'id that is not a UUID' => $set('vertices.0.id', 'corner'),
+            'unknown schema' => $set('schema', 2),
+            'corner that is not an object' => $set('vertices.0', 5),
+            'list with keys' => $set('walls', ['first' => []]),
+            'walls that are not a list' => $set('walls', null),
+            'opening' => $set('openings', [['id' => 'door']]),
+            'wall to a missing corner' => $set('walls.0.end', '7c9e6679-7425-40de-944b-e07fc1f90ae7'),
+            'unknown key in the plan' => ['plan', fn (array $plan): array => [...$plan, 'extra' => 1]],
+            'unknown key in a wall' => ['plan.walls.0', function (array $plan): array {
+                $plan['walls'][0]['colour'] = 'red';
+
+                return $plan;
+            }],
+            'wall from a corner to itself' => ['plan.walls.0.end', function (array $plan): array {
+                $plan['walls'][0]['end'] = $plan['walls'][0]['start'];
+
+                return $plan;
+            }],
+            'repeated id' => ['plan.vertices.1.id', function (array $plan): array {
+                $plan['vertices'][1]['id'] = $plan['vertices'][0]['id'];
+
+                return $plan;
+            }],
+            'missing list' => ['plan.vertices', function (array $plan): array {
+                unset($plan['vertices']);
+
+                return $plan;
+            }],
+            'too many walls' => ['plan.walls', function (array $plan): array {
+                $plan['walls'] = array_fill(0, Limits::count('walls') + 1, $plan['walls'][0]);
+
+                return $plan;
+            }],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $change
+     */
+    #[DataProvider('invalidItems')]
+    public function test_an_item_that_fails_the_check_answers_422_and_is_not_stored(string $error, array $change): void
+    {
+        $this->saveItems([$this->item($change)], 1)->assertUnprocessable()->assertJsonValidationErrors("items.0{$error}");
+
+        $this->assertSame([], $this->variant->fresh()->items);
+        $this->assertSame(1, $this->variant->fresh()->items_version);
+    }
+
+    /**
+     * @return array<string, array{string, array<string, mixed>}>
+     */
+    public static function invalidItems(): array
+    {
+        return [
+            'decimal width' => ['.width', ['width' => 800.5]],
+            'no depth' => ['.depth', ['depth' => 0]],
+            'full turn' => ['.rotation', ['rotation' => 360]],
+            'rotation as text' => ['.rotation', ['rotation' => '90']],
+            'below the floor' => ['.elevation', ['elevation' => -1]],
+            'unknown key' => ['', ['script' => 'alert(1)']],
+        ];
+    }
+
+    public function test_too_many_items_or_repeated_ids_answer_422(): void
+    {
+        $item = $this->item();
+
+        $this->saveItems(array_fill(0, Limits::count('items') + 1, $item), 1)->assertJsonValidationErrors('items');
+        $this->saveItems([$item, $item], 1)->assertJsonValidationErrors('items.1.id');
+    }
+
+    public function test_a_save_above_the_size_limit_answers_422(): void
+    {
+        $plan = [...$this->room(), 'extra' => str_repeat('a', Limits::count('documentBytes'))];
+
+        $this->savePlan($plan, 1)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.plan.0', __('homes.invalid_size'));
+
+        $this->assertStored(PlanDocument::empty(), 1);
+    }
+
+    public function test_a_save_needs_a_whole_version_number(): void
+    {
+        foreach ([null, 0, '1', 1.5] as $version) {
+            $this->putJson(route('homes.plan.save', $this->home), ['version' => $version, 'plan' => $this->room()])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('version');
+        }
+    }
+
+    public function test_a_plan_at_its_limits_fits_in_one_save(): void
+    {
+        $walls = Limits::count('walls');
+        $corners = array_map(fn (int $i): array => [$i * 10, -$i], range(1, Limits::count('vertices')));
+
+        $this->savePlan(
+            HomeFactory::plan($corners, array_map(fn (int $i): array => [$i, $i + 1], range(0, $walls - 1))),
+            1,
+        )->assertOk();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function room(): array
+    {
+        return HomeFactory::plan([[0, 0], [4200, 0], [4200, 3500]], [[0, 1], [1, 2], [2, 0]]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $change
+     * @return array<string, mixed>
+     */
+    private function item(array $change = []): array
+    {
+        return [
+            'id' => (string) Str::uuid(),
+            'x' => 1200,
+            'y' => 900,
+            'rotation' => 90,
+            'width' => 1600,
+            'depth' => 800,
+            'height' => 750,
+            'elevation' => 0,
+            ...$change,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $plan
+     */
+    private function savePlan(array $plan, int $version): TestResponse
+    {
+        return $this->putJson(route('homes.plan.save', $this->home), ['version' => $version, 'plan' => $plan]);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     */
+    private function saveItems(array $items, int $version): TestResponse
+    {
+        return $this->putJson(
+            route('homes.variants.items.save', [$this->home, $this->variant]),
+            ['version' => $version, 'items' => $items],
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $plan
+     */
+    private function assertStored(array $plan, int $version): void
+    {
+        $stored = $this->home->fresh();
+
+        $this->assertSame($plan, $stored->plan);
+        $this->assertSame($version, $stored->plan_version);
+    }
+
+    /**
+     * @param  array<string, mixed>  $plan
+     */
+    private function storePlan(array $plan, int $version): void
+    {
+        DB::table('homes')->update(['plan' => json_encode($plan), 'plan_version' => $version]);
+    }
+
+    /**
+     * Run something once, just before the next UPDATE of a table is sent.
+     */
+    private function beforeNextUpdateOf(string $table, Closure $callback): void
+    {
+        $done = false;
+
+        DB::connection()->beforeExecuting(function (string $query) use ($table, $callback, &$done): void {
+            if (! $done && str_starts_with($query, "update \"{$table}\"")) {
+                $done = true;
+                $callback();
+            }
+        });
+    }
+}

@@ -1,0 +1,43 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\User;
+use Database\Factories\HomeFactory;
+use Illuminate\Database\Seeder;
+
+/**
+ * Adds a synthetic home with a drawn plan for `test@example.com`, and an empty
+ * one for a second user, `other@example.com`, to check that access is denied.
+ * Both passwords are `password`. Run it as often as needed. It only adds homes.
+ */
+class SampleHomeSeeder extends Seeder
+{
+    /**
+     * Run the database seeds.
+     */
+    public function run(): void
+    {
+        // Two rooms that share a wall: 4.20 m by 3.50 m and 3.00 m by 3.50 m.
+        $sample = HomeFactory::new()
+            ->for($this->user('test@example.com', 'Test User'))
+            ->withPlan(HomeFactory::plan(
+                [[0, 0], [4200, 0], [7200, 0], [7200, 3500], [4200, 3500], [0, 3500]],
+                [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [1, 4]],
+            ))
+            ->create(['name' => 'Sample home']);
+
+        $foreign = HomeFactory::new()
+            ->for($this->user('other@example.com', 'Other User'))
+            ->create(['name' => 'Home of another user']);
+
+        $this->command->info('test@example.com: '.route('homes.show', $sample, false));
+        $this->command->info('other@example.com: '.route('homes.show', $foreign, false));
+    }
+
+    private function user(string $email, string $name): User
+    {
+        return User::query()->where('email', $email)->first()
+            ?? User::factory()->create(['email' => $email, 'name' => $name]);
+    }
+}

@@ -4,7 +4,7 @@ import { t } from '../../resources/js/lib/i18n.ts';
 import { passkeyErrorMessage } from '../../resources/js/lib/passkeyError.ts';
 
 await test('t reads the interface copy', () => {
-    assert.equal(t('nav.homes'), 'Homes');
+    assert.equal(t('nav.homes'), 'My homes');
 });
 
 await test('t fills placeholders once and leaves unknown ones', () => {

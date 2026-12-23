@@ -4,6 +4,10 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
+import { initializeLeaveGuard } from '@/lib/leaveGuard';
+
+// This asks before unsaved changes are lost. It has to come before Inertia...
+initializeLeaveGuard();
 
 void createInertiaApp({
     title: (title, { props }) =>

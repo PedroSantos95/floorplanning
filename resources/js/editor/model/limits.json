@@ -1,0 +1,11 @@
+{
+    "documentBytes": 1048576,
+    "vertices": 2000,
+    "walls": 1000,
+    "items": 1000,
+    "coordinate": { "min": -500000, "max": 500000 },
+    "wallThickness": { "min": 10, "max": 1000 },
+    "wallHeight": { "min": 100, "max": 10000 },
+    "itemSize": { "min": 1, "max": 20000 },
+    "itemElevation": { "min": 0, "max": 10000 }
+}

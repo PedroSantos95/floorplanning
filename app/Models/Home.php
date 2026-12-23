@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Models;
+
+use App\Homes\PlanDocument;
+use Database\Factories\HomeFactory;
+use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * `plan` changes only through App\Actions\Homes\SaveDocument, which keeps
+ * `plan_version` in step.
+ *
+ * @property int $id
+ * @property int $user_id
+ * @property string $name
+ * @property array<string, mixed> $plan
+ * @property int $plan_version
+ * @property array<string, mixed> $settings
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+#[Fillable(['name'])]
+class Home extends Model
+{
+    /** @use HasFactory<HomeFactory> */
+    use HasFactory;
+
+    /**
+     * Settings a home has until its owner changes them. Only changed settings
+     * are stored, so a setting added here reaches existing homes too.
+     */
+    public const array DEFAULT_SETTINGS = [
+        'wallThickness' => 100,
+        'wallHeight' => 2500,
+    ];
+
+    /**
+     * Create a new home with an empty plan.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function __construct(array $attributes = [])
+    {
+        $this->attributes = [
+            'plan' => json_encode(PlanDocument::empty(), JSON_THROW_ON_ERROR),
+            'plan_version' => 1,
+            'settings' => '{}',
+        ];
+
+        parent::__construct($attributes);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return HasMany<Variant, $this>
+     */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(Variant::class);
+    }
+
+    /**
+     * The home's settings, with the defaults for those it has not changed.
+     *
+     * @return array<string, mixed>
+     */
+    public function settingsWithDefaults(): array
+    {
+        return [...self::DEFAULT_SETTINGS, ...$this->settings];
+    }
+
+    /**
+     * A home in a URL is always one of the signed-in user's own. Any other id
+     * answers 404, the same as a home that does not exist.
+     *
+     * @param  Model|BuilderContract  $query
+     * @param  mixed  $value
+     * @param  string|null  $field
+     */
+    public function resolveRouteBindingQuery($query, $value, $field = null): BuilderContract
+    {
+        return parent::resolveRouteBindingQuery($query, $value, $field)->where('user_id', Auth::id());
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'plan' => 'array',
+            'plan_version' => 'integer',
+            'settings' => 'array',
+        ];
+    }
+}

@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\Homes\CreateHome;
+use App\Actions\Homes\SaveDocument;
+use App\Http\Requests\Homes\HomeNameRequest;
+use App\Http\Requests\Homes\SaveItemsRequest;
+use App\Http\Requests\Homes\SavePlanRequest;
+use App\Models\Home;
+use App\Models\Variant;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class HomeController extends Controller
+{
+    /**
+     * Show the signed-in user's homes, the last changed first.
+     */
+    public function index(Request $request): Response
+    {
+        return Inertia::render('Dashboard', [
+            'homes' => $request->user()->homes()
+                ->latest('updated_at')
+                ->latest('id')
+                ->get(['id', 'name', 'updated_at'])
+                ->map(fn (Home $home): array => [
+                    'id' => $home->id,
+                    'name' => $home->name,
+                    'updatedAt' => $home->updated_at?->toIso8601String(),
+                ]),
+        ]);
+    }
+
+    /**
+     * Create a home and open it.
+     */
+    public function store(HomeNameRequest $request, CreateHome $action): RedirectResponse
+    {
+        $home = $action->create($request->user(), $request->validated('name'));
+
+        return to_route('homes.show', $home);
+    }
+
+    /**
+     * Open a home in the editor.
+     */
+    public function show(Home $home): Response
+    {
+        $variant = $home->variants()->oldest('id')->firstOrFail();
+
+        return Inertia::render('editor/Show', [
+            'home' => [
+                'id' => $home->id,
+                'name' => $home->name,
+                'plan' => $home->plan,
+                'planVersion' => $home->plan_version,
+                'settings' => $home->settingsWithDefaults(),
+            ],
+            'variant' => [
+                'id' => $variant->id,
+                'name' => $variant->name,
+                'items' => $variant->items,
+                'itemsVersion' => $variant->items_version,
+            ],
+        ]);
+    }
+
+    /**
+     * Rename a home.
+     */
+    public function update(HomeNameRequest $request, Home $home): RedirectResponse
+    {
+        $home->update($request->validated());
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('homes.renamed')]);
+
+        return to_route('dashboard');
+    }
+
+    /**
+     * Delete a home with everything in it.
+     */
+    public function destroy(Home $home): RedirectResponse
+    {
+        $home->delete();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('homes.deleted')]);
+
+        return to_route('dashboard');
+    }
+
+    /**
+     * Save the plan and answer with the version that is now stored.
+     */
+    public function savePlan(SavePlanRequest $request, Home $home, SaveDocument $action): JsonResponse
+    {
+        return response()->json([
+            'version' => $action->save($home, $request::type(), $request->document(), $request->version()),
+        ]);
+    }
+
+    /**
+     * Save the items of a variant and answer with the version that is now stored.
+     */
+    public function saveItems(SaveItemsRequest $request, Home $home, Variant $variant, SaveDocument $action): JsonResponse
+    {
+        return response()->json([
+            'version' => $action->save($variant, $request::type(), $request->document(), $request->version()),
+        ]);
+    }
+}

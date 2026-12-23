@@ -31,6 +31,7 @@ defineProps<{
                 <p class="mt-1 text-sm text-muted-foreground">
                     {{ emptyDescription }}
                 </p>
+                <slot />
             </div>
         </div>
     </div>
