@@ -66,6 +66,22 @@ export function fitView(bounds: Bounds | undefined, size: Size): View {
     );
 }
 
+/** Whether all of the bounds are on the screen. An empty plan always is. */
+export function isInView(
+    bounds: Bounds | undefined,
+    view: View,
+    { width, height }: Size,
+): boolean {
+    if (!bounds) {
+        return true;
+    }
+
+    const from = toScreen(view, { x: bounds.minX, y: bounds.minY });
+    const to = toScreen(view, { x: bounds.maxX, y: bounds.maxY });
+
+    return from.x >= 0 && from.y >= 0 && to.x <= width && to.y <= height;
+}
+
 /** Millimetres between the thin grid lines. Every tenth line is stronger. */
 export function gridStep(scale: number): number {
     return Math.max(10, 10 ** Math.ceil(Math.log10(8 / scale)));

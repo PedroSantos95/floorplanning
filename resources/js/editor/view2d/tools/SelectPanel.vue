@@ -153,7 +153,7 @@ function remove() {
         v-if="count > 0 || openings.length > 0"
         :aria-label="t('editor.selection')"
         data-test="selection-panel"
-        class="absolute top-3 right-3 grid w-60 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm"
+        class="absolute top-3 right-3 grid w-60 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm @max-3xl:top-16 @max-3xl:left-3 @max-3xl:w-auto @md:@max-3xl:grid-cols-2"
     >
         <template v-if="count > 0">
             <h2 class="font-medium">

@@ -15,7 +15,7 @@ defineProps<{
     name: string;
     /** Shown in the tooltip only. */
     shortcut?: string;
-    /** Show the name beside the icon. */
+    /** Show the name beside the icon when there is room. */
     labelled?: boolean;
     iconClass?: string;
 }>();
@@ -33,7 +33,7 @@ defineProps<{
                 class="aria-pressed:bg-sky-600 aria-pressed:text-white"
             >
                 <component :is="icon" :class="iconClass" />
-                <template v-if="labelled">{{ name }}</template>
+                <span v-if="labelled" class="@max-3xl:hidden">{{ name }}</span>
             </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom">

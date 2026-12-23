@@ -47,6 +47,15 @@ class SaveHomeTest extends TestCase
         $this->assertStored($plan, 3);
     }
 
+    public function test_the_large_synthetic_home_is_a_valid_plan(): void
+    {
+        $plan = Home::factory()->large()->make()->plan;
+
+        $this->assertCount(100, $plan['walls']);
+        $this->assertCount(40, $plan['openings']);
+        $this->savePlan($plan, 1)->assertOk();
+    }
+
     public function test_a_save_from_an_older_version_answers_409_and_saves_nothing(): void
     {
         $first = $this->room();

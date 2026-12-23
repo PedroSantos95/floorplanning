@@ -8,7 +8,7 @@ import {
 } from 'vue';
 import type { Bounds, Point } from '@/editor/model/geometry';
 import type { Size, View } from '@/editor/model/viewport';
-import { fitView, placeAt, zoomAt } from '@/editor/model/viewport';
+import { fitView, isInView, placeAt, zoomAt } from '@/editor/model/viewport';
 
 const GLIDE_MS = 160;
 
@@ -20,15 +20,19 @@ export type Viewport = {
     size: Readonly<ShallowRef<Size>>;
     pan: (by: Point) => void;
     zoom: (screen: Point, factor: number) => void;
-    fit: (bounds: Bounds | undefined) => void;
+    /** Bring all of the bounds in view. */
+    fit: () => void;
     /** Move the plan smoothly until a point of it is at a point of the screen. */
     glide: (plan: Point, screen: Point) => void;
 };
 
-/** Pan and zoom for the element, which starts with the given bounds in view. */
+/**
+ * Pan and zoom for the element, which starts with the given bounds in view.
+ * When all of them are in view and its width changes, they stay in view.
+ */
 export function useViewport(
     element: Ref<Element | null>,
-    initial: () => Bounds | undefined,
+    bounds: () => Bounds | undefined,
 ): Viewport {
     const size = shallowRef<Size>({ width: 0, height: 0 });
     const view = shallowRef<View>(fitView(undefined, size.value));
@@ -48,10 +52,19 @@ export function useViewport(
             const { width, height } = entry.contentRect;
             const before = size.value;
 
+            // The plan is hidden. It comes back as it was.
+            if (width === 0) {
+                return;
+            }
+
             size.value = { width, height };
 
-            if (before.width === 0) {
-                show(fitView(initial(), size.value));
+            if (
+                before.width === 0 ||
+                (width !== before.width &&
+                    isInView(bounds(), target.value, before))
+            ) {
+                show(fitView(bounds(), size.value));
             } else {
                 // Keep the middle of the plan in the middle.
                 show({
@@ -87,7 +100,7 @@ export function useViewport(
                 y: target.value.y + y,
             }),
         zoom: (screen, factor) => show(zoomAt(target.value, screen, factor)),
-        fit: (bounds) => show(fitView(bounds, size.value)),
+        fit: () => show(fitView(bounds(), size.value)),
         glide(plan, screen) {
             const from = view.value;
             const to = placeAt(target.value.scale, plan, screen);

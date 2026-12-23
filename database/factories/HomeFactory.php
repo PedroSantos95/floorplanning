@@ -62,6 +62,68 @@ class HomeFactory extends Factory
     }
 
     /**
+     * Draw a home that is large enough to test speed: 42 rooms with 100 walls
+     * and 40 doors and windows. The outer walls are thicker, some inner walls
+     * are lower, and three loose walls stand at an angle.
+     */
+    public function large(): static
+    {
+        [$columns, $rows, $width, $depth] = [7, 6, 4000, 3500];
+        $corner = fn (int $column, int $row): int => $row * ($columns + 1) + $column;
+        $corners = $walls = $sizes = $openings = [];
+
+        for ($row = 0; $row <= $rows; $row++) {
+            for ($column = 0; $column <= $columns; $column++) {
+                $corners[] = [$column * $width, $row * $depth];
+            }
+        }
+
+        $addWall = function (int $start, int $end, bool $isOuter) use (&$walls, &$sizes): void {
+            $sizes[] = match (true) {
+                $isOuter => ['thickness' => 300, 'height' => 2700],
+                count($walls) % 9 === 0 => ['thickness' => 70, 'height' => 1200],
+                default => ['thickness' => 100, 'height' => 2500],
+            };
+            $walls[] = [$start, $end];
+        };
+
+        for ($row = 0; $row <= $rows; $row++) {
+            for ($column = 0; $column < $columns; $column++) {
+                $addWall($corner($column, $row), $corner($column + 1, $row), $row === 0 || $row === $rows);
+            }
+        }
+
+        for ($column = 0; $column <= $columns; $column++) {
+            for ($row = 0; $row < $rows; $row++) {
+                $addWall($corner($column, $row), $corner($column, $row + 1), $column === 0 || $column === $columns);
+            }
+        }
+
+        foreach ([$corner(1, 1), $corner(3, 3), $corner(5, 4)] as $start) {
+            $corners[] = [$corners[$start][0] + 1500, $corners[$start][1] + 1100];
+            $addWall($start, count($corners) - 1, false);
+        }
+
+        // Windows in the outer walls and doors in the inner ones.
+        foreach ($sizes as $wall => ['thickness' => $thickness, 'height' => $height]) {
+            if (count($openings) < 40 && $height > 2000 && $wall < 97) {
+                $openings[] = $thickness === 300
+                    ? ['wall' => $wall, 'offset' => 1700, 'type' => 'window', 'width' => 1200, 'height' => 1200, 'sill' => 900]
+                    : ['wall' => $wall, 'offset' => 1200, 'type' => 'door', 'width' => 800, 'height' => 2000, 'sill' => 0, 'hinge' => 'left', 'swing' => 'right'];
+            }
+        }
+
+        $plan = self::plan($corners, $walls, $openings);
+        $plan['walls'] = array_map(
+            fn (array $wall, array $size): array => [...$wall, ...$size],
+            $plan['walls'],
+            $sizes,
+        );
+
+        return $this->withPlan($plan);
+    }
+
+    /**
      * Build a valid plan from corners, as `[x, y]` in millimetres, and walls,
      * as the positions of their two corners in that list. An opening gives the
      * position of its wall as `wall`, and every other field as it is stored.

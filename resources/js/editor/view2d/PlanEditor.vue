@@ -28,9 +28,15 @@ import { useViewport } from '@/editor/view2d/useViewport';
 import WallLayer from '@/editor/view2d/WallLayer.vue';
 import { t } from '@/lib/i18n';
 
-const { store, settings } = defineProps<{
+const {
+    store,
+    settings,
+    visible = true,
+} = defineProps<{
     store: HomeStore;
     settings: HomeSettings;
+    /** While the plan is hidden, only undo and redo work. */
+    visible?: boolean;
 }>();
 
 const surface = useTemplateRef<SVGSVGElement>('surface');
@@ -38,10 +44,8 @@ const { plan, canUndo, canRedo } = store;
 
 const rooms = computed(() => roomsOf(plan.value));
 
-const planBounds = () => boundsOf(plan.value.vertices);
-const { view, target, size, pan, zoom, fit, glide } = useViewport(
-    surface,
-    planBounds,
+const { view, target, size, pan, zoom, fit, glide } = useViewport(surface, () =>
+    boundsOf(plan.value.vertices),
 );
 
 const labels = computed(() => roomLabels(rooms.value, view.value));
@@ -71,6 +75,20 @@ function pick(definition: ToolDefinition) {
 function focusPlan() {
     surface.value?.focus({ preventScroll: true });
 }
+
+defineExpose({ focus: focusPlan });
+
+// A tool that is hidden halfway, such as in a run of walls, starts again.
+watch(
+    () => visible,
+    (isVisible) => {
+        if (!isVisible) {
+            last = undefined;
+            isSpaceHeld.value = false;
+            active.value = start(active.value.definition);
+        }
+    },
+);
 
 function undo() {
     if (!active.value.tool.undo?.()) {
@@ -250,6 +268,10 @@ function useKey(event: KeyboardEvent): boolean {
         return true;
     }
 
+    if (!visible) {
+        return false;
+    }
+
     if (key === 'alt') {
         // Without this, Windows moves the focus to the browser's menu.
         return setAlt(true);
@@ -323,7 +345,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div
-        class="relative min-h-96 flex-1 overflow-hidden rounded-xl border bg-background"
+        class="@container relative overflow-hidden rounded-xl border bg-background"
     >
         <svg
             ref="surface"
@@ -412,14 +434,14 @@ onBeforeUnmount(() => {
                 :icon="Maximize"
                 :name="t('editor.fit')"
                 data-test="fit"
-                @click="(fit(planBounds()), focusPlan())"
+                @click="(fit(), focusPlan())"
             />
         </div>
 
         <p
             :role="hint.isProblem ? 'alert' : 'status'"
             data-test="hint"
-            class="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[60%] -translate-x-1/2 rounded-md border bg-background px-3 py-1.5 text-center text-sm shadow-sm"
+            class="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[60%] -translate-x-1/2 rounded-md border bg-background px-3 py-1.5 text-center text-sm shadow-sm @max-3xl:bottom-14 @max-3xl:max-w-[90%]"
             :class="hint.isProblem ? 'border-destructive text-destructive' : ''"
         >
             {{ hint.text }}

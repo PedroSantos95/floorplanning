@@ -16,11 +16,23 @@ import {
 import {
     fitView,
     gridStep,
+    isInView,
     scaleBarLength,
     toPlan,
     toScreen,
     zoomAt,
 } from '../../resources/js/editor/model/viewport.ts';
+
+await test('a plan is in view only when all of it is on the screen', () => {
+    const bounds = { minX: 0, minY: 0, maxX: 8000, maxY: 4000 };
+    const size = { width: 1000, height: 600 };
+    const view = fitView(bounds, size);
+
+    assert.ok(isInView(bounds, view, size));
+    assert.ok(isInView(undefined, view, size));
+    assert.ok(!isInView(bounds, view, { ...size, width: 500 }));
+    assert.ok(!isInView(bounds, { ...view, x: -1 }, size));
+});
 
 await test('a length moves away from a door', () => {
     const line = {

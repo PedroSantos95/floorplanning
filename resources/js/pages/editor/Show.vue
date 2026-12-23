@@ -1,12 +1,25 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { onBeforeUnmount, onMounted } from 'vue';
+import {
+    computed,
+    defineAsyncComponent,
+    h,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    shallowRef,
+    useTemplateRef,
+    watch,
+} from 'vue';
 import type { Item, Variant } from '@/editor/model/items';
 import type { Home, Plan } from '@/editor/model/plan';
 import SaveIndicator from '@/editor/SaveIndicator.vue';
 import SaveProblemAlert from '@/editor/SaveProblemAlert.vue';
 import { createHomeStore } from '@/editor/store/homeStore';
 import PlanEditor from '@/editor/view2d/PlanEditor.vue';
+import ViewMessage from '@/editor/view3d/ViewMessage.vue';
+import type { ViewMode } from '@/editor/viewMode';
+import ViewSwitch from '@/editor/ViewSwitch.vue';
 import { t } from '@/lib/i18n';
 import { guardLeaving } from '@/lib/leaveGuard';
 import { dashboard } from '@/routes';
@@ -25,6 +38,36 @@ defineOptions({
 
 const store = createHomeStore(props.home, props.variant);
 const { saveState } = store;
+
+/** Three.js is large, so it is fetched when the 3D view is first opened. */
+const HomeView3D = defineAsyncComponent({
+    loader: () => import('@/editor/view3d/HomeView3D.vue'),
+    loadingComponent: () =>
+        h(ViewMessage, { text: t('editor.view3d_loading') }),
+    errorComponent: () =>
+        h(ViewMessage, { text: t('editor.view3d_failed'), isProblem: true }),
+});
+
+const mode = shallowRef<ViewMode>('2d');
+const shows2D = computed(() => mode.value !== '3d');
+const shows3D = computed(() => mode.value !== '2d');
+
+/** Once opened, the 3D view stays and keeps its camera while it is hidden. */
+const hasOpened3D = shallowRef(false);
+
+const planEditor = useTemplateRef('planEditor');
+
+function focusPlan() {
+    if (shows2D.value) {
+        planEditor.value?.focus();
+    }
+}
+
+watch(mode, async () => {
+    hasOpened3D.value ||= shows3D.value;
+    await nextTick();
+    focusPlan();
+});
 
 let removeGuard: (() => void) | undefined;
 
@@ -70,7 +113,11 @@ function reload() {
             <span class="text-sm text-muted-foreground">{{
                 variant.name
             }}</span>
-            <SaveIndicator :state="saveState" class="ml-auto shrink-0" />
+            <ViewSwitch v-model="mode" class="ml-auto shrink-0" />
+            <SaveIndicator
+                :state="saveState"
+                class="w-24 shrink-0 justify-end"
+            />
         </header>
 
         <SaveProblemAlert
@@ -79,6 +126,26 @@ function reload() {
             @reload="reload"
         />
 
-        <PlanEditor :store="store" :settings="home.settings" />
+        <div class="flex min-h-96 flex-1 gap-4">
+            <PlanEditor
+                v-show="shows2D"
+                ref="planEditor"
+                :store="store"
+                :settings="home.settings"
+                :visible="shows2D"
+                class="min-w-0 flex-1"
+            />
+            <div
+                v-if="hasOpened3D"
+                v-show="shows3D"
+                class="relative min-w-0 flex-1 overflow-hidden rounded-xl border bg-background"
+            >
+                <HomeView3D
+                    :store="store"
+                    :visible="shows3D"
+                    @done="focusPlan"
+                />
+            </div>
+        </div>
     </div>
 </template>

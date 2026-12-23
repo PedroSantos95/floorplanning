@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. Placing items and the 3D view are not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. The same home can be seen in 3D, alone or beside the plan. Placing items and walking through the home are not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -42,6 +42,8 @@ php artisan db:seed --class=SampleHomeSeeder
 ```
 
 This adds a home with two named rooms, two doors and two windows for `test@example.com` and an empty home for a second user, `other@example.com`, and prints both addresses. Missing users are created, with the password `password`. It only adds homes, so it can run again. In tests use `Home::factory()->withRoom()`, or `->withPlan(HomeFactory::plan($corners, $walls, $openings))` for any other shape.
+
+To test speed, `php artisan db:seed --class=LargeHomeSeeder` adds a home with 100 walls and 40 doors and windows. In tests use `Home::factory()->large()`.
 
 With `npm run dev` running, the editor page puts its store on `window.homeStore` and adds `setPlan` and `setItems`, so the browser console can change a home and let it save:
 
@@ -111,6 +113,23 @@ The rules are in `model/editWalls.ts`:
 - A move that would leave a wall or a piece shorter than 50 mm is refused, and a drag stays at the last possible place.
 - Deleting a wall removes corners without walls. A corner between exactly two walls in a straight line goes too, and the two become one. They stay two when their thickness or height differs.
 
+## See the home in 3D
+
+**2D**, **3D** and **Split** at the top of the editor choose what is shown. Both views show the same home, so a change on the plan is in the 3D view at once.
+
+| Action                 | Input                                   |
+| ---------------------- | --------------------------------------- |
+| Turn the camera        | Drag                                    |
+| Move the camera        | Drag with the right button              |
+| Zoom                   | Mouse wheel                             |
+| Show the whole home    | The button at the top right of the view |
+| Undo and redo a change | The same keys as on the plan            |
+
+- The camera stays where it was when the view is hidden and shown again. Until the user moves it, it steps back when the home no longer fits.
+- Doors stand open, on the hinge and side that the plan shows.
+- The 3D view cannot change the home yet. While the plan is hidden, its other shortcuts do nothing.
+- Without WebGL the 3D view shows a message and the plan keeps working. To try that, start Chrome with `--disable-3d-apis`.
+
 ## Extend the editor
 
 **A command.** Every change to a home goes through `store.run`. A command gets the current documents and returns new versions of those it changes. That is all: undo, redo and saving come with it.
@@ -169,6 +188,31 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 | `openingSegment(plan, opening)` | Its two ends on the centre line of the wall                                                                                        |
 | `openingOutline(plan, opening)` | The four corners of the hole, at the thickness of the wall. It reaches from `sill` to `sill + height` above the floor              |
 | `doorSwing(plan, door)`         | The `hinge`, the `arc` and the `area` of a door: the quarter circle, as a polygon from the face of the wall, that has to stay free |
+
+## Extend the 3D view
+
+`pages/editor/Show.vue` loads `view3d/HomeView3D.vue` when the 3D view is first opened, because Three.js is large. `view3d/homeScene.ts` holds the renderer, the light, the ground and the camera, and draws the layers.
+
+**Shapes** are worked out in `editor/model` as pure functions, in millimetres. The scene turns them into metres. `x` of the plan is `x` of the scene, `y` of the plan is `z`, and the height is `y`, so nothing is mirrored.
+
+| Function                      | Gives                                                                                                                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wallParts(plan)`             | The solid parts of every wall by wall id: beside, above and below its openings. A part has a `footprint` on the plan, a `bottom` and a `top`. A doorway has no part at the floor |
+| `wallSurfaces(plan)`          | The triangles of every wall that can be seen. Where parts or walls touch there are none                                                                                          |
+| `floorsOf(plan)`              | The floor of every room, and the floor under walls with a doorway                                                                                                                |
+| `openingBoxes(plan, opening)` | The open door, or the frame and the pane of a window, as boxes                                                                                                                   |
+
+**A layer** is one kind of thing in the scene, such as the walls. Write `view3d/<name>Layer.ts` with a `CreateLayer` (`view3d/layer.ts`) and add it to `LAYERS` in `homeScene.ts`. Its `update` gets the plan and the items when they have changed. Compare with what is shown and replace only what looks different. `dispose` releases the geometry the layer made.
+
+**Materials** are made once in `view3d/materials.ts`, shared by all layers and released by the scene.
+
+**Frames.** Nothing is drawn until something calls `request()` of `view3d/frames.ts`. It draws one frame. The home, the camera and the size of the view do this already. For a picture that keeps moving, ask for the next frame while drawing this one, and stop asking when it ends. A hidden view draws nothing.
+
+**Another camera.** `view3d/orbitCamera.ts` is one way to look at the home. A second one, such as walking, goes in a file beside it. Let `homeScene.ts` choose which camera it draws with, and turn the orbit camera off with `setEnabled(false)`. The plan listens to keys on `window`, so a view that uses keys has to stop them from getting there.
+
+**Light.** One soft light, and one that comes over the shoulder of the camera to keep the walls apart. Both are in `homeScene.ts` until the sun takes their place.
+
+The ground is drawn first and does not hide anything, so floors can lie at the same height. Nothing can be shown below it.
 
 ## How a home is saved
 
