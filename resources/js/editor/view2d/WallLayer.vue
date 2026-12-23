@@ -14,6 +14,7 @@ import { toScreen } from '@/editor/model/viewport';
 import { wallOutlines } from '@/editor/model/wallOutlines';
 import { wallSegments } from '@/editor/model/walls';
 import LengthLabel from '@/editor/view2d/LengthLabel.vue';
+import OpeningShapes from '@/editor/view2d/OpeningShapes.vue';
 
 const { plan, view, size, clicksLengths } = defineProps<{
     plan: Plan;
@@ -107,6 +108,7 @@ const labels = computed(() => {
                 vector-effect="non-scaling-stroke"
             />
         </g>
+        <OpeningShapes :plan="plan" :openings="plan.openings" :view="view" />
         <LengthLabel
             v-for="{ id, ...label } in labels"
             :key="id"

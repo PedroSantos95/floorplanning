@@ -18,12 +18,22 @@ class SampleHomeSeeder extends Seeder
      */
     public function run(): void
     {
+        $door = ['type' => 'door', 'width' => 800, 'height' => 2000, 'sill' => 0];
+        $window = ['type' => 'window', 'width' => 1200, 'height' => 1200, 'sill' => 900];
+
         // Two rooms that share a wall: 4.20 m by 3.50 m and 3.00 m by 3.50 m.
+        // A door leads in, another one joins the rooms, and each has a window.
         $sample = HomeFactory::new()
             ->for($this->user('test@example.com', 'Test User'))
             ->withPlan(HomeFactory::plan(
                 [[0, 0], [4200, 0], [7200, 0], [7200, 3500], [4200, 3500], [0, 3500]],
                 [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [1, 4]],
+                [
+                    ['wall' => 4, 'offset' => 3300, ...$door, 'hinge' => 'left', 'swing' => 'right'],
+                    ['wall' => 6, 'offset' => 2800, ...$door, 'hinge' => 'right', 'swing' => 'left'],
+                    ['wall' => 0, 'offset' => 2100, ...$window],
+                    ['wall' => 1, 'offset' => 1500, ...$window],
+                ],
             ))
             ->create(['name' => 'Sample home']);
 

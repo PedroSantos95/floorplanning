@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Trash2 } from '@lucide/vue';
+import { FlipHorizontal2, FlipVertical2, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -39,6 +39,43 @@ function shared(size: 'thickness' | 'height', format: (mm: number) => string) {
 const thickness = computed(() => shared('thickness', formatRoundLength));
 const height = computed(() => shared('height', formatExactLength));
 
+const openings = computed(() => tool.openings.value);
+
+const openingsTitle = computed(() =>
+    openings.value.length === 1
+        ? t(`editor.selected_${openings.value[0].type}`)
+        : t('editor.selected_openings', { count: openings.value.length }),
+);
+
+/** The height above the floor is a choice for windows only. */
+const openingFields = computed(() =>
+    [
+        { size: 'width', name: t('editor.width') } as const,
+        { size: 'height', name: t('editor.height') } as const,
+        { size: 'sill', name: t('editor.sill') } as const,
+    ]
+        .filter(
+            ({ size }) =>
+                size !== 'sill' ||
+                openings.value.every(({ type }) => type === 'window'),
+        )
+        .map((field) => {
+            const values = new Set(
+                openings.value.map((opening) => opening[field.size]),
+            );
+
+            return {
+                ...field,
+                value:
+                    values.size === 1 ? formatExactLength([...values][0]) : '',
+            };
+        }),
+);
+
+const areDoors = computed(() =>
+    openings.value.every(({ type }) => type === 'door'),
+);
+
 const typingAt = computed(() => {
     const at = tool.typingAt.value && toScreen(view, tool.typingAt.value);
 
@@ -47,6 +84,11 @@ const typingAt = computed(() => {
 
 function stopTyping() {
     tool.stopTyping();
+    emit('done');
+}
+
+function flip(what: 'hinge' | 'swing') {
+    tool.flipDoors(what);
     emit('done');
 }
 
@@ -77,58 +119,102 @@ function remove() {
     </div>
 
     <section
-        v-if="count > 0"
+        v-if="count > 0 || openings.length > 0"
         :aria-label="t('editor.selection')"
         data-test="selection-panel"
         class="absolute top-3 right-3 grid w-60 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm"
     >
-        <h2 class="font-medium">
-            {{
-                count === 1
-                    ? t('editor.selected_wall')
-                    : t('editor.selected_walls', { count })
-            }}
-        </h2>
-        <div
-            v-if="count === 1"
-            class="grid grid-cols-[1fr_8rem] items-center gap-2"
-        >
-            <Label for="wall-length">{{ t('editor.length') }}</Label>
-            <div class="flex items-center gap-0.5">
+        <template v-if="count > 0">
+            <h2 class="font-medium">
+                {{
+                    count === 1
+                        ? t('editor.selected_wall')
+                        : t('editor.selected_walls', { count })
+                }}
+            </h2>
+            <div
+                v-if="count === 1"
+                class="grid grid-cols-[1fr_8rem] items-center gap-2"
+            >
+                <Label for="wall-length">{{ t('editor.length') }}</Label>
+                <div class="flex items-center gap-0.5">
+                    <MeasureField
+                        id="wall-length"
+                        :value="length"
+                        :apply="tool.setLength"
+                        data-test="length-field"
+                        @focus="tool.marksEnd.value = true"
+                        @left="tool.marksEnd.value = false"
+                        @done="emit('done')"
+                    />
+                    <MovingEndButton :tool="tool" data-test="length-end" />
+                </div>
+            </div>
+            <div class="grid grid-cols-[1fr_8rem] items-center gap-2">
+                <Label for="wall-thickness">{{ t('editor.thickness') }}</Label>
                 <MeasureField
-                    id="wall-length"
-                    :value="length"
-                    :apply="tool.setLength"
-                    data-test="length-field"
-                    @focus="tool.marksEnd.value = true"
-                    @left="tool.marksEnd.value = false"
+                    id="wall-thickness"
+                    :value="thickness"
+                    :apply="tool.setThickness"
+                    :placeholder="t('editor.mixed')"
+                    data-test="thickness-field"
                     @done="emit('done')"
                 />
-                <MovingEndButton :tool="tool" data-test="length-end" />
             </div>
-        </div>
-        <div class="grid grid-cols-[1fr_8rem] items-center gap-2">
-            <Label for="wall-thickness">{{ t('editor.thickness') }}</Label>
-            <MeasureField
-                id="wall-thickness"
-                :value="thickness"
-                :apply="tool.setThickness"
-                :placeholder="t('editor.mixed')"
-                data-test="thickness-field"
-                @done="emit('done')"
-            />
-        </div>
-        <div class="grid grid-cols-[1fr_8rem] items-center gap-2">
-            <Label for="wall-height">{{ t('editor.height') }}</Label>
-            <MeasureField
-                id="wall-height"
-                :value="height"
-                :apply="tool.setHeight"
-                :placeholder="t('editor.mixed')"
-                data-test="height-field"
-                @done="emit('done')"
-            />
-        </div>
+            <div class="grid grid-cols-[1fr_8rem] items-center gap-2">
+                <Label for="wall-height">{{ t('editor.height') }}</Label>
+                <MeasureField
+                    id="wall-height"
+                    :value="height"
+                    :apply="tool.setHeight"
+                    :placeholder="t('editor.mixed')"
+                    data-test="height-field"
+                    @done="emit('done')"
+                />
+            </div>
+        </template>
+        <template v-if="openings.length > 0">
+            <h2 class="font-medium" data-test="openings-title">
+                {{ openingsTitle }}
+            </h2>
+            <div
+                v-for="{ size, name, value } in openingFields"
+                :key="size"
+                class="grid grid-cols-[1fr_8rem] items-center gap-2"
+            >
+                <Label :for="`opening-${size}`">{{ name }}</Label>
+                <MeasureField
+                    :id="`opening-${size}`"
+                    :value="value"
+                    :apply="(text) => tool.setOpening(size, text)"
+                    :placeholder="t('editor.mixed')"
+                    :data-test="`opening-${size}`"
+                    @done="emit('done')"
+                />
+            </div>
+            <div v-if="areDoors" class="grid grid-cols-2 gap-2">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-test="flip-hinge"
+                    @click="flip('hinge')"
+                >
+                    <FlipHorizontal2 />
+                    {{ t('editor.flip_hinge') }}
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-test="flip-swing"
+                    @click="flip('swing')"
+                >
+                    <FlipVertical2 />
+                    {{ t('editor.flip_swing') }}
+                </Button>
+            </div>
+        </template>
         <Button
             type="button"
             variant="outline"

@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, and moves, resizes and deletes them. Changes are saved by themselves and can be undone. Doors and windows, placing items and the 3D view are not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Changes are saved by themselves and can be undone. Placing items and the 3D view are not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -41,7 +41,7 @@ To skip registration on a local database, run `php artisan db:seed` once. It add
 php artisan db:seed --class=SampleHomeSeeder
 ```
 
-This adds a home with two drawn rooms for `test@example.com` and an empty home for a second user, `other@example.com`, and prints both addresses. Missing users are created, with the password `password`. It only adds homes, so it can run again. In tests use `Home::factory()->withRoom()`, or `->withPlan(HomeFactory::plan($corners, $walls))` for any other shape.
+This adds a home with two drawn rooms, two doors and two windows for `test@example.com` and an empty home for a second user, `other@example.com`, and prints both addresses. Missing users are created, with the password `password`. It only adds homes, so it can run again. In tests use `Home::factory()->withRoom()`, or `->withPlan(HomeFactory::plan($corners, $walls, $openings))` for any other shape.
 
 With `npm run dev` running, the editor page puts its store on `window.homeStore` and adds `setPlan` and `setItems`, so the browser console can change a home and let it save:
 
@@ -63,17 +63,34 @@ homeStore.setPlan({ ...homeStore.plan.value, walls: [] });
 
 A length is measured along the middle of the wall, from corner to corner. A new wall splits every wall it ends on or crosses, so walls only ever meet at corners. Walls and leftover pieces are at least 50 mm long.
 
+## Doors and windows
+
+| Action       | Input                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Place        | **Door** (D) or **Window** (N), then click on a wall. The labels show the distance to the corner on each side. A door opens to the side of the pointer |
+| Move         | With **Select**, drag it along its wall or onto another wall. The arrow keys along the wall work too                                                   |
+| Set the size | In the panel: width, height and, for windows, the height above the floor. `80` is 80 cm. Otherwise it is read like a length                            |
+| Turn a door  | **Flip hinge** puts the hinge on the other side. **Flip swing** lets it open into the other room                                                       |
+| Delete       | Delete, Backspace or the button in the panel                                                                                                           |
+
+It snaps to the middle of the wall and to whole centimetres, and Alt turns that off. The rules are in `model/openings.ts`, with the sizes of a new door and window in `NEW_OPENING`:
+
+- An opening stays between the walls at the ends of its wall, does not overlap another one and is not higher than its wall. A drag stops at the limit and the help line says why.
+- It moves with its wall. On a wall that gets shorter it is pushed inwards. When there is no room left it is removed in the same undo step and the help line says so. Of several, the one that hangs over the end the most goes first.
+- When a wall is split, each opening stays on the part where its centre is. One that lies across the split moves beside the new wall, or is removed when that part is too short.
+- A wall cannot be made lower than its doors and windows.
+
 ## Change the plan
 
 A home with walls opens with **Select** (V).
 
-| Action                  | Input                                                                                                                                                                            |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Select                  | Click a wall or a corner. Shift and a click adds or takes away. Drag on an empty place to select everything completely inside the rectangle. Escape clears the selection         |
-| Move                    | Drag a corner, a wall or a selection. Arrow keys move it by 10 mm, and by 100 mm with Shift. Alt turns snapping off and Escape takes the drag back                               |
-| Set a length            | Click the length beside a wall, type it and press Enter. The right end moves, or the lower end of a wall that goes up and down. The arrow beside the field chooses the other end |
-| Set thickness or height | In the panel, for all selected walls. A thickness without a unit is in centimetres below 100 and in millimetres from there. A height is read like a length                       |
-| Delete                  | Delete, Backspace or the button in the panel                                                                                                                                     |
+| Action                  | Input                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Select                  | Click a wall, a corner, a door or a window. Shift and a click adds or takes away. Drag on an empty place to select everything completely inside the rectangle. Escape clears the selection |
+| Move                    | Drag a corner, a wall or a selection. Arrow keys move it by 10 mm, and by 100 mm with Shift. Alt turns snapping off and Escape takes the drag back                                         |
+| Set a length            | Click the length beside a wall, type it and press Enter. The right end moves, or the lower end of a wall that goes up and down. The arrow beside the field chooses the other end           |
+| Set thickness or height | In the panel, for all selected walls. A thickness without a unit is in centimetres below 100 and in millimetres from there. A height is read like a length                                 |
+| Delete                  | Delete, Backspace or the button in the panel                                                                                                                                               |
 
 The rules are in `model/editWalls.ts`:
 
@@ -97,7 +114,7 @@ Put the rule, here `removeWall`, in `editor/model` as a pure function with a tes
 
 HTML such as fields goes in a `panel` component, which gets the tool and the view and emits `done` to give the keyboard back to the plan. `MeasureField` is a field for a length.
 
-**The selection.** `store.selection` is a list of `{ kind, id }` and `store.select(...)` replaces it. It holds only what still exists, and it is not part of undo. To add a kind, such as an opening or an item:
+**The selection.** `store.selection` is a list of `{ kind, id }` and `store.select(...)` replaces it. It holds only what still exists, and it is not part of undo. To add a kind, such as an item:
 
 1. Add it to `SelectionKind` in `model/selection.ts` and its rules to `KINDS`: its ids, what is under the pointer and what is inside a rectangle. The order of `KINDS` is the order in which the pointer finds them.
 2. Say in `moveSelected` and `removeSelected` how it moves and how it is removed. If it snaps in its own way, add that to `snapMove`.
@@ -109,7 +126,17 @@ Clicks, Shift, the rectangle, dragging, Escape, the arrow keys, Delete and undo 
 
 **Walls.** `drawWall`, `splitWall` and `cornerAt` are in `model/walls.ts`. After a split the first part keeps the id and both parts keep all other fields. `wallOutlines` gives the shape of each wall at its real thickness, cut to fit at the corners.
 
-**What is attached to a wall.** Add a function to `WALL_FOLLOWERS` in `model/wallChanges.ts`. It hears of every wall that is changed, split, merged into another or removed, with the plan before and after, and returns the plan to go on with. That way it stays in the same undo step. Rules that change walls have to report it with `reportWallChange`. `splitWall`, `moveCorners`, `setWallSize` and `removeWalls` already do.
+**What is attached to a wall.** Add a function to `WALL_FOLLOWERS` in `model/wallChanges.ts`. It hears of every wall that is changed, split, merged into another, joined by another at a corner or removed, with the plan before and after, and returns the plan to go on with. Doors and windows do this in `model/followWalls.ts`. That way it stays in the same undo step. Rules that change walls have to report it with `reportWallChange`. `drawWall`, `splitWall`, `moveCorners`, `setWallSize` and `removeWalls` already do.
+
+**Doors and windows.** These functions in `model/openings.ts` describe them for other parts of the editor. Points are on the plan, in millimetres and not rounded.
+
+| Function                        | Gives                                                                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `openingsOn(plan, wallId)`      | The openings of a wall, from its start to its end                                                                                  |
+| `stretchOf(opening)`            | `from` and `to`, the part of the wall it takes, measured from the start of the wall                                                |
+| `openingSegment(plan, opening)` | Its two ends on the centre line of the wall                                                                                        |
+| `openingOutline(plan, opening)` | The four corners of the hole, at the thickness of the wall. It reaches from `sill` to `sill + height` above the floor              |
+| `doorSwing(plan, door)`         | The `hinge`, the `arc` and the `area` of a door: the quarter circle, as a polygon from the face of the wall, that has to stay free |
 
 ## How a home is saved
 
@@ -120,7 +147,7 @@ A home has one plan and at least one variant. They are two JSON documents, each 
 | Plan     | `homes.plan`, `homes.plan_version`         | `PUT /homes/{home}/plan`                     | `{ "version": 1, "plan": { … } }`  |
 | Items    | `variants.items`, `variants.items_version` | `PUT /homes/{home}/variants/{variant}/items` | `{ "version": 1, "items": [ … ] }` |
 
-The plan is `{ schema, vertices, walls, openings }`. Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. `openings` has to be empty until doors and windows are built. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
+The plan is `{ schema, vertices, walls, openings }`. Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
 
 Every save sends the whole document and the version it started from.
 

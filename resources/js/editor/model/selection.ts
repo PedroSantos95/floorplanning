@@ -4,31 +4,43 @@ import {
     moveCorners,
     moveWall,
     removeWalls,
-    segmentOf,
-    sideways,
     straightRun,
     wallsAt,
 } from './editWalls.ts';
-import type { Bounds, Point } from './geometry.ts';
+import type { Bounds, Point, Segment } from './geometry.ts';
 import {
     add,
     distance,
     distanceToSegment,
     dot,
     middle,
+    roundPoint,
     scale,
     subtract,
 } from './geometry.ts';
-import type { Plan } from './plan.ts';
+import type { OpeningRefusal } from './openings.ts';
+import {
+    doorSwing,
+    openingSegment,
+    removeOpenings,
+    slideOpenings,
+} from './openings.ts';
+import type { Opening, Plan } from './plan.ts';
 import type { Snap } from './snapping.ts';
 import { snap, snapSideways } from './snapping.ts';
 import type { NewId } from './walls.ts';
-import { randomId, wallSegments } from './walls.ts';
+import { randomId } from './walls.ts';
+import { segmentOf, sideways, wallSegments } from './wallSegments.ts';
 
 /** What can be selected. README.md explains how to add a kind. */
-export type SelectionKind = 'corner' | 'wall';
+export type SelectionKind = 'corner' | 'opening' | 'wall';
 
 export type Selected = { kind: SelectionKind; id: string };
+
+/** Why the selection was not moved, by what stopped it. */
+export type MoveRefusal =
+    | { refused: EditRefusal }
+    | { openingRefused: OpeningRefusal };
 
 type KindRules = {
     ids: (documents: HomeDocuments) => string[];
@@ -44,6 +56,7 @@ type KindRules = {
 
 const CORNER_PIXELS = 10;
 const WALL_PIXELS = 6;
+const DOOR_LEAF_PIXELS = 5;
 
 /** In the order in which they are found under the pointer. */
 const KINDS: Record<SelectionKind, KindRules> = {
@@ -76,6 +89,48 @@ const KINDS: Record<SelectionKind, KindRules> = {
         inside: ({ plan }, bounds) =>
             plan.vertices
                 .filter((vertex) => isWithin(vertex, bounds))
+                .map(({ id }) => id),
+    },
+    opening: {
+        ids: ({ plan }) => plan.openings.map(({ id }) => id),
+        at: ({ plan }, point, pixel) =>
+            nearest(
+                plan.openings.flatMap((opening) => {
+                    const segment = openingSegment(plan, opening);
+                    const wall = plan.walls.find(
+                        ({ id }) => id === opening.wallId,
+                    );
+
+                    return segment && wall
+                        ? [
+                              {
+                                  id: opening.id,
+                                  away: distanceToSegment(point, segment),
+                                  reach: Math.max(
+                                      WALL_PIXELS * pixel,
+                                      wall.thickness / 2,
+                                  ),
+                              },
+                              ...doorLines(plan, opening).map((line) => ({
+                                  id: opening.id,
+                                  away: distanceToSegment(point, line),
+                                  reach: DOOR_LEAF_PIXELS * pixel,
+                              })),
+                          ]
+                        : [];
+                }),
+            ),
+        inside: ({ plan }, bounds) =>
+            plan.openings
+                .filter((opening) => {
+                    const segment = openingSegment(plan, opening);
+
+                    return (
+                        segment &&
+                        isWithin(segment.start, bounds) &&
+                        isWithin(segment.end, bounds)
+                    );
+                })
                 .map(({ id }) => id),
     },
     wall: {
@@ -156,21 +211,33 @@ export function findInside(
 
 /** The wall, when a single wall and nothing else is selected. */
 export function onlyWall(selection: readonly Selected[]): string | undefined {
-    return selection.length === 1 && selection[0].kind === 'wall'
+    return onlyOne(selection, 'wall');
+}
+
+/** The door or window, when it is the only thing that is selected. */
+export function onlyOpening(
+    selection: readonly Selected[],
+): string | undefined {
+    return onlyOne(selection, 'opening');
+}
+
+function onlyOne(selection: readonly Selected[], kind: SelectionKind) {
+    return selection.length === 1 && selection[0].kind === kind
         ? selection[0].id
         : undefined;
 }
 
 /**
  * Move everything selected. A single wall only moves sideways. Several things
- * together move freely and keep their shape.
+ * together move freely and keep their shape. Doors and windows follow their
+ * walls. Without a wall or a corner beside them, they slide along their walls.
  */
 export function moveSelected(
     { plan }: HomeDocuments,
     selection: readonly Selected[],
     by: Point,
     newId: NewId = randomId,
-): Partial<HomeDocuments> | { refused: EditRefusal } {
+): Partial<HomeDocuments> | MoveRefusal {
     const wallId = onlyWall(selection);
     const segment = wallId && segmentOf(plan, wallId);
 
@@ -179,6 +246,12 @@ export function moveSelected(
     }
 
     const moving = movingCorners(plan, selection);
+
+    if (moving.size === 0) {
+        const moved = slideOpenings(plan, idsOf(selection, 'opening'), by);
+
+        return 'refused' in moved ? { openingRefused: moved.refused } : moved;
+    }
 
     return moveCorners(
         plan,
@@ -196,7 +269,12 @@ export function removeSelected(
     { plan }: HomeDocuments,
     selection: readonly Selected[],
 ): Partial<HomeDocuments> {
-    return { plan: removeWalls(plan, idsOf(selection, 'wall')) };
+    return {
+        plan: removeWalls(
+            removeOpenings(plan, idsOf(selection, 'opening')),
+            idsOf(selection, 'wall'),
+        ),
+    };
 }
 
 /**
@@ -240,7 +318,7 @@ export function snapMove({
         .sort((a, b) => distance(a, grabbed) - distance(b, grabbed));
 
     if (!anchor) {
-        return { by };
+        return { by: roundPoint(by, 10) };
     }
 
     const fixed =
@@ -275,6 +353,18 @@ function withoutCorners(plan: Plan, ids: ReadonlySet<string>): Plan {
             ({ start, end }) => !ids.has(start) && !ids.has(end),
         ),
     };
+}
+
+/** The leaf and the arc of a door, which can be clicked too. */
+function doorLines(plan: Plan, opening: Opening): Segment[] {
+    const swing =
+        opening.type === 'door' ? doorSwing(plan, opening) : undefined;
+
+    return swing
+        ? swing.area
+              .slice(1)
+              .map((end, index) => ({ start: swing.area[index], end }))
+        : [];
 }
 
 function nearest(

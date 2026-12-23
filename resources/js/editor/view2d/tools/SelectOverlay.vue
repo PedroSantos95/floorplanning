@@ -8,6 +8,8 @@ import { idsOf } from '@/editor/model/selection';
 import type { View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
 import { wallOutlines } from '@/editor/model/wallOutlines';
+import OpeningDistances from '@/editor/view2d/OpeningDistances.vue';
+import OpeningShapes from '@/editor/view2d/OpeningShapes.vue';
 import SnapMarker from '@/editor/view2d/SnapMarker.vue';
 import type { SelectTool } from '@/editor/view2d/tools/selectTool';
 
@@ -52,6 +54,19 @@ const selectedCorners = computed(() => corners(selected.value));
 const hovered = computed(() =>
     tool.hovered.value ? [tool.hovered.value] : [],
 );
+
+const hoveredOpenings = computed(() => {
+    const ids = idsOf(hovered.value, 'opening');
+
+    return plan.openings.filter(({ id }) => ids.has(id));
+});
+
+/** A highlighted wall would cover its own doors and windows. */
+const coveredOpenings = computed(() => {
+    const walls = idsOf([...selected.value, ...hovered.value], 'wall');
+
+    return plan.openings.filter(({ wallId }) => walls.has(wallId));
+});
 
 /** The ends of the selected walls, to show that they can be dragged. */
 const handles = computed(() => {
@@ -114,6 +129,25 @@ const movingEnd = computed(() => {
             :data-id="id"
             class="fill-sky-600 stroke-sky-600"
             stroke-width="2"
+        />
+        <OpeningShapes :plan="plan" :openings="coveredOpenings" :view="view" />
+        <OpeningShapes
+            :plan="plan"
+            :openings="hoveredOpenings"
+            :view="view"
+            look="hovered"
+        />
+        <OpeningShapes
+            :plan="plan"
+            :openings="tool.openings.value"
+            :view="view"
+            look="selected"
+        />
+        <OpeningDistances
+            v-if="selected.length === 1 && tool.openings.value.length === 1"
+            :plan="plan"
+            :opening="tool.openings.value[0]"
+            :view="view"
         />
         <circle
             v-for="{ id, at } in handles"

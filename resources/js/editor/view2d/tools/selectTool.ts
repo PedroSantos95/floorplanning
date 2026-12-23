@@ -3,35 +3,51 @@ import { computed, shallowRef } from 'vue';
 import { t } from '../../../lib/i18n.ts';
 import type { HomeDocuments } from '../../model/documents.ts';
 import type { EditRefusal, WallEdit, WallEnd } from '../../model/editWalls.ts';
-import {
-    segmentOf,
-    setWallLength,
-    setWallSize,
-    sideways,
-} from '../../model/editWalls.ts';
+import { setWallLength, setWallSize } from '../../model/editWalls.ts';
 import type { Bounds, Point, Segment } from '../../model/geometry.ts';
 import {
     boundsOf,
+    direction,
     distance,
     dot,
+    middle,
     roundPoint,
     scale,
     subtract,
 } from '../../model/geometry.ts';
-import { parseLength, parseThickness } from '../../model/length.ts';
-import type { Wall } from '../../model/plan.ts';
-import type { Selected } from '../../model/selection.ts';
+import {
+    parseLength,
+    parseOpeningSize,
+    parseThickness,
+} from '../../model/length.ts';
+import type {
+    OpeningEdit,
+    OpeningRefusal,
+    OpeningSize,
+} from '../../model/openings.ts';
+import {
+    dragOpening,
+    flipDoors,
+    openingSegment,
+    setOpeningSize,
+    wallNear,
+} from '../../model/openings.ts';
+import type { Opening, Plan, Wall } from '../../model/plan.ts';
+import type { MoveRefusal, Selected } from '../../model/selection.ts';
 import {
     findAt,
     findInside,
     idsOf,
     isSame,
     moveSelected,
+    onlyOpening,
     onlyWall,
     removeSelected,
     snapMove,
 } from '../../model/selection.ts';
 import type { Snap } from '../../model/snapping.ts';
+import { segmentOf, sideways } from '../../model/wallSegments.ts';
+import { lostText, OPENING_REACH_PIXELS, refusedText } from './openingTexts.ts';
 import type { PlanPointer, Tool, ToolContext, ToolHint } from './tool.ts';
 import { SNAP_PIXELS } from './wallTool.ts';
 
@@ -57,6 +73,8 @@ export type SelectTool = Tool & {
     snapped: Readonly<{ value: Snap | undefined }>;
     /** The selected walls. */
     walls: ComputedRef<Wall[]>;
+    /** The selected doors and windows. */
+    openings: ComputedRef<Opening[]>;
     /** The centre line of the wall, when only one is selected. */
     segment: ComputedRef<Segment | undefined>;
     /** The end that moves when the user types another length. */
@@ -71,6 +89,9 @@ export type SelectTool = Tool & {
     setLength: (text: string) => boolean;
     setThickness: (text: string) => boolean;
     setHeight: (text: string) => boolean;
+    /** The same for the selected doors and windows. */
+    setOpening: (size: keyof OpeningSize, text: string) => boolean;
+    flipDoors: (what: 'hinge' | 'swing') => void;
     remove: () => void;
 };
 
@@ -142,6 +163,12 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         return store.plan.value.walls.filter(({ id }) => ids.has(id));
     });
 
+    const openings = computed(() => {
+        const ids = idsOf(selection.value, 'opening');
+
+        return store.plan.value.openings.filter(({ id }) => ids.has(id));
+    });
+
     const singleWall = computed(() =>
         walls.value.length === 1 ? walls.value[0].id : undefined,
     );
@@ -189,7 +216,9 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         return {
             text: onlyWall(selection.value)
                 ? t('editor.select_wall')
-                : t('editor.select_some'),
+                : onlyOpening(selection.value)
+                  ? t('editor.select_opening')
+                  : t('editor.select_some'),
         };
     });
 
@@ -199,9 +228,36 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         return false;
     };
 
+    const refuseOpening = (refused: OpeningRefusal) => {
+        problem.value = refusedText(refused);
+
+        return false;
+    };
+
+    const refuseMove = (refusal: MoveRefusal) =>
+        'refused' in refusal
+            ? refuse(refusal.refused)
+            : refuseOpening(refusal.openingRefused);
+
+    /** Say which doors and windows had to go, as long as they are gone. */
+    const tellLost = (before: Plan, { plan = before }: { plan?: Plan }) => {
+        problem.value = lostText(before, plan);
+    };
+
     const apply = (edit: WallEdit): boolean => {
         if ('refused' in edit) {
             return refuse(edit.refused);
+        }
+
+        tellLost(store.plan.value, edit);
+        store.run(() => edit);
+
+        return true;
+    };
+
+    const applyToOpenings = (edit: OpeningEdit): boolean => {
+        if ('refused' in edit) {
+            return refuseOpening(edit.refused);
         }
 
         problem.value = undefined;
@@ -210,10 +266,67 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         return true;
     };
 
+    /** A door or window follows the pointer along its wall or to another. */
+    const dragAlongWalls = (
+        openingId: string,
+        base: Plan,
+        by: Point,
+        at: PlanPointer,
+        group: symbol,
+    ) => {
+        const pixel = 1 / view.value.scale;
+        const now = store.plan.value.openings.find(
+            ({ id }) => id === openingId,
+        );
+        const wallId =
+            now &&
+            wallNear(base, at.plan, OPENING_REACH_PIXELS * pixel, {
+                wallId: now.wallId,
+                margin: SNAP_PIXELS * pixel,
+            });
+
+        if (!wallId) {
+            return;
+        }
+
+        const moved = dragOpening(
+            base,
+            openingId,
+            wallId,
+            { pointer: at.plan, by },
+            at.alt ? undefined : SNAP_PIXELS * pixel,
+        );
+
+        if ('refused' in moved) {
+            snapped.value = undefined;
+            refuseOpening(moved.refused);
+
+            return;
+        }
+
+        problem.value = moved.limit && refusedText(moved.limit);
+        snapped.value = moved.isMiddle
+            ? {
+                  point: centreOf(moved.plan, moved.opening),
+                  kind: 'middle',
+                  guides: [],
+              }
+            : undefined;
+        store.run(() => ({ plan: moved.plan }), group);
+    };
+
     const drag = (at: PlanPointer) => {
         const { at: grabbed, drag: current } = press.value!;
         const { base, selection: dragged, group } = current!;
         const by = subtract(at.plan, grabbed.plan);
+        const openingId = onlyOpening(dragged);
+
+        if (openingId) {
+            dragAlongWalls(openingId, base.plan, by, at, group);
+
+            return;
+        }
+
         const move = at.alt
             ? { by: roundPoint(by), snap: undefined }
             : snapMove({
@@ -225,15 +338,15 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
               });
         const moved = moveSelected(base, dragged, move.by);
 
-        if ('refused' in moved) {
+        if ('refused' in moved || 'openingRefused' in moved) {
             // The plan stays at the last place that was possible.
             snapped.value = undefined;
-            refuse(moved.refused);
+            refuseMove(moved);
 
             return;
         }
 
-        problem.value = undefined;
+        tellLost(base.plan, moved);
         snapped.value = move.snap;
         store.run(() => moved, group);
     };
@@ -292,20 +405,29 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         const { plan } = store;
         const wall = onlyWall(selection.value);
         const line = wall && segmentOf(plan.value, wall);
+        const opening =
+            onlyOpening(selection.value) &&
+            segmentOf(plan.value, openings.value[0].wallId);
         const step = shiftKey ? LARGE_NUDGE : NUDGE;
         let by = scale(arrow, step);
 
-        if (line) {
-            const normal = sideways(line);
-            const towards = dot(arrow, normal);
+        // A wall moves across its line, a door or window along it.
+        const way = line
+            ? sideways(line)
+            : opening && direction(opening.start, opening.end);
+
+        if (way) {
+            const towards = dot(arrow, way);
 
             if (Math.abs(towards) < 0.01) {
-                problem.value = t('editor.select_sideways');
+                problem.value = line
+                    ? t('editor.select_sideways')
+                    : t('editor.select_along');
 
                 return;
             }
 
-            by = scale(normal, Math.sign(towards) * step);
+            by = scale(way, Math.sign(towards) * step);
         }
 
         // Starting each time from the plan as it was keeps a corner that
@@ -322,8 +444,8 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         const total = { x: before.x + by.x, y: before.y + by.y };
         const moved = moveSelected(base, selection.value, total);
 
-        if ('refused' in moved) {
-            refuse(moved.refused);
+        if ('refused' in moved || 'openingRefused' in moved) {
+            refuseMove(moved);
 
             return;
         }
@@ -332,7 +454,7 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         const group =
             repeat && continues && nudges ? nudges.group : Symbol('nudge');
 
-        problem.value = undefined;
+        tellLost(base.plan, moved);
         store.run(() => moved, group);
         nudges = {
             base,
@@ -375,6 +497,7 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         box,
         snapped,
         walls,
+        openings,
         segment,
         movingEnd,
         marksEnd,
@@ -438,6 +561,28 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
             return height
                 ? setSize({ height })
                 : notALength(t('editor.wall_not_a_length'));
+        },
+        setOpening(size, text) {
+            const value = parseOpeningSize(text);
+
+            return value === undefined
+                ? notALength(t('editor.opening_not_a_length'))
+                : applyToOpenings(
+                      setOpeningSize(
+                          store.plan.value,
+                          new Set(openings.value.map(({ id }) => id)),
+                          { [size]: value },
+                      ),
+                  );
+        },
+        flipDoors(what) {
+            applyToOpenings({
+                plan: flipDoors(
+                    store.plan.value,
+                    new Set(openings.value.map(({ id }) => id)),
+                    what,
+                ),
+            });
         },
         pointerDown(at) {
             pointer.value = at;
@@ -546,6 +691,12 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
 
 function union(a: readonly Selected[], b: readonly Selected[]): Selected[] {
     return [...a, ...b.filter((one) => !a.some((other) => isSame(one, other)))];
+}
+
+function centreOf(plan: Plan, opening: Opening): Point {
+    const segment = openingSegment(plan, opening);
+
+    return segment ? middle(segment.start, segment.end) : { x: 0, y: 0 };
 }
 
 function resizeCursor({ x, y }: Point): string {

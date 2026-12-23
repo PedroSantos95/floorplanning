@@ -1,4 +1,6 @@
-import { BrickWall, Hand, MousePointer2 } from '@lucide/vue';
+import { BrickWall, DoorOpen, Grid2x2, Hand, MousePointer2 } from '@lucide/vue';
+import { createOpeningTool } from '@/editor/view2d/tools/openingTool';
+import OpeningToolOverlay from '@/editor/view2d/tools/OpeningToolOverlay.vue';
 import SelectOverlay from '@/editor/view2d/tools/SelectOverlay.vue';
 import SelectPanel from '@/editor/view2d/tools/SelectPanel.vue';
 import { createSelectTool } from '@/editor/view2d/tools/selectTool';
@@ -39,9 +41,31 @@ export const WALL_TOOL: ToolDefinition = {
     overlay: WallToolOverlay,
 };
 
+export const DOOR_TOOL: ToolDefinition = {
+    id: 'door',
+    name: t('editor.tool_door'),
+    icon: DoorOpen,
+    shortcut: 'd',
+    cursor: 'crosshair',
+    create: (context) => createOpeningTool('door', context),
+    overlay: OpeningToolOverlay,
+};
+
+export const WINDOW_TOOL: ToolDefinition = {
+    id: 'window',
+    name: t('editor.tool_window'),
+    icon: Grid2x2,
+    shortcut: 'n',
+    cursor: 'crosshair',
+    create: (context) => createOpeningTool('window', context),
+    overlay: OpeningToolOverlay,
+};
+
 /** The tools of the plan view, in the order of the toolbar. */
 export const TOOLS: readonly ToolDefinition[] = [
     SELECT_TOOL,
     HAND_TOOL,
     WALL_TOOL,
+    DOOR_TOOL,
+    WINDOW_TOOL,
 ];

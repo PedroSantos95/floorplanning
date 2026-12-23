@@ -1,4 +1,4 @@
-import type { Point, Segment } from './geometry.ts';
+import type { Point } from './geometry.ts';
 import {
     add,
     cross,
@@ -14,22 +14,31 @@ import {
 } from './geometry.ts';
 import limits from './limits.json' with { type: 'json' };
 import type { Plan, Vertex, Wall } from './plan.ts';
-import { reportWallChange } from './wallChanges.ts';
+import { reportWallChange, reportWallsMeet } from './wallChanges.ts';
 import type { NewId, WallRefusal } from './walls.ts';
 import {
-    cornersById,
     isInside,
     MIN_WALL_LENGTH,
     randomId,
     SAME_PLACE,
     splitWall,
-    wallSegments,
 } from './walls.ts';
+import {
+    cornersById,
+    segmentOf,
+    sideways,
+    wallSegments,
+} from './wallSegments.ts';
 
 export type WallEnd = 'start' | 'end';
 
 /** Why a change was not made. */
-export type EditRefusal = WallRefusal | 'thickness' | 'height';
+export type EditRefusal =
+    | WallRefusal
+    | 'thickness'
+    | 'height'
+    /** A door or window on the wall reaches higher. */
+    | 'below_opening';
 
 /** The same plan object comes back when nothing changed. */
 export type WallEdit = { plan: Plan } | { refused: EditRefusal };
@@ -39,17 +48,6 @@ const PARALLEL = 0.01;
 
 /** Below this, sliding along a neighbour would carry a corner far away. */
 const MIN_LEAN = 0.25;
-
-export function segmentOf(plan: Plan, wallId: string): Segment | undefined {
-    return wallSegments(plan).find(({ wall }) => wall.id === wallId)?.segment;
-}
-
-/** The direction in which a wall moves, square to the wall itself. */
-export function sideways({ start, end }: Segment): Point {
-    const along = direction(start, end) ?? { x: 1, y: 0 };
-
-    return { x: -along.y || 0, y: along.x };
-}
 
 /**
  * Move corners to new places. Every wall that meets there follows. A corner
@@ -116,9 +114,18 @@ export function moveCorners(
 
     const before = new Set(plan.walls);
 
-    return hasShortWall(result, (wall) => !before.has(wall))
-        ? { refused: 'too_close' }
-        : { plan: result };
+    if (hasShortWall(result, (wall) => !before.has(wall))) {
+        return { refused: 'too_close' };
+    }
+
+    const corners = new Set(plan.vertices.map(({ id }) => id));
+    const met = result.vertices.filter(
+        ({ id }) => moved.has(id) || !corners.has(id),
+    );
+
+    return {
+        plan: reportWallsMeet(result, new Set(met.map(({ id }) => id))),
+    };
 }
 
 /**
@@ -181,7 +188,10 @@ export function setWallLength(
     return moveCorners(plan, places.set(cornerId, target), newId);
 }
 
-/** Give walls another thickness or height. */
+/**
+ * Give walls another thickness or height. A wall stays as high as its doors
+ * and windows, because lowering it would silently take them away.
+ */
 export function setWallSize(
     plan: Plan,
     wallIds: ReadonlySet<string>,
@@ -211,6 +221,17 @@ export function setWallSize(
     }
 
     const byId = new Map(changed.map(({ next }) => [next.id, next]));
+
+    if (
+        plan.openings.some(({ wallId, sill, height }) => {
+            const wall = byId.get(wallId);
+
+            return wall && sill + height > wall.height;
+        })
+    ) {
+        return { refused: 'below_opening' };
+    }
+
     const result = {
         ...plan,
         walls: plan.walls.map((wall) => byId.get(wall.id) ?? wall),
@@ -375,7 +396,7 @@ function joinCorners(plan: Plan, cornerId: string): Plan {
         return plan;
     }
 
-    return {
+    const joined = {
         ...plan,
         vertices: plan.vertices
             .filter((vertex) => vertex !== there)
@@ -384,6 +405,19 @@ function joinCorners(plan: Plan, cornerId: string): Plan {
             ),
         walls: plan.walls.map((wall) => withCorner(wall, there.id, cornerId)),
     };
+
+    if (there.x === corner.x && there.y === corner.y) {
+        return joined;
+    }
+
+    // Taking the other place moves the ends of its walls by a millimetre.
+    return plan.walls
+        .filter(({ start, end }) => start === cornerId || end === cornerId)
+        .reduce(
+            (result, { id }) =>
+                reportWallChange(plan, result, { type: 'changed', wallId: id }),
+            joined,
+        );
 }
 
 /**

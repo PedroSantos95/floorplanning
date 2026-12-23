@@ -9,6 +9,7 @@ import type { Snap } from '../../model/snapping.ts';
 import { snap, withoutSnapping } from '../../model/snapping.ts';
 import { toScreen } from '../../model/viewport.ts';
 import { drawWall } from '../../model/walls.ts';
+import { lostText } from './openingTexts.ts';
 import type { PlanPointer, Tool, ToolContext, ToolHint } from './tool.ts';
 
 /** How far the pointer is pulled to a corner, wall or direction, in pixels. */
@@ -187,10 +188,14 @@ export function createWallTool({
             return;
         }
 
+        // The new wall can cut through a door or window that has no room left.
+        const lost = lostText(store.plan.value, drawn.plan);
+
         store.run(() => ({ plan: drawn.plan }));
 
         if (drawn.closedLoop) {
             stop();
+            problem.value = lost;
 
             return;
         }
@@ -199,7 +204,7 @@ export function createWallTool({
 
         run.value = { corners: [...run.value.corners, { x, y }], undone: [] };
         typed.value = '';
-        problem.value = undefined;
+        problem.value = lost;
         placedAt.value = pointer.value?.screen;
 
         // The pointer is not at the end of a typed wall. Bring the end to the

@@ -8,7 +8,10 @@ import {
     clipSegment,
     segmentCrossing,
 } from '../../resources/js/editor/model/geometry.ts';
-import { parseLength } from '../../resources/js/editor/model/length.ts';
+import {
+    parseLength,
+    parseOpeningSize,
+} from '../../resources/js/editor/model/length.ts';
 import {
     fitView,
     gridStep,
@@ -32,6 +35,23 @@ await test('typed lengths are read as metres or millimetres', () => {
 await test('anything else is not a length', () => {
     for (const text of ['', '.', '0', '4.2.1', '4c', '-3', 'm', '1e3']) {
         assert.equal(parseLength(text), undefined, text);
+    }
+});
+
+await test('the size of a door or window can be typed in centimetres', () => {
+    for (const text of ['0.8', '0,80', '80', '80cm', '800', '800 mm']) {
+        assert.equal(parseOpeningSize(text), 800, text);
+    }
+
+    assert.equal(parseOpeningSize('1.2'), 1200);
+    assert.equal(parseOpeningSize('1'), 1000);
+
+    for (const text of ['0', '0.00', '0 cm']) {
+        assert.equal(parseOpeningSize(text), 0, text);
+    }
+
+    for (const text of ['', 'm', '-1', '1x']) {
+        assert.equal(parseOpeningSize(text), undefined, text);
     }
 });
 

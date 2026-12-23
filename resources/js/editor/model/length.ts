@@ -24,6 +24,23 @@ export function parseThickness(text: string): number | undefined {
     );
 }
 
+/**
+ * Read the width or height of a door or window, or how high it sits. Without a
+ * unit, a whole number from 10 to below 100 is in centimetres. Any other is
+ * read like a length. Zero is a value here.
+ */
+export function parseOpeningSize(text: string): number | undefined {
+    return /^\s*0+([.,]0*)?\s*(mm|cm|m)?\s*$/i.test(text)
+        ? 0
+        : parse(text, (value, hasDecimals) =>
+              hasDecimals || value < 10
+                  ? 'm'
+                  : value < FIRST_MILLIMETRES
+                    ? 'cm'
+                    : 'mm',
+          );
+}
+
 function parse(
     text: string,
     guess: (value: number, hasDecimals: boolean) => keyof typeof FACTORS,

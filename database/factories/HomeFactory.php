@@ -6,6 +6,7 @@ use App\Models\Home;
 use App\Models\User;
 use App\Models\Variant;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
@@ -62,30 +63,38 @@ class HomeFactory extends Factory
 
     /**
      * Build a valid plan from corners, as `[x, y]` in millimetres, and walls,
-     * as the positions of their two corners in that list.
+     * as the positions of their two corners in that list. An opening gives the
+     * position of its wall as `wall`, and every other field as it is stored.
      *
      * @param  list<array{int, int}>  $corners
      * @param  list<array{int, int}>  $walls
+     * @param  list<array<string, mixed>>  $openings
      * @return array{schema: int, vertices: list<array{id: string, x: int, y: int}>, walls: list<array{id: string, start: string, end: string, thickness: int, height: int}>, openings: list<mixed>}
      */
-    public static function plan(array $corners, array $walls): array
+    public static function plan(array $corners, array $walls, array $openings = []): array
     {
         $vertices = array_map(
             fn (array $corner): array => ['id' => (string) Str::uuid(), 'x' => $corner[0], 'y' => $corner[1]],
             $corners,
         );
 
+        $walls = array_map(fn (array $wall): array => [
+            'id' => (string) Str::uuid(),
+            'start' => $vertices[$wall[0]]['id'],
+            'end' => $vertices[$wall[1]]['id'],
+            'thickness' => Home::DEFAULT_SETTINGS['wallThickness'],
+            'height' => Home::DEFAULT_SETTINGS['wallHeight'],
+        ], $walls);
+
         return [
             'schema' => 1,
             'vertices' => $vertices,
-            'walls' => array_map(fn (array $wall): array => [
+            'walls' => $walls,
+            'openings' => array_map(fn (array $opening): array => [
                 'id' => (string) Str::uuid(),
-                'start' => $vertices[$wall[0]]['id'],
-                'end' => $vertices[$wall[1]]['id'],
-                'thickness' => Home::DEFAULT_SETTINGS['wallThickness'],
-                'height' => Home::DEFAULT_SETTINGS['wallHeight'],
-            ], $walls),
-            'openings' => [],
+                'wallId' => $walls[$opening['wall']]['id'],
+                ...Arr::except($opening, 'wall'),
+            ], $openings),
         ];
     }
 }

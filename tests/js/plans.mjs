@@ -33,6 +33,64 @@ export const ROOM = planOf(
     ],
 );
 
+/** Openings with the ids o0, o1 and so on, by default windows on w0. */
+export function withOpenings(plan, ...openings) {
+    return {
+        ...plan,
+        openings: openings.map((opening, index) => ({
+            id: `o${index}`,
+            wallId: 'w0',
+            ...(opening.type === 'door'
+                ? {
+                      width: 800,
+                      height: 2000,
+                      sill: 0,
+                      hinge: 'left',
+                      swing: 'right',
+                  }
+                : { type: 'window', width: 1200, height: 1200, sill: 900 }),
+            ...opening,
+        })),
+    };
+}
+
+/** Every opening as its wall and offset. */
+export function placesOf(plan) {
+    return plan.openings.map(({ wallId, offset }) => [wallId, offset]);
+}
+
+/** The rules of `app/Homes/PlanDocument.php`, written on their own. */
+export function openingProblems(plan) {
+    const corners = new Map(plan.vertices.map((v) => [v.id, v]));
+    const walls = new Map(plan.walls.map((w) => [w.id, w]));
+
+    return plan.openings.flatMap((one, index) => {
+        const wall = walls.get(one.wallId);
+
+        if (!wall) {
+            return ['wall'];
+        }
+
+        const [a, b] = [corners.get(wall.start), corners.get(wall.end)];
+        const doubled = 4 * ((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
+
+        return [
+            Number.isInteger(one.offset) || 'whole',
+            2 * one.offset >= one.width || 'start',
+            (2 * one.offset + one.width) ** 2 <= doubled || 'end',
+            one.sill + one.height <= wall.height || 'height',
+            plan.openings
+                .slice(0, index)
+                .every(
+                    (other) =>
+                        other.wallId !== one.wallId ||
+                        2 * Math.abs(other.offset - one.offset) >=
+                            other.width + one.width,
+                ) || 'overlap',
+        ].filter((problem) => problem !== true);
+    });
+}
+
 /** Every wall as the coordinates of its two ends. */
 export function wallsOf(plan) {
     const corners = new Map(plan.vertices.map((v) => [v.id, [v.x, v.y]]));

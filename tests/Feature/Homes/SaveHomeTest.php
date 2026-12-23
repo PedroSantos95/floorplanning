@@ -176,7 +176,6 @@ class SaveHomeTest extends TestCase
             'corner that is not an object' => $set('vertices.0', 5),
             'list with keys' => $set('walls', ['first' => []]),
             'walls that are not a list' => $set('walls', null),
-            'opening' => $set('openings', [['id' => 'door']]),
             'wall to a missing corner' => $set('walls.0.end', '7c9e6679-7425-40de-944b-e07fc1f90ae7'),
             'unknown key in the plan' => ['plan', fn (array $plan): array => [...$plan, 'extra' => 1]],
             'unknown key in a wall' => ['plan.walls.0', function (array $plan): array {
@@ -205,6 +204,85 @@ class SaveHomeTest extends TestCase
                 return $plan;
             }],
         ];
+    }
+
+    public function test_doors_and_windows_are_stored_with_the_plan(): void
+    {
+        // The first wall is 4200 mm long and 2500 mm high. All three touch.
+        $plan = $this->room();
+        $plan['openings'] = [
+            $this->opening($plan, ['offset' => 400, 'hinge' => 'left', 'swing' => 'right']),
+            $this->opening($plan, ['type' => 'window', 'offset' => 1400, 'width' => 1200, 'height' => 1600, 'sill' => 900]),
+            $this->opening($plan, ['type' => 'window', 'offset' => 3100, 'width' => 2200, 'height' => 2500]),
+        ];
+
+        $this->savePlan($plan, 1)->assertOk();
+
+        $this->assertStored($plan, 2);
+    }
+
+    /**
+     * @param  array<string, mixed>  ...$openings
+     */
+    #[DataProvider('invalidOpenings')]
+    public function test_a_door_or_window_that_fails_the_check_answers_422_and_is_not_stored(string $error, array ...$openings): void
+    {
+        $plan = $this->room();
+        $plan['openings'] = array_map(fn (array $change): array => $this->opening($plan, $change), $openings);
+
+        $this->savePlan($plan, 1)->assertUnprocessable()->assertJsonValidationErrors("plan.openings.{$error}");
+
+        $this->assertStored(PlanDocument::empty(), 1);
+    }
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public static function invalidOpenings(): array
+    {
+        $door = ['hinge' => 'left', 'swing' => 'left'];
+        $window = ['type' => 'window'];
+
+        return [
+            'missing wall' => ['0.wallId', [...$door, 'wallId' => '7c9e6679-7425-40de-944b-e07fc1f90ae7']],
+            'wall that is not an id' => ['0.wallId', [...$door, 'wallId' => 'wall']],
+            'before the start of the wall' => ['0.offset', [...$door, 'offset' => 399]],
+            'past the end of the wall' => ['0.offset', [...$door, 'offset' => 3801]],
+            'negative offset' => ['0.offset', [...$door, 'offset' => -1]],
+            'decimal offset' => ['0.offset', [...$door, 'offset' => 1000.5]],
+            'overlap' => ['1.offset', [...$window, 'offset' => 1000], [...$window, 'offset' => 1799]],
+            'overlap in another order' => ['0.offset', [...$window, 'offset' => 1799], [...$window, 'offset' => 1000]],
+            'higher than the wall' => ['0.height', [...$door, 'height' => 2501]],
+            'higher than the wall from its sill' => ['0.height', [...$window, 'height' => 1601, 'sill' => 900]],
+            'too narrow' => ['0.width', [...$door, 'width' => 99]],
+            'below the floor' => ['0.sill', [...$window, 'sill' => -1]],
+            'unknown type' => ['0.type', [...$door, 'type' => 'arch']],
+            'unknown hinge' => ['0.hinge', [...$door, 'hinge' => 'top']],
+            'door without a hinge' => ['0.type', ['swing' => 'left']],
+            'door without a swing' => ['0.type', ['hinge' => 'left']],
+            'door above the floor' => ['0.type', [...$door, 'sill' => 100]],
+            'window with a hinge' => ['0.type', [...$window, 'hinge' => 'left']],
+            'unknown key' => ['0', [...$window, 'colour' => 'red']],
+            'repeated id' => [
+                '1.id',
+                [...$window, 'id' => '7c9e6679-7425-40de-944b-e07fc1f90ae7'],
+                [...$window, 'id' => '7c9e6679-7425-40de-944b-e07fc1f90ae7', 'offset' => 3000],
+            ],
+        ];
+    }
+
+    public function test_openings_on_a_wall_that_is_refused_do_not_break_the_check(): void
+    {
+        $plan = $this->room();
+        $plan['openings'] = [$this->opening($plan, ['type' => 'window'])];
+        $plan['walls'][0]['end'] = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+
+        $this->savePlan($plan, 1)->assertJsonValidationErrors('plan.walls.0.end');
+
+        $plan = $this->room();
+        $plan['openings'] = array_fill(0, Limits::count('openings') + 1, $this->opening($plan, ['type' => 'window']));
+
+        $this->savePlan($plan, 1)->assertJsonValidationErrors('plan.openings');
     }
 
     /**
@@ -265,12 +343,17 @@ class SaveHomeTest extends TestCase
     public function test_a_plan_at_its_limits_fits_in_one_save(): void
     {
         $walls = Limits::count('walls');
-        $corners = array_map(fn (int $i): array => [$i * 10, -$i], range(1, Limits::count('vertices')));
+        $corners = array_map(fn (int $i): array => [$i * 200, -$i], range(1, Limits::count('vertices')));
+        $plan = HomeFactory::plan($corners, array_map(fn (int $i): array => [$i, $i + 1], range(0, $walls - 1)));
+        $plan['openings'] = array_map(fn (int $i): array => $this->opening($plan, [
+            'wallId' => $plan['walls'][$i % $walls]['id'],
+            'offset' => 100,
+            'width' => 200,
+            'hinge' => 'right',
+            'swing' => 'right',
+        ]), range(0, Limits::count('openings') - 1));
 
-        $this->savePlan(
-            HomeFactory::plan($corners, array_map(fn (int $i): array => [$i, $i + 1], range(0, $walls - 1))),
-            1,
-        )->assertOk();
+        $this->savePlan($plan, 1)->assertOk();
     }
 
     /**
@@ -279,6 +362,27 @@ class SaveHomeTest extends TestCase
     private function room(): array
     {
         return HomeFactory::plan([[0, 0], [4200, 0], [4200, 3500]], [[0, 1], [1, 2], [2, 0]]);
+    }
+
+    /**
+     * A door on the first wall, without a hinge and a swing.
+     *
+     * @param  array<string, mixed>  $plan
+     * @param  array<string, mixed>  $change
+     * @return array<string, mixed>
+     */
+    private function opening(array $plan, array $change = []): array
+    {
+        return [
+            'id' => (string) Str::uuid(),
+            'wallId' => $plan['walls'][0]['id'],
+            'type' => 'door',
+            'offset' => 1000,
+            'width' => 800,
+            'height' => 1200,
+            'sill' => 0,
+            ...$change,
+        ];
     }
 
     /**

@@ -10,8 +10,7 @@ export type Plan = {
     schema: 1;
     vertices: Vertex[];
     walls: Wall[];
-    /** Doors and windows. The server accepts only an empty list for now. */
-    openings: never[];
+    openings: Opening[];
 };
 
 /** A corner. Walls that meet here refer to the same vertex. */
@@ -29,6 +28,37 @@ export type Wall = {
     end: string;
     thickness: number;
     height: number;
+};
+
+/** A door or a window on a wall. */
+export type Opening = DoorOpening | WindowOpening;
+
+export type DoorOpening = OnWall & {
+    type: 'door';
+    /** `left` is the end of the door nearest to the start of the wall. */
+    hinge: 'left' | 'right';
+    /**
+     * The side of the wall to which the door opens, for someone who walks from
+     * the start of the wall to its end.
+     */
+    swing: 'left' | 'right';
+};
+
+export type WindowOpening = OnWall & { type: 'window' };
+
+/**
+ * An opening stays within the length and the height of its wall and does not
+ * overlap another one. The rules are in `openings.ts` and on the server.
+ */
+type OnWall = {
+    id: string;
+    wallId: string;
+    /** From the start of the wall to the centre of the opening. */
+    offset: number;
+    width: number;
+    height: number;
+    /** From the floor to the bottom of the opening. Always 0 for a door. */
+    sill: number;
 };
 
 export type HomeSettings = {

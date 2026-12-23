@@ -1,4 +1,4 @@
-import type { Point, Segment } from './geometry.ts';
+import type { Point } from './geometry.ts';
 import {
     distance,
     distanceToSegment,
@@ -9,7 +9,10 @@ import {
 } from './geometry.ts';
 import limits from './limits.json' with { type: 'json' };
 import type { Plan, Vertex, Wall } from './plan.ts';
-import { reportWallChange } from './wallChanges.ts';
+import { reportWallChange, reportWallsMeet } from './wallChanges.ts';
+import { wallSegments } from './wallSegments.ts';
+
+export { cornersById, wallSegments } from './wallSegments.ts';
 
 /** The shortest wall that can be drawn or left over by a split. */
 export const MIN_WALL_LENGTH = 50;
@@ -41,23 +44,6 @@ export type DrawnWall = {
 export type NewId = () => string;
 
 export const randomId: NewId = () => crypto.randomUUID();
-
-/** Look up corners by id. */
-export function cornersById(plan: Plan): Map<string, Vertex> {
-    return new Map(plan.vertices.map((vertex) => [vertex.id, vertex]));
-}
-
-/** The centre line of every wall. */
-export function wallSegments(plan: Plan): { wall: Wall; segment: Segment }[] {
-    const corners = cornersById(plan);
-
-    return plan.walls.flatMap((wall) => {
-        const start = corners.get(wall.start);
-        const end = corners.get(wall.end);
-
-        return start && end ? [{ wall, segment: { start, end } }] : [];
-    });
-}
 
 /**
  * Split a wall at a corner that is already in the plan. The first part keeps
@@ -201,7 +187,15 @@ export function drawWall(
 
     return leavesStub
         ? { refused: 'too_close' }
-        : { plan: result, start, end, closedLoop };
+        : {
+              plan: reportWallsMeet(
+                  result,
+                  new Set(added.flatMap((wall) => [wall.start, wall.end])),
+              ),
+              start,
+              end,
+              closedLoop,
+          };
 }
 
 export function isInside({ x, y }: Point): boolean {
