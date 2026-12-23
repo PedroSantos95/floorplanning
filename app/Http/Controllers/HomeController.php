@@ -60,6 +60,7 @@ class HomeController extends Controller
                 'plan' => $home->plan,
                 'planVersion' => $home->plan_version,
                 'settings' => $home->settingsWithDefaults(),
+                'planImage' => $home->planImage?->forEditor(),
             ],
             'variant' => [
                 'id' => $variant->id,

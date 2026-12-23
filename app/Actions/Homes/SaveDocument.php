@@ -5,6 +5,7 @@ namespace App\Actions\Homes;
 use App\Homes\HomeDocument;
 use App\Homes\VersionConflict;
 use App\Models\Home;
+use App\Models\PlanImage;
 use App\Models\Variant;
 
 /**
@@ -18,14 +19,14 @@ use App\Models\Variant;
 class SaveDocument
 {
     /**
-     * @param  Home|Variant  $model  already authorized for the signed-in user
+     * @param  Home|Variant|PlanImage  $model  already authorized for the signed-in user
      * @param  class-string<HomeDocument>  $type
      * @param  array<mixed>  $document
      * @return int the version that is now stored
      *
      * @throws VersionConflict when the stored version is a different one
      */
-    public function save(Home|Variant $model, string $type, array $document, int $version): int
+    public function save(Home|Variant|PlanImage $model, string $type, array $document, int $version): int
     {
         $column = $type::key();
         $versionColumn = "{$column}_version";
@@ -45,7 +46,7 @@ class SaveDocument
             ]);
 
         if ($updated === 1) {
-            if ($model instanceof Variant) {
+            if (! $model instanceof Home) {
                 $model->home()->touch();
             }
 

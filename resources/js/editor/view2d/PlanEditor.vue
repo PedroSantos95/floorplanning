@@ -19,6 +19,7 @@ import type { Item } from '@/editor/model/items';
 import { newItem } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
 import type { HomeSettings, Plan } from '@/editor/model/plan';
+import { imageCorners } from '@/editor/model/planImage';
 import { roomsOf, totalArea } from '@/editor/model/rooms';
 import { snapItem } from '@/editor/model/snapItem';
 import { hasSameShape } from '@/editor/model/sun';
@@ -30,11 +31,17 @@ import ItemLayer from '@/editor/view2d/ItemLayer.vue';
 import { takenByItems } from '@/editor/view2d/itemNames';
 import NorthDial from '@/editor/view2d/NorthDial.vue';
 import PlanGrid from '@/editor/view2d/PlanGrid.vue';
+import PlanImageLayer from '@/editor/view2d/PlanImageLayer.vue';
 import RoomFloors from '@/editor/view2d/RoomFloors.vue';
 import { labelBounds, roomLabels } from '@/editor/view2d/roomLabels';
 import RoomLabels from '@/editor/view2d/RoomLabels.vue';
 import ScaleBar from '@/editor/view2d/ScaleBar.vue';
-import { SELECT_TOOL, TOOLS, WALL_TOOL } from '@/editor/view2d/tools';
+import {
+    IMAGE_TOOL,
+    SELECT_TOOL,
+    TOOLS,
+    WALL_TOOL,
+} from '@/editor/view2d/tools';
 import { itemRefusedText } from '@/editor/view2d/tools/itemTexts';
 import type { PlanPointer, ToolDefinition } from '@/editor/view2d/tools/tool';
 import { SNAP_PIXELS } from '@/editor/view2d/tools/wallTool';
@@ -60,7 +67,7 @@ const {
 
 const surface = useTemplateRef<SVGSVGElement>('surface');
 const container = useTemplateRef<HTMLDivElement>('container');
-const { items, canUndo, canRedo } = store;
+const { items, planImage, canUndo, canRedo } = store;
 
 /** The plan that is drawn. It stays the same while only the sun moves. */
 const plan = computed<Plan>((before) =>
@@ -74,12 +81,21 @@ const nameOf = ({ libraryModelId: id }: Item) => models.get(id)?.name ?? id;
 
 const rooms = computed(() => roomsOf(plan.value));
 
+/** The image under the plan, unless the user has hidden it. */
+const shownImage = computed(() =>
+    planImage.value?.placement.hidden ? undefined : planImage.value,
+);
+
 const { view, target, size, pan, zoom, fit, glide } = useViewport(surface, () =>
     boundsOf([
         ...plan.value.vertices,
         ...items.value.flatMap((item) => footprintOf(item)),
+        ...(shownImage.value ? imageCorners(shownImage.value) : []),
     ]),
 );
+
+/** The address of the image that could not be loaded. */
+const failedImage = shallowRef<string>();
 
 const taken = computed(() => takenByItems(items.value, nameOf, view.value));
 const labels = computed(() => roomLabels(rooms.value, view.value, taken.value));
@@ -98,6 +114,11 @@ function start(definition: ToolDefinition) {
             library: models,
             view: target,
             glide,
+            fit,
+            centre: () => ({
+                x: size.value.width / 2,
+                y: size.value.height / 2,
+            }),
         }),
     };
 }
@@ -108,6 +129,12 @@ function pick(definition: ToolDefinition) {
         resendPointer();
     }
 
+    focusPlan();
+}
+
+/** Opens the tool anew, and without a scale that begins by asking for it. */
+function askScale() {
+    active.value = start(IMAGE_TOOL);
     focusPlan();
 }
 
@@ -470,6 +497,18 @@ onBeforeUnmount(() => {
             @wheel.prevent="onWheel"
         >
             <template v-if="size.width">
+                <PlanImageLayer
+                    v-if="shownImage"
+                    :key="shownImage.id"
+                    :image="shownImage"
+                    :view="view"
+                    @loaded="
+                        (isLoaded) =>
+                            (failedImage = isLoaded
+                                ? undefined
+                                : shownImage?.url)
+                    "
+                />
                 <PlanGrid :view="view" :size="size" />
                 <RoomFloors :rooms="rooms" :view="view" />
                 <ItemLayer :items="items" :name-of="nameOf" :view="view" />
@@ -502,6 +541,32 @@ onBeforeUnmount(() => {
                 />
             </template>
         </svg>
+
+        <div
+            v-if="shownImage"
+            class="absolute top-16 left-3 flex max-w-72 flex-col items-start gap-2"
+        >
+            <p
+                v-if="failedImage === shownImage.url"
+                role="alert"
+                data-test="image-failed"
+                class="rounded-md border border-destructive bg-background px-3 py-1.5 text-sm text-destructive shadow-sm"
+            >
+                {{ t('plan_image.not_loaded') }}
+            </p>
+            <button
+                v-else-if="
+                    shownImage.placement.mmPerPixel === null &&
+                    active.definition !== IMAGE_TOOL
+                "
+                type="button"
+                data-test="image-ask-scale"
+                class="rounded-md border border-amber-500 bg-background px-3 py-1.5 text-sm font-medium text-amber-700 shadow-sm dark:text-amber-400"
+                @click="askScale"
+            >
+                {{ t('plan_image.unscaled') }}
+            </button>
+        </div>
 
         <component
             :is="active.definition.panel"

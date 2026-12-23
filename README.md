@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -142,6 +142,27 @@ Open **Library** and drag a model onto the plan. Its outline shows the true size
 - Rugs are drawn below everything else and lamps on the ceiling above, with a dashed outline. Of two other items the smaller one is on top, so that it can be clicked. An item comes before a wall under the pointer.
 - The label of a room moves aside for furniture. When there is no free place, a click selects the item.
 - Several items turn around the middle of all of them. Walls in the selection do not turn.
+
+## Draw over a plan image
+
+**Plan image** (I) in the toolbar puts a picture of a floor plan under the grid and the walls. The other tools work on top of it as if it were not there.
+
+| Action              | Input                                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Upload              | **Upload image**: PNG, JPEG or WebP, up to 8 MB and 40 million pixels                                                                                        |
+| Set the scale       | Click two points on the image, type the real distance between them and press Enter. This starts by itself after an upload, and **Set scale** starts it again |
+| Correct a point     | Drag it, or take it back with Ctrl+Z                                                                                                                         |
+| Check the scale     | **Check**, then click both ends of a second length you know. It changes nothing                                                                              |
+| Move and turn       | **Adjust image**, then drag the image or its round handle, use the arrow keys or type the rotation. Turning snaps to 45 degrees, and Alt turns that off      |
+| Fade, hide and show | In the panel                                                                                                                                                 |
+| Replace, remove     | In the panel. Both ask first and cannot be undone. Everything else can                                                                                       |
+
+- Until the scale is set the image is marked «Scale not set», and its longest side is shown as 10 m.
+- Setting the scale keeps the place between the two points where it is. It does not change walls that are already drawn.
+- The image moves only in **Adjust image**.
+- A picture taken at an angle is not straightened.
+
+The rules are in `model/planImage.ts`, and the tool in `view2d/tools/imageTool.ts`. See "The plan image" for what is stored and how a pixel becomes a place on the plan.
 
 ## See the home in 3D
 
@@ -490,6 +511,31 @@ Every save sends the whole document and the version it started from.
 The version is compared inside the `UPDATE` statement (`app/Actions/Homes/SaveDocument.php`), so only one of two saves that arrive together is stored. Laravel trims text in a save and turns empty text into `null`.
 
 The editor saves 800 ms after the last change, one request at a time. It repeats a save that got no answer and stops after a conflict.
+
+### The plan image
+
+A home has at most one, in `plan_images`. It has its own document with a version, which follows the rules above.
+
+| Request                                     | Meaning                                                                                                                                                                                                                                                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /homes/{home}/image?x=&y=&replaces=`  | The body is the file itself, not a form, so `upload_max_filesize` of PHP does not count and only `post_max_size` does. `x` and `y` say where its centre goes. `replaces` is the id of the image the user agreed to replace. Without it, or with another one, the answer is 409 |
+| `GET /homes/{home}/image/{image}`           | The file. The browser asks again every time whether it may show it                                                                                                                                                                                                             |
+| `PUT /homes/{home}/image/{image}/placement` | `{ "version": 1, "placement": { … } }`                                                                                                                                                                                                                                         |
+| `DELETE /homes/{home}/image/{image}`        | Removes the image and its file                                                                                                                                                                                                                                                 |
+
+`app/Homes/PlanPicture.php` looks at what is in the file and not at its name, checks the number of pixels before it reads them, turns a photo upright, makes it at most 4000 pixels long and draws it anew. That leaves all metadata behind. The file is on the private disk in `storage/app/private/plan-images/{home}`, and goes with the home or the account. Delete homes and users through their models, or the files stay.
+
+The placement is `{ x, y, rotation, mmPerPixel, opacity, hidden }`. `x` and `y` are the centre of the image on the plan, and `rotation` is in degrees clockwise around it. **`mmPerPixel` counts the pixels of the stored file**, which are `width` and `height` of the image. These can be fewer than in the file the user chose. It is `null` until the user has set the scale.
+
+`imageToPlan(image, point)` turns a pixel, counted from the top left corner, into a place on the plan in millimetres, and `planToImage` goes back. For a point found on a smaller copy, such as the one an `AiImage` sends, give the size of that copy, and do not change `mmPerPixel`:
+
+```ts
+imageToPlan(image, { x: 310, y: 95 }, { width: 1568, height: 1254 });
+```
+
+The result is not rounded. Without a scale it uses the stand-in of 10 m, so check `mmPerPixel` first.
+
+In the editor `store.planImage` holds the image. Its placement changes with `store.run(({ planImage }) => …)` like everything else, and `store.uploadPlanImage` and `store.removePlanImage` do the two things that cannot be undone. These also take the steps of the old image out of undo and redo.
 
 ### Heights of the user
 

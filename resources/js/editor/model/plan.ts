@@ -1,3 +1,5 @@
+import type { StoredPlanImage } from './planImage.ts';
+
 /**
  * The plan of a home: one JSON document that is saved as a whole. The server
  * checks it in `app/Homes/PlanDocument.php`. Change both together. Limits for
@@ -111,4 +113,5 @@ export type Home = {
     plan: Plan;
     planVersion: number;
     settings: HomeSettings;
+    planImage: StoredPlanImage | null;
 };

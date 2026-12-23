@@ -1,9 +1,15 @@
 import { router } from '@inertiajs/vue3';
 import type { ComputedRef, ShallowRef } from 'vue';
 import { computed, shallowReadonly, shallowRef, toRaw } from 'vue';
-import type { HomeDocuments } from '@/editor/model/documents';
+import type { StoredDocuments } from '@/editor/model/documents';
+import type { Point } from '@/editor/model/geometry';
 import type { Item, Variant } from '@/editor/model/items';
 import type { Home, Plan } from '@/editor/model/plan';
+import type {
+    ImagePlacement,
+    PlanImage,
+    StoredPlanImage,
+} from '@/editor/model/planImage';
 import type { Autosave, SaveState } from '@/editor/store/autosave';
 import { combineSaveStates, createAutosave } from '@/editor/store/autosave';
 import type { Command, HistoryState } from '@/editor/store/history';
@@ -13,12 +19,17 @@ import { createItemActions } from '@/editor/store/itemActions';
 import type { Selection } from '@/editor/store/selection';
 import { createSelection } from '@/editor/store/selection';
 import { sendDocument } from '@/editor/store/sendDocument';
+import { deletePlanImage, sendPlanImage } from '@/editor/store/sendPlanImage';
+import { t } from '@/lib/i18n';
+import { save as savePlacement } from '@/routes/homes/image/placement';
 import { save as savePlan } from '@/routes/homes/plan';
 import { save as saveItems } from '@/routes/homes/variants/items';
 
 export type HomeStore = Selection & {
     plan: Readonly<ShallowRef<Plan>>;
     items: Readonly<ShallowRef<Item[]>>;
+    /** The picture under the plan. Its placement changes with `run`. */
+    planImage: Readonly<ShallowRef<PlanImage | undefined>>;
     saveState: ComputedRef<SaveState>;
     canUndo: ComputedRef<boolean>;
     canRedo: ComputedRef<boolean>;
@@ -27,13 +38,22 @@ export type HomeStore = Selection & {
      * and is saved shortly after. Give all commands of one drag the same
      * `group` to make them one step.
      */
-    run: (command: Command<HomeDocuments>, group?: symbol) => boolean;
+    run: (command: Command<StoredDocuments>, group?: symbol) => boolean;
     undo: () => boolean;
     redo: () => boolean;
     /** Take back an unfinished drag. */
     cancel: (group: symbol) => boolean;
     /** Place, turn, duplicate, copy and paste items, for both views. */
     itemActions: ItemActions;
+    /**
+     * Send an image, which takes the place of the one there is. Ask the user
+     * first. This and the removal cannot be undone. Both return why it did not
+     * work, or nothing.
+     */
+    uploadPlanImage: (file: File, at: Point) => Promise<string | undefined>;
+    removePlanImage: () => Promise<string | undefined>;
+    /** One of these two is going on. */
+    isImageBusy: Readonly<ShallowRef<boolean>>;
     dispose: () => void;
 };
 
@@ -74,14 +94,60 @@ export function createHomeStore(home: Home, variant: Variant): HomeStore {
             }),
     });
 
+    const planImage = shallowRef<PlanImage>();
+    const imageState = shallowRef<SaveState>({ status: 'saved' });
+    const isImageBusy = shallowRef(false);
+    let imageAutosave: Autosave<ImagePlacement> | undefined;
+    let isDisposed = false;
+
+    /** Each image has its own placement and version on the server. */
+    const showImage = (stored: StoredPlanImage | null) => {
+        imageAutosave?.dispose();
+        imageAutosave = undefined;
+        imageState.value = { status: 'saved' };
+
+        if (!stored) {
+            planImage.value = undefined;
+
+            return;
+        }
+
+        const { placementVersion, ...image } = toRaw(stored);
+
+        planImage.value = image;
+        imageAutosave = createAutosave({
+            version: placementVersion,
+            send: (document, version) =>
+                sendDocument(
+                    savePlacement({ home: home.id, planImage: image.id }),
+                    { version, placement: document },
+                ),
+            onState: (state) => (imageState.value = state),
+            onSaved: (placement, version) =>
+                rememberInHistory('home', {
+                    planImage: {
+                        ...image,
+                        placement,
+                        placementVersion: version,
+                    },
+                }),
+        });
+    };
+
+    showImage(home.planImage);
+
     const historyState = shallowRef<HistoryState>({
         canUndo: false,
         canRedo: false,
     });
 
     // Undo and redo arrive here too, so they are saved like any other change.
-    const history = createHistory<HomeDocuments>(
-        { plan: plan.value, items: items.value },
+    const { replace, ...history } = createHistory<StoredDocuments>(
+        {
+            plan: plan.value,
+            items: items.value,
+            planImage: planImage.value,
+        },
         (current, state) => {
             historyState.value = state;
 
@@ -94,10 +160,38 @@ export function createHomeStore(home: Home, variant: Variant): HomeStore {
                 items.value = current.items;
                 itemsAutosave.change(current.items);
             }
+
+            if (current.planImage && current.planImage !== planImage.value) {
+                planImage.value = current.planImage;
+                imageAutosave?.change(current.planImage.placement);
+            }
         },
     );
 
     const selection = createSelection(plan, items);
+
+    /** Show what the server has now. The steps for the old image go away. */
+    const changeImage = (stored: StoredPlanImage | null) => {
+        if (!isDisposed) {
+            showImage(stored);
+            replace('planImage', planImage.value);
+            rememberInHistory('home', { planImage: stored });
+        }
+    };
+
+    const whileBusy = async (work: () => Promise<string | undefined>) => {
+        if (isImageBusy.value) {
+            return t('plan_image.working');
+        }
+
+        isImageBusy.value = true;
+
+        try {
+            return await work();
+        } finally {
+            isImageBusy.value = false;
+        }
+    };
 
     return {
         ...history,
@@ -111,10 +205,49 @@ export function createHomeStore(home: Home, variant: Variant): HomeStore {
         canRedo: computed(() => historyState.value.canRedo),
         plan: shallowReadonly(plan),
         items: shallowReadonly(items),
+        planImage: shallowReadonly(planImage),
+        isImageBusy: shallowReadonly(isImageBusy),
+        uploadPlanImage: (file, at) =>
+            whileBusy(async () => {
+                const answer = await sendPlanImage(
+                    home.id,
+                    file,
+                    at,
+                    planImage.value?.id,
+                );
+
+                if ('problem' in answer) {
+                    return answer.problem;
+                }
+
+                changeImage(answer.image);
+
+                return undefined;
+            }),
+        removePlanImage: () =>
+            whileBusy(async () => {
+                if (
+                    planImage.value &&
+                    !(await deletePlanImage(home.id, planImage.value.id))
+                ) {
+                    return t('plan_image.remove_failed');
+                }
+
+                changeImage(null);
+
+                return undefined;
+            }),
         saveState: computed(() =>
-            combineSaveStates([planState.value, itemsState.value]),
+            combineSaveStates([
+                planState.value,
+                itemsState.value,
+                imageState.value,
+                { status: isImageBusy.value ? 'saving' : 'saved' },
+            ]),
         ),
         dispose() {
+            isDisposed = true;
+            imageAutosave?.dispose();
             planAutosave.dispose();
             itemsAutosave.dispose();
         },

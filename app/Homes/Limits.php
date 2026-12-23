@@ -11,7 +11,7 @@ use InvalidArgumentException;
  */
 final class Limits
 {
-    /** @var array<string, int|array{min: int, max: int}>|null */
+    /** @var array<string, int|array{min: int|float, max: int|float}>|null */
     private static ?array $limits = null;
 
     /**
@@ -45,7 +45,7 @@ final class Limits
     }
 
     /**
-     * @return array{int, int}
+     * @return array{int|float, int|float}
      */
     public static function range(string $name): array
     {
@@ -59,7 +59,7 @@ final class Limits
     }
 
     /**
-     * @return array<string, int|array{min: int, max: int}>
+     * @return array<string, int|array{min: int|float, max: int|float}>
      */
     private static function all(): array
     {

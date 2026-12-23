@@ -38,6 +38,10 @@ export type ToolContext = {
         | 'selection'
         | 'select'
         | 'itemActions'
+        | 'planImage'
+        | 'isImageBusy'
+        | 'uploadPlanImage'
+        | 'removePlanImage'
     >;
     settings: HomeSettings;
     /** The models that items refer to, by id. */
@@ -45,6 +49,10 @@ export type ToolContext = {
     view: { readonly value: View };
     /** Move the plan until a point of it is at a point of the screen. */
     glide: (plan: Point, screen: Point) => void;
+    /** Bring everything in view. */
+    fit: () => void;
+    /** The middle of the plan view, in pixels. */
+    centre: () => Point;
 };
 
 /** The line of help under the plan. */

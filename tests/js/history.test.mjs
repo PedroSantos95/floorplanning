@@ -114,3 +114,38 @@ await test('a cancelled drag cannot be redone', () => {
         canRedo: false,
     });
 });
+
+await test('a replaced document cannot come back through undo or redo', () => {
+    const { history, now } = setUp();
+
+    history.run(setPlan(1));
+    history.run(() => ({ items: 5 }));
+    history.run(setPlan(2));
+    history.run(() => ({ items: 6 }));
+    history.undo();
+    history.undo();
+    history.replace('items', 9);
+    assert.deepEqual(now(), {
+        plan: 1,
+        items: 9,
+        canUndo: true,
+        canRedo: true,
+    });
+
+    // Only the steps of the plan are left.
+    history.redo();
+    assert.deepEqual(now(), {
+        plan: 2,
+        items: 9,
+        canUndo: true,
+        canRedo: false,
+    });
+    history.undo();
+    history.undo();
+    assert.deepEqual(now(), {
+        plan: 0,
+        items: 9,
+        canUndo: false,
+        canRedo: true,
+    });
+});

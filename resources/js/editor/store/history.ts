@@ -17,6 +17,11 @@ export type History<T extends object> = {
     redo: () => boolean;
     /** Take back a group that is the last step, without leaving a redo. */
     cancel: (group: symbol) => boolean;
+    /**
+     * Give one document this value now and in every step, for a change that
+     * cannot be undone. Steps that changed only that document go away.
+     */
+    replace: <K extends keyof T>(key: K, value: T[K]) => void;
 };
 
 export type HistoryState = { canUndo: boolean; canRedo: boolean };
@@ -107,6 +112,20 @@ export function createHistory<T extends object>(
             show(step.before);
 
             return true;
+        },
+        replace(key, value) {
+            const replaceIn = (steps: Step<T>[]) =>
+                steps
+                    .map((step) => ({
+                        ...step,
+                        before: { ...step.before, [key]: value },
+                        after: { ...step.after, [key]: value },
+                    }))
+                    .filter(({ before, after }) => !isSame(before, after));
+
+            done = replaceIn(done);
+            undone = replaceIn(undone);
+            show({ ...current, [key]: value });
         },
     };
 }

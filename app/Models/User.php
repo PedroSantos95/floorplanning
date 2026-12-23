@@ -54,6 +54,18 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     ];
 
     /**
+     * The database deletes what belongs to a deleted user, but not the files.
+     * The homes go one by one, so that each takes its own files with it.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (User $user): void {
+            $user->homes()->get(['id'])->each(fn (Home $home) => $home->delete());
+        });
+        static::deleted(fn (User $user) => Storage::deleteDirectory(Product::photoFolder($user->id)));
+    }
+
+    /**
      * How tall the user is and from which height each preset of walk mode looks,
      * in millimetres. A standing eye height of null follows from the height.
      *
@@ -100,14 +112,6 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
-    }
-
-    /**
-     * The database deletes the products of a deleted user, but not their files.
-     */
-    protected static function booted(): void
-    {
-        static::deleted(fn (User $user) => Storage::deleteDirectory(Product::photoFolder($user->id)));
     }
 
     /**

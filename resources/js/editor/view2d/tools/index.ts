@@ -1,4 +1,14 @@
-import { BrickWall, DoorOpen, Grid2x2, Hand, MousePointer2 } from '@lucide/vue';
+import {
+    BrickWall,
+    DoorOpen,
+    Grid2x2,
+    Hand,
+    Image,
+    MousePointer2,
+} from '@lucide/vue';
+import ImagePanel from '@/editor/view2d/tools/ImagePanel.vue';
+import { createImageTool } from '@/editor/view2d/tools/imageTool';
+import ImageToolOverlay from '@/editor/view2d/tools/ImageToolOverlay.vue';
 import { createOpeningTool } from '@/editor/view2d/tools/openingTool';
 import OpeningToolOverlay from '@/editor/view2d/tools/OpeningToolOverlay.vue';
 import SelectOverlay from '@/editor/view2d/tools/SelectOverlay.vue';
@@ -61,6 +71,17 @@ export const WINDOW_TOOL: ToolDefinition = {
     overlay: OpeningToolOverlay,
 };
 
+export const IMAGE_TOOL: ToolDefinition = {
+    id: 'image',
+    name: t('plan_image.title'),
+    icon: Image,
+    shortcut: 'i',
+    cursor: 'default',
+    create: createImageTool,
+    overlay: ImageToolOverlay,
+    panel: ImagePanel,
+};
+
 /** The tools of the plan view, in the order of the toolbar. */
 export const TOOLS: readonly ToolDefinition[] = [
     SELECT_TOOL,
@@ -68,4 +89,5 @@ export const TOOLS: readonly ToolDefinition[] = [
     WALL_TOOL,
     DOOR_TOOL,
     WINDOW_TOOL,
+    IMAGE_TOOL,
 ];

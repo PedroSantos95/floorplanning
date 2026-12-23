@@ -10,8 +10,10 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * `plan` changes only through App\Actions\Homes\SaveDocument, which keeps
@@ -58,6 +60,16 @@ class Home extends Model
     }
 
     /**
+     * The database deletes what belongs to the home. The files are up to us.
+     */
+    protected static function booted(): void
+    {
+        static::deleted(function (Home $home): void {
+            Storage::disk(PlanImage::DISK)->deleteDirectory(PlanImage::folderOf($home));
+        });
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo
@@ -71,6 +83,14 @@ class Home extends Model
     public function variants(): HasMany
     {
         return $this->hasMany(Variant::class);
+    }
+
+    /**
+     * @return HasOne<PlanImage, $this>
+     */
+    public function planImage(): HasOne
+    {
+        return $this->hasOne(PlanImage::class);
     }
 
     /**
@@ -94,6 +114,16 @@ class Home extends Model
     public function resolveRouteBindingQuery($query, $value, $field = null): BuilderContract
     {
         return parent::resolveRouteBindingQuery($query, $value, $field)->where('user_id', Auth::id());
+    }
+
+    /**
+     * A home has one plan image, so the relation has no plural name.
+     *
+     * @param  string  $childType
+     */
+    protected function childRouteBindingRelationshipName($childType): string
+    {
+        return $childType === 'planImage' ? 'planImage' : parent::childRouteBindingRelationshipName($childType);
     }
 
     /**

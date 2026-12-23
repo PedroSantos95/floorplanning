@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AiCallController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\PlanImageController;
 use App\Http\Controllers\ProductController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -14,12 +15,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('homes', [HomeController::class, 'store'])->name('homes.store');
 
-    Route::prefix('homes/{home}')->name('homes.')->whereNumber(['home', 'variant'])->scopeBindings()->group(function () {
+    Route::prefix('homes/{home}')->name('homes.')->whereNumber(['home', 'variant', 'planImage'])->scopeBindings()->group(function () {
         Route::get('/', [HomeController::class, 'show'])->can('view', 'home')->name('show');
         Route::patch('/', [HomeController::class, 'update'])->can('update', 'home')->name('update');
         Route::delete('/', [HomeController::class, 'destroy'])->can('delete', 'home')->name('destroy');
         Route::put('plan', [HomeController::class, 'savePlan'])->can('update', 'home')->name('plan.save');
         Route::put('variants/{variant}/items', [HomeController::class, 'saveItems'])->can('update', 'home')->name('variants.items.save');
+        Route::post('image', [PlanImageController::class, 'store'])->can('update', 'home')->name('image.store');
+        Route::get('image/{planImage}', [PlanImageController::class, 'show'])->can('view', 'home')->name('image.show');
+        Route::delete('image/{planImage}', [PlanImageController::class, 'destroy'])->can('update', 'home')->name('image.destroy');
+        Route::put('image/{planImage}/placement', [PlanImageController::class, 'savePlacement'])->can('update', 'home')->name('image.placement.save');
     });
 
     Route::get('ai/calls/{aiCall}', [AiCallController::class, 'show'])
