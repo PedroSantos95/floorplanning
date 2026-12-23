@@ -20,5 +20,7 @@
     "timeMinutes": { "min": 0, "max": 1439 },
     "sunYear": { "min": 1900, "max": 2100 },
     "bodyHeight": { "min": 500, "max": 2500 },
-    "eyeHeight": { "min": 300, "max": 2500 }
+    "eyeHeight": { "min": 300, "max": 2500 },
+    "productName": 200,
+    "productText": 255
 }

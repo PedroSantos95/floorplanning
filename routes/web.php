@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AiCallController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\ProductController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -25,6 +26,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->whereNumber('aiCall')
         ->can('view', 'aiCall')
         ->name('ai.calls.show');
+    Route::prefix('products')->name('products.')->whereNumber('product')->group(function () {
+        Route::post('read', [ProductController::class, 'read'])->name('read');
+        Route::post('find-size', [ProductController::class, 'findSize'])->name('find-size');
+        Route::post('/', [ProductController::class, 'store'])->name('store');
+        Route::put('{product}', [ProductController::class, 'update'])->can('update', 'product')->name('update');
+        Route::delete('{product}', [ProductController::class, 'destroy'])->can('delete', 'product')->name('destroy');
+        Route::get('{product}/photo', [ProductController::class, 'photo'])->can('view', 'product')->name('photo');
+    });
 });
 
 require __DIR__.'/settings.php';

@@ -22,6 +22,12 @@
 - Light strengths, colours, exposure and tone mapping are in `view3d/lighting.ts` only. Every mesh says whether it throws and receives shadows. Read "Light" and "Shadows" in README.md before you add a light, a material or a mesh.
 - Import Three.js by name from `three` and only from files that the editor page loads, so other pages do not download it.
 
+## Pages of shops
+
+- Open an address that came from a user or a page only with `App\Products\Fetch\SafeFetcher`. Read "Products from a link" in README.md first. Never add a setting that switches its checks off.
+- Tests use `FakeShop` and never a live shop. When a shop refuses, tell the user. Do not work around it.
+- Never fill in a size that the page does not state.
+
 ## AI calls
 
 - Every AI call goes through `App\Ai\AiConnection`, and every button for one is an `AiButton`. Read "Use the AI connection" in README.md first. Never start an AI tool in another way.

@@ -83,6 +83,11 @@ function isZero(text: string): boolean {
     return /^\s*0+([.,]0*)?\s*(mm|cm|m)?\s*$/i.test(text);
 }
 
+/** Read the size of a product. Without a unit it is in centimetres. */
+export function parseCentimetres(text: string): number | undefined {
+    return parse(text, () => 'cm');
+}
+
 function parse(
     text: string,
     guess: (value: number, hasDecimals: boolean) => keyof typeof FACTORS,

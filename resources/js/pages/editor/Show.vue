@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { Armchair } from '@lucide/vue';
+import { Armchair, Link } from '@lucide/vue';
 import {
     computed,
     defineAsyncComponent,
@@ -19,6 +19,7 @@ import type { Item, Variant } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
 import type { Home, Plan } from '@/editor/model/plan';
 import type { WalkSettings } from '@/editor/model/walkSettings';
+import ProductPanel from '@/editor/ProductPanel.vue';
 import SaveIndicator from '@/editor/SaveIndicator.vue';
 import SaveProblemAlert from '@/editor/SaveProblemAlert.vue';
 import { combineSaveStates } from '@/editor/store/autosave';
@@ -85,11 +86,25 @@ watch(mode, async () => {
     focusPlan();
 });
 
-const showsLibrary = shallowRef(false);
 const libraryDrags = createLibraryDrags();
 
-function closeLibrary() {
-    showsLibrary.value = false;
+/** One panel at a time stands beside the plan. */
+const panel = shallowRef<'library' | 'product'>();
+
+/** Once opened, this panel stays and keeps what the user has typed. */
+const hasOpenedProduct = shallowRef(false);
+
+function togglePanel(name: 'library' | 'product') {
+    if (panel.value === name) {
+        closePanel();
+    } else {
+        panel.value = name;
+        hasOpenedProduct.value ||= name === 'product';
+    }
+}
+
+function closePanel() {
+    panel.value = undefined;
     focusPlan();
 }
 
@@ -144,9 +159,21 @@ function reload() {
                 variant="ghost"
                 size="sm"
                 class="ml-auto shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
-                :aria-pressed="showsLibrary"
+                :aria-pressed="panel === 'product'"
+                data-test="product-toggle"
+                @click="togglePanel('product')"
+            >
+                <Link />
+                {{ t('product.title') }}
+            </Button>
+            <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
+                :aria-pressed="panel === 'library'"
                 data-test="library-toggle"
-                @click="showsLibrary ? closeLibrary() : (showsLibrary = true)"
+                @click="togglePanel('library')"
             >
                 <Armchair />
                 {{ t('library.title') }}
@@ -166,11 +193,18 @@ function reload() {
 
         <div class="flex min-h-96 flex-1 gap-4">
             <LibraryPanel
-                v-if="showsLibrary"
+                v-if="panel === 'library'"
                 :library="library"
                 :drags="libraryDrags"
                 class="w-72 shrink-0"
-                @close="closeLibrary"
+                @close="closePanel"
+            />
+            <ProductPanel
+                v-if="hasOpenedProduct"
+                v-show="panel === 'product'"
+                :visible="panel === 'product'"
+                class="w-80 shrink-0"
+                @close="closePanel"
             />
             <PlanEditor
                 v-show="shows2D"

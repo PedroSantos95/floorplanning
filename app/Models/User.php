@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -91,6 +92,22 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function homes(): HasMany
     {
         return $this->hasMany(Home::class);
+    }
+
+    /**
+     * @return HasMany<Product, $this>
+     */
+    public function products(): HasMany
+    {
+        return $this->hasMany(Product::class);
+    }
+
+    /**
+     * The database deletes the products of a deleted user, but not their files.
+     */
+    protected static function booted(): void
+    {
+        static::deleted(fn (User $user) => Storage::deleteDirectory(Product::photoFolder($user->id)));
     }
 
     /**

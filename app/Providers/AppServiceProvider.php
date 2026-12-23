@@ -8,6 +8,10 @@ use App\Ai\FakeProvider;
 use App\Ai\LocalToolRunner;
 use App\Ai\OffProvider;
 use App\Ai\ToolRunner;
+use App\Products\Fetch\CurlTransport;
+use App\Products\Fetch\HostResolver;
+use App\Products\Fetch\SystemResolver;
+use App\Products\Fetch\Transport;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Date;
@@ -37,6 +41,8 @@ class AppServiceProvider extends ServiceProvider
             'fake' => new FakeProvider(config()->string('ai.fake.answers'), config()->integer('ai.fake.seconds')),
             default => throw new InvalidArgumentException('AI_PROVIDER must be off, claude or fake.'),
         });
+        $this->app->bind(HostResolver::class, SystemResolver::class);
+        $this->app->bind(Transport::class, CurlTransport::class);
     }
 
     /**
