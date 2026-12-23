@@ -13,11 +13,16 @@ export type PlanPointer = {
     /** Alt is held, which turns snapping off. */
     alt: boolean;
     shift: boolean;
-    /** The length of a wall under the pointer, and its centre on the plan. */
-    label?: { wallId: string; centre: Point };
+    /** A label under the pointer that can be clicked. */
+    label?: PlanLabel;
     /** Milliseconds, to recognise a double click. */
     time: number;
 };
+
+/** The length of a wall or the area of a room, with its centre on the plan. */
+export type PlanLabel =
+    | { of: 'wall'; wallId: string; centre: Point }
+    | { of: 'room'; centre: Point };
 
 /** What a tool may use. */
 export type ToolContext = {
@@ -76,8 +81,8 @@ export type ToolDefinition = {
      * `done` to give the keyboard back to the plan.
      */
     panel?: Component;
-    /** The lengths beside the walls can be clicked. */
-    clicksLengths?: boolean;
+    /** The lengths of walls and the labels of rooms can be clicked. */
+    clicksLabels?: boolean;
     /** Dragging with the left button moves the plan. */
     pans?: boolean;
 };

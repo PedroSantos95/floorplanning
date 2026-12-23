@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\User;
 use Database\Factories\HomeFactory;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 /**
  * Adds a synthetic home with a drawn plan for `test@example.com`, and an empty
@@ -25,7 +26,7 @@ class SampleHomeSeeder extends Seeder
         // A door leads in, another one joins the rooms, and each has a window.
         $sample = HomeFactory::new()
             ->for($this->user('test@example.com', 'Test User'))
-            ->withPlan(HomeFactory::plan(
+            ->withPlan([...HomeFactory::plan(
                 [[0, 0], [4200, 0], [7200, 0], [7200, 3500], [4200, 3500], [0, 3500]],
                 [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [1, 4]],
                 [
@@ -34,7 +35,10 @@ class SampleHomeSeeder extends Seeder
                     ['wall' => 0, 'offset' => 2100, ...$window],
                     ['wall' => 1, 'offset' => 1500, ...$window],
                 ],
-            ))
+            ), 'rooms' => [
+                ['id' => (string) Str::uuid(), 'x' => 2100, 'y' => 1750, 'name' => 'Living room'],
+                ['id' => (string) Str::uuid(), 'x' => 5700, 'y' => 1750, 'name' => 'Kitchen'],
+            ]])
             ->create(['name' => 'Sample home']);
 
         $foreign = HomeFactory::new()

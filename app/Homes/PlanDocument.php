@@ -29,11 +29,13 @@ final class PlanDocument implements HomeDocument
     public static function rules(): array
     {
         return [
-            'plan' => ['required', 'array:schema,vertices,walls,openings'],
+            'plan' => ['required', 'array:schema,vertices,walls,openings,rooms'],
             'plan.schema' => ['required', 'integer:strict', 'in:'.self::SCHEMA],
             'plan.vertices' => ['present', 'list', 'max:'.Limits::count('vertices')],
             'plan.walls' => ['present', 'list', 'max:'.Limits::count('walls')],
             'plan.openings' => ['present', 'list', 'max:'.Limits::count('openings')],
+            // Plans from before rooms had names do not have it.
+            'plan.rooms' => ['sometimes', 'list', 'max:'.Limits::count('rooms')],
         ];
     }
 
@@ -68,6 +70,13 @@ final class PlanDocument implements HomeDocument
                 'hinge' => ['sometimes', 'string', 'in:left,right'],
                 'swing' => ['sometimes', 'string', 'in:left,right'],
             ],
+            'plan.rooms' => [
+                '' => ['array:id,x,y,name'],
+                'id' => ['required', 'string', 'uuid'],
+                'x' => Limits::millimetres('coordinate'),
+                'y' => Limits::millimetres('coordinate'),
+                'name' => ['required', 'string', 'max:'.Limits::count('roomName')],
+            ],
         ];
     }
 
@@ -77,6 +86,7 @@ final class PlanDocument implements HomeDocument
             ...DuplicateIds::problems('plan.vertices', $document['vertices']),
             ...DuplicateIds::problems('plan.walls', $document['walls']),
             ...DuplicateIds::problems('plan.openings', $document['openings']),
+            ...DuplicateIds::problems('plan.rooms', $document['rooms'] ?? []),
         ];
 
         $vertices = array_column($document['vertices'], null, 'id');

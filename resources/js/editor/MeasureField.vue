@@ -2,7 +2,10 @@
 import { nextTick, onMounted, shallowRef, useTemplateRef } from 'vue';
 import { Input } from '@/components/ui/input';
 
-/** A field for a length. The text is used on Enter and on leaving the field. */
+/**
+ * A field for a length or a name. The text is used on Enter and on leaving the
+ * field.
+ */
 const { value, apply, focused } = defineProps<{
     /** The current value with its unit. Empty when several values differ. */
     value: string;

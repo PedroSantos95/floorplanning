@@ -3,6 +3,8 @@
     "vertices": 2000,
     "walls": 1000,
     "openings": 1000,
+    "rooms": 1000,
+    "roomName": 60,
     "items": 1000,
     "coordinate": { "min": -500000, "max": 500000 },
     "wallThickness": { "min": 10, "max": 1000 },

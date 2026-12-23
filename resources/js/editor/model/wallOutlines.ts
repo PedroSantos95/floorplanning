@@ -9,7 +9,8 @@ import {
     subtract,
 } from './geometry.ts';
 import type { Plan } from './plan.ts';
-import { wallSegments } from './walls.ts';
+import type { WallSide } from './wallSegments.ts';
+import { wallSegments } from './wallSegments.ts';
 
 /** How far a pointed corner may reach, in half thicknesses of the wall. */
 const MITRE_LIMIT = 4;
@@ -31,6 +32,24 @@ type End = {
  * outlines share the corner itself and do not leave a gap.
  */
 export function wallOutlines(plan: Plan): Map<string, Point[]> {
+    return new Map(
+        cutWalls(plan).map(({ id, segment, faces }) => [
+            id,
+            [segment.start, ...faces.right, segment.end, ...faces.left],
+        ]),
+    );
+}
+
+/**
+ * The two faces of every wall, by wall id, as they are left after the walls are
+ * cut to fit. Each runs clockwise around the wall: the right one from the start
+ * of the wall to its end and the left one back.
+ */
+export function wallFaces(plan: Plan): Map<string, Record<WallSide, Point[]>> {
+    return new Map(cutWalls(plan).map(({ id, faces }) => [id, faces]));
+}
+
+function cutWalls(plan: Plan) {
     const endsByCorner = new Map<string, { corner: Point; ends: End[] }>();
     const walls = wallSegments(plan).flatMap(({ wall, segment }) => {
         const towards = direction(segment.start, segment.end);
@@ -69,19 +88,14 @@ export function wallOutlines(plan: Plan): Map<string, Point[]> {
         joinEnds(corner, ends);
     }
 
-    return new Map(
-        walls.map(({ id, segment, start, end }) => [
-            id,
-            [
-                segment.start,
-                ...start.right,
-                ...end.left.toReversed(),
-                segment.end,
-                ...end.right,
-                ...start.left.toReversed(),
-            ],
-        ]),
-    );
+    return walls.map(({ id, segment, start, end }) => ({
+        id,
+        segment,
+        faces: {
+            right: [...start.right, ...end.left.toReversed()],
+            left: [...end.right, ...start.left.toReversed()],
+        },
+    }));
 }
 
 /** Fill in the outline points between each wall and the next one clockwise. */
@@ -110,9 +124,11 @@ function joinEnds(corner: Point, ends: End[]): void {
         const meeting = add(right, scale(end.towards, reach));
         const nextReach = cross(between, end.towards) / slope;
 
+        // The inner side has no limit: the walls only stop overlapping there.
         if (
-            distance(corner, meeting) <=
-                MITRE_LIMIT * Math.max(end.half, next.half) &&
+            (slope > 0 ||
+                distance(corner, meeting) <=
+                    MITRE_LIMIT * Math.max(end.half, next.half)) &&
             reach <= end.length &&
             nextReach <= next.length
         ) {
@@ -122,8 +138,8 @@ function joinEnds(corner: Point, ends: End[]): void {
             return;
         }
 
-        // Too pointed: cut the corner off. On the inner side the two walls
-        // overlap instead.
+        // Too pointed: cut the corner off. On the inner side of a wall that is
+        // too short, the two walls overlap instead.
         const cut = slope < 0 ? [middle(right, left)] : [];
         end.right = [...cut, right];
         next.left = [...cut, left];

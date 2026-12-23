@@ -18,7 +18,7 @@ export const SELECT_TOOL: ToolDefinition = {
     create: createSelectTool,
     overlay: SelectOverlay,
     panel: SelectPanel,
-    clicksLengths: true,
+    clicksLabels: true,
 };
 
 export const HAND_TOOL: ToolDefinition = {

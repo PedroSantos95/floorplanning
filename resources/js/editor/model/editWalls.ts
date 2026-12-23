@@ -1,3 +1,4 @@
+import { roomsFollowWalls } from './followRooms.ts';
 import type { Point } from './geometry.ts';
 import {
     add,
@@ -124,7 +125,10 @@ export function moveCorners(
     );
 
     return {
-        plan: reportWallsMeet(result, new Set(met.map(({ id }) => id))),
+        plan: roomsFollowWalls(
+            plan,
+            reportWallsMeet(result, new Set(met.map(({ id }) => id))),
+        ),
     };
 }
 
@@ -266,9 +270,13 @@ export function removeWalls(plan: Plan, wallIds: ReadonlySet<string>): Plan {
         { ...plan, walls: plan.walls.filter(({ id }) => !wallIds.has(id)) },
     );
 
-    return [
-        ...new Set(removed.flatMap(({ start, end }) => [start, end])),
-    ].reduce(tidyCorner, without);
+    return roomsFollowWalls(
+        plan,
+        [...new Set(removed.flatMap(({ start, end }) => [start, end]))].reduce(
+            tidyCorner,
+            without,
+        ),
+    );
 }
 
 /**

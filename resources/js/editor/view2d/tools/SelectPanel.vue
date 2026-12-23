@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { formatExactLength, formatRoundLength } from '@/editor/format';
 import MeasureField from '@/editor/MeasureField.vue';
 import { distance } from '@/editor/model/geometry';
+import limits from '@/editor/model/limits.json';
 import type { View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
 import MovingEndButton from '@/editor/view2d/tools/MovingEndButton.vue';
@@ -82,6 +83,18 @@ const typingAt = computed(() => {
     return at && { left: `${at.x}px`, top: `${at.y}px` };
 });
 
+const naming = computed(() => {
+    const room = tool.namedRoom.value;
+    const at = room && toScreen(view, room.label);
+
+    return (
+        at && {
+            name: room.details?.name ?? '',
+            style: { left: `${at.x}px`, top: `${at.y}px` },
+        }
+    );
+});
+
 function stopTyping() {
     tool.stopTyping();
     emit('done');
@@ -116,6 +129,24 @@ function remove() {
             @left="tool.stopTyping"
         />
         <MovingEndButton :tool="tool" data-test="typed-length-end" />
+    </div>
+
+    <div
+        v-if="naming"
+        :style="naming.style"
+        class="absolute w-44 -translate-x-1/2 -translate-y-1/2 rounded-md border bg-background p-0.5 shadow-md"
+    >
+        <MeasureField
+            :value="naming.name"
+            :apply="tool.setRoomName"
+            focused
+            :aria-label="t('editor.room_name')"
+            :placeholder="t('editor.room_name')"
+            :maxlength="limits.roomName"
+            data-test="room-name"
+            @done="stopTyping"
+            @left="tool.stopTyping"
+        />
     </div>
 
     <section

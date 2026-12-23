@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { Point } from '@/editor/model/geometry';
-import { add, direction, scale } from '@/editor/model/geometry';
+import type { Bounds, Point } from '@/editor/model/geometry';
+import { LABEL_HEIGHT, placeLabel } from '@/editor/view2d/placeLabel';
 
 const {
     start,
     end,
     text,
     away,
+    avoid,
     offset,
     active = false,
     wallId,
@@ -18,6 +19,8 @@ const {
     text: string;
     /** The label goes on the side of the line that is away from here. */
     away?: Point;
+    /** The label stays off these when there is another place for it. */
+    avoid?: readonly Bounds[];
     /** Pixels between the line and the label. */
     offset: number;
     active?: boolean;
@@ -25,34 +28,11 @@ const {
     wallId?: string;
 }>();
 
-const HEIGHT = 20;
-
 const width = computed(() => text.length * 7 + 10);
 
-const centre = computed(() => {
-    const along = direction(start, end) ?? { x: 1, y: 0 };
-    const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
-    // Above a horizontal line and left of a vertical one...
-    let side = { x: along.y, y: -along.x };
-
-    if (side.y > 0.01 || (Math.abs(side.y) <= 0.01 && side.x > 0)) {
-        side = scale(side, -1);
-    }
-
-    // ...unless that is the inside of the plan.
-    const outwards = away
-        ? (middle.x - away.x) * side.x + (middle.y - away.y) * side.y
-        : 0;
-
-    if (outwards < -1) {
-        side = scale(side, -1);
-    }
-
-    const reach =
-        (Math.abs(side.x) * width.value + Math.abs(side.y) * HEIGHT) / 2;
-
-    return add(middle, scale(side, offset + reach + 3));
-});
+const centre = computed(() =>
+    placeLabel({ start, end, width: width.value, offset, away, avoid }),
+);
 </script>
 
 <template>
@@ -63,9 +43,9 @@ const centre = computed(() => {
     >
         <rect
             :x="-width / 2"
-            :y="-HEIGHT / 2"
+            :y="-LABEL_HEIGHT / 2"
             :width="width"
-            :height="HEIGHT"
+            :height="LABEL_HEIGHT"
             rx="4"
             :class="active ? 'fill-sky-600' : 'fill-background/80'"
         />

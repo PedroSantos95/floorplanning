@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Changes are saved by themselves and can be undone. Placing items and the 3D view are not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. Placing items and the 3D view are not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -41,7 +41,7 @@ To skip registration on a local database, run `php artisan db:seed` once. It add
 php artisan db:seed --class=SampleHomeSeeder
 ```
 
-This adds a home with two drawn rooms, two doors and two windows for `test@example.com` and an empty home for a second user, `other@example.com`, and prints both addresses. Missing users are created, with the password `password`. It only adds homes, so it can run again. In tests use `Home::factory()->withRoom()`, or `->withPlan(HomeFactory::plan($corners, $walls, $openings))` for any other shape.
+This adds a home with two named rooms, two doors and two windows for `test@example.com` and an empty home for a second user, `other@example.com`, and prints both addresses. Missing users are created, with the password `password`. It only adds homes, so it can run again. In tests use `Home::factory()->withRoom()`, or `->withPlan(HomeFactory::plan($corners, $walls, $openings))` for any other shape.
 
 With `npm run dev` running, the editor page puts its store on `window.homeStore` and adds `setPlan` and `setItems`, so the browser console can change a home and let it save:
 
@@ -79,6 +79,17 @@ It snaps to the middle of the wall and to whole centimetres, and Alt turns that 
 - It moves with its wall. On a wall that gets shorter it is pushed inwards. When there is no room left it is removed in the same undo step and the help line says so. Of several, the one that hangs over the end the most goes first.
 - When a wall is split, each opening stays on the part where its centre is. One that lies across the split moves beside the new wall, or is removed when that part is too short.
 - A wall cannot be made lower than its doors and windows.
+
+## Rooms
+
+Wherever walls close a loop there is a room, with a floor and its area in square metres. The total is at the bottom left. Click the area of a room with **Select**, type a name and press Enter. An empty name removes it. Rooms cannot be drawn: they change with their walls. The rules are in `model/rooms.ts` and `model/followRooms.ts`:
+
+- The area is measured to the inside faces of the walls. A wall that ends inside a room takes its own floor away. A closed room inside another one is left out of the room around it.
+- Between thick walls that leave no floor there is no room.
+- A name stays with the walls of its room when these move. Of a divided room, the part where the label was keeps the name.
+- When two named rooms become one, the larger one gives the name. The other name comes back when they are divided again, unless the room was renamed in between.
+- When a room is opened its name is kept, and it comes back when the room is closed again. The name goes with the last of the walls, or when another room takes the place.
+- A label stays clear of walls and doors, and the lengths of walls stay clear of the labels and doors. A label that does not fit at this zoom is shortened or hidden.
 
 ## Change the plan
 
@@ -128,6 +139,27 @@ Clicks, Shift, the rectangle, dragging, Escape, the arrow keys, Delete and undo 
 
 **What is attached to a wall.** Add a function to `WALL_FOLLOWERS` in `model/wallChanges.ts`. It hears of every wall that is changed, split, merged into another, joined by another at a corner or removed, with the plan before and after, and returns the plan to go on with. Doors and windows do this in `model/followWalls.ts`. That way it stays in the same undo step. Rules that change walls have to report it with `reportWallChange`. `drawWall`, `splitWall`, `moveCorners`, `setWallSize` and `removeWalls` already do.
 
+**Rooms.** They are worked out from the walls and not stored, so they have no id. These functions in `model/rooms.ts` describe them. The same plan gives the same list, and the walls are walked again only when they have changed.
+
+| Function                   | Gives                                                                 |
+| -------------------------- | --------------------------------------------------------------------- |
+| `roomsOf(plan)`            | Every room                                                            |
+| `roomAt(plan, point)`      | The room at a point                                                   |
+| `totalArea(plan)`          | The floor of all rooms together, in square millimetres                |
+| `spaceAround(room, point)` | How far the floor goes on from a point, to both sides and up and down |
+
+| Field of a `Room` | Meaning                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `outline`         | The floor along the inside faces of the walls, clockwise on the screen, in millimetres and not rounded                                      |
+| `holes`           | Closed rooms and loose walls inside it, counterclockwise                                                                                    |
+| `area`            | The outline without the holes, in square millimetres                                                                                        |
+| `walls`           | The `wallId` and the `side` of each wall that faces the room, `left` or `right` for someone who walks from the start of the wall to its end |
+| `lines`           | The centre lines of those walls. `encloses(room.lines, point)` says whether a point is in the room                                          |
+| `label`           | Where its label goes                                                                                                                        |
+| `details`         | What the user has said about it, such as its name                                                                                           |
+
+What the user says about a room is an entry in `plan.rooms` with a point inside the room. A room takes the first entry that lies in it. To add a value, such as a floor material, add it to `RoomDetails`, make `name` optional in TypeScript and on the server, and write it like `setRoomName` in `model/roomNames.ts`, which now removes the whole entry when the name is empty. Every rule that moves, adds or removes walls ends with `roomsFollowWalls(before, after)`, so that the entries stay in their rooms.
+
 **Doors and windows.** These functions in `model/openings.ts` describe them for other parts of the editor. Points are on the plan, in millimetres and not rounded.
 
 | Function                        | Gives                                                                                                                              |
@@ -147,7 +179,7 @@ A home has one plan and at least one variant. They are two JSON documents, each 
 | Plan     | `homes.plan`, `homes.plan_version`         | `PUT /homes/{home}/plan`                     | `{ "version": 1, "plan": { … } }`  |
 | Items    | `variants.items`, `variants.items_version` | `PUT /homes/{home}/variants/{variant}/items` | `{ "version": 1, "items": [ … ] }` |
 
-The plan is `{ schema, vertices, walls, openings }`. Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
+The plan is `{ schema, vertices, walls, openings, rooms }`. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
 
 Every save sends the whole document and the version it started from.
 

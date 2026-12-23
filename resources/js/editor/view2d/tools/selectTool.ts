@@ -33,6 +33,9 @@ import {
     wallNear,
 } from '../../model/openings.ts';
 import type { Opening, Plan, Wall } from '../../model/plan.ts';
+import { setRoomName } from '../../model/roomNames.ts';
+import type { Room } from '../../model/rooms.ts';
+import { roomAt } from '../../model/rooms.ts';
 import type { MoveRefusal, Selected } from '../../model/selection.ts';
 import {
     findAt,
@@ -84,7 +87,11 @@ export type SelectTool = Tool & {
     marksEnd: { value: boolean };
     /** Where on the plan the length is being typed. */
     typingAt: Readonly<{ value: Point | undefined }>;
+    /** The room whose name is being typed. */
+    namedRoom: ComputedRef<Room | undefined>;
+    /** For a length and for a name. */
     stopTyping: () => void;
+    setRoomName: (text: string) => boolean;
     /** These return false and say why when the text cannot be used. */
     setLength: (text: string) => boolean;
     setThickness: (text: string) => boolean;
@@ -123,6 +130,8 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
     const snapped = shallowRef<Snap>();
     const marksEnd = shallowRef(false);
     const typingAt = shallowRef<Point>();
+    /** Rooms have no id, so this is a point inside it. */
+    const namingAt = shallowRef<Point>();
     const flipped = shallowRef<string>();
 
     /** Nudges that follow each other all start from the same plan. */
@@ -169,6 +178,10 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         return store.plan.value.openings.filter(({ id }) => ids.has(id));
     });
 
+    const namedRoom = computed(
+        () => namingAt.value && roomAt(store.plan.value, namingAt.value),
+    );
+
     const singleWall = computed(() =>
         walls.value.length === 1 ? walls.value[0].id : undefined,
     );
@@ -202,6 +215,10 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
 
         if (typingAt.value) {
             return { text: t('editor.select_typing') };
+        }
+
+        if (namedRoom.value) {
+            return { text: t('editor.room_naming') };
         }
 
         if (selection.value.length === 0) {
@@ -491,8 +508,15 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         return false;
     };
 
+    const stopTyping = () => {
+        typingAt.value = undefined;
+        namingAt.value = undefined;
+    };
+
     return {
         selection,
+        namedRoom,
+        stopTyping,
         hovered,
         box,
         snapped,
@@ -526,8 +550,16 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
                     ? undefined
                     : singleWall.value;
         },
-        stopTyping() {
-            typingAt.value = undefined;
+        setRoomName(text) {
+            const room = namedRoom.value;
+
+            if (room) {
+                store.run(({ plan }) => ({
+                    plan: setRoomName(plan, room, text),
+                }));
+            }
+
+            return true;
         },
         setLength(text) {
             const length = parseLength(text);
@@ -587,7 +619,7 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         pointerDown(at) {
             pointer.value = at;
             problem.value = undefined;
-            typingAt.value = undefined;
+            stopTyping();
 
             const before = selection.value;
             const hit = at.label
@@ -617,9 +649,12 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
             const { hit, before } = pressed;
             const { label, shift } = pressed.at;
 
-            if (label) {
+            if (label?.of === 'wall') {
                 store.select([{ kind: 'wall', id: label.wallId }]);
                 typingAt.value = label.centre;
+            } else if (label) {
+                store.select([]);
+                namingAt.value = label.centre;
             } else if (!hit) {
                 store.select(shift ? before : []);
             } else if (!shift) {

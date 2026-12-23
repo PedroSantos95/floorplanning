@@ -116,6 +116,49 @@ export function segmentCrossing(a: Segment, b: Segment): Point | undefined {
     return position < 0 || position > 1 ? undefined : point;
 }
 
+/**
+ * The area inside a closed line, in square millimetres. It is below zero when
+ * the points run counterclockwise on the screen.
+ */
+export function signedArea(points: Point[]): number {
+    return (
+        points.reduce(
+            (sum, point, index) =>
+                sum + cross(point, points[(index + 1) % points.length]),
+            0,
+        ) / 2
+    );
+}
+
+/** The lines between the points, and from the last one back to the first. */
+export function closedLine(points: Point[]): Segment[] {
+    return points.map((start, index) => ({
+        start,
+        end: points[(index + 1) % points.length],
+    }));
+}
+
+/**
+ * Whether a point is inside closed lines. Inside a second line is outside
+ * again, so holes work, and a line that goes back over itself does not count.
+ */
+export function encloses(lines: readonly Segment[], { x, y }: Point): boolean {
+    let isInside = false;
+
+    for (const { start, end } of lines) {
+        if (
+            start.y > y !== end.y > y &&
+            x <
+                start.x +
+                    ((y - start.y) / (end.y - start.y)) * (end.x - start.x)
+        ) {
+            isInside = !isInside;
+        }
+    }
+
+    return isInside;
+}
+
 export function boundsOf(points: Point[]): Bounds | undefined {
     if (points.length === 0) {
         return undefined;

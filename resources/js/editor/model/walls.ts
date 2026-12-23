@@ -9,6 +9,7 @@ import {
 } from './geometry.ts';
 import limits from './limits.json' with { type: 'json' };
 import type { Plan, Vertex, Wall } from './plan.ts';
+import { roomsFollowWalls } from './followRooms.ts';
 import { reportWallChange, reportWallsMeet } from './wallChanges.ts';
 import { wallSegments } from './wallSegments.ts';
 
@@ -188,9 +189,12 @@ export function drawWall(
     return leavesStub
         ? { refused: 'too_close' }
         : {
-              plan: reportWallsMeet(
-                  result,
-                  new Set(added.flatMap((wall) => [wall.start, wall.end])),
+              plan: roomsFollowWalls(
+                  plan,
+                  reportWallsMeet(
+                      result,
+                      new Set(added.flatMap((wall) => [wall.start, wall.end])),
+                  ),
               ),
               start,
               end,

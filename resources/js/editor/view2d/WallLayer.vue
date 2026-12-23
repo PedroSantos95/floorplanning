@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { formatLength } from '@/editor/format';
-import type { Point } from '@/editor/model/geometry';
+import type { Bounds, Point } from '@/editor/model/geometry';
 import {
     boundsOf,
     clipSegment,
@@ -12,14 +12,23 @@ import type { Plan } from '@/editor/model/plan';
 import type { Size, View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
 import { wallOutlines } from '@/editor/model/wallOutlines';
+import { doorSwing } from '@/editor/model/openings';
 import { wallSegments } from '@/editor/model/walls';
 import LengthLabel from '@/editor/view2d/LengthLabel.vue';
 import OpeningShapes from '@/editor/view2d/OpeningShapes.vue';
 
-const { plan, view, size, clicksLengths } = defineProps<{
+const {
+    plan,
+    view,
+    size,
+    avoid = [],
+    clicksLengths,
+} = defineProps<{
     plan: Plan;
     view: View;
     size: Size;
+    /** Where the lengths should not be, in pixels, such as other labels. */
+    avoid?: readonly Bounds[];
     /** The lengths react to the pointer. */
     clicksLengths?: boolean;
 }>();
@@ -40,6 +49,19 @@ const walls = computed(() => {
             .join('L')}Z`,
     }));
 });
+
+/** A length is also hard to read on the leaf of a door. */
+const taken = computed(() => [
+    ...avoid,
+    ...plan.openings.flatMap((opening) => {
+        const swing =
+            opening.type === 'door' ? doorSwing(plan, opening) : undefined;
+        const bounds =
+            swing && boundsOf(swing.area.map((point) => toScreen(view, point)));
+
+        return bounds ? [bounds] : [];
+    }),
+]);
 
 const centre = computed(() => {
     const bounds = boundsOf(plan.vertices);
@@ -115,6 +137,7 @@ const labels = computed(() => {
             v-bind="label"
             :wall-id="clicksLengths ? id : undefined"
             :away="centre && toScreen(view, centre)"
+            :avoid="taken"
             data-test="wall-length"
         />
     </g>

@@ -271,6 +271,54 @@ class SaveHomeTest extends TestCase
         ];
     }
 
+    public function test_room_names_are_stored_with_the_plan(): void
+    {
+        $plan = $this->room();
+        $plan['rooms'] = [$this->roomDetails(), $this->roomDetails(['name' => str_repeat('é', Limits::count('roomName'))])];
+
+        $this->savePlan($plan, 1)->assertOk();
+        $this->assertStored($plan, 2);
+
+        // A plan from before rooms had names can still be saved.
+        unset($plan['rooms']);
+
+        $this->savePlan($plan, 2)->assertOk();
+        $this->assertStored($plan, 3);
+    }
+
+    /**
+     * @param  array<string, mixed>  ...$rooms
+     */
+    #[DataProvider('invalidRooms')]
+    public function test_a_room_name_that_fails_the_check_answers_422_and_is_not_stored(string $error, array ...$rooms): void
+    {
+        $plan = $this->room();
+        $plan['rooms'] = array_map(fn (array $change): array => $this->roomDetails($change), $rooms);
+
+        $this->savePlan($plan, 1)->assertUnprocessable()->assertJsonValidationErrors("plan.rooms.{$error}");
+
+        $this->assertStored(PlanDocument::empty(), 1);
+    }
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public static function invalidRooms(): array
+    {
+        $id = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+
+        return [
+            'empty name' => ['0.name', ['name' => ' ']],
+            'name that is not text' => ['0.name', ['name' => 5]],
+            'name that is too long' => ['0.name', ['name' => str_repeat('a', 61)]],
+            'decimal place' => ['0.x', ['x' => 1.5]],
+            'place outside the plan' => ['0.y', ['y' => 500001]],
+            'id that is not an id' => ['0.id', ['id' => 'kitchen']],
+            'unknown key' => ['0', ['area' => 12]],
+            'repeated id' => ['1.id', ['id' => $id], ['id' => $id]],
+        ];
+    }
+
     public function test_openings_on_a_wall_that_is_refused_do_not_break_the_check(): void
     {
         $plan = $this->room();
@@ -352,6 +400,10 @@ class SaveHomeTest extends TestCase
             'hinge' => 'right',
             'swing' => 'right',
         ]), range(0, Limits::count('openings') - 1));
+        $plan['rooms'] = array_map(
+            fn (int $i): array => $this->roomDetails(['x' => $i, 'name' => str_repeat('é', Limits::count('roomName'))]),
+            range(1, Limits::count('rooms')),
+        );
 
         $this->savePlan($plan, 1)->assertOk();
     }
@@ -362,6 +414,15 @@ class SaveHomeTest extends TestCase
     private function room(): array
     {
         return HomeFactory::plan([[0, 0], [4200, 0], [4200, 3500]], [[0, 1], [1, 2], [2, 0]]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $change
+     * @return array<string, mixed>
+     */
+    private function roomDetails(array $change = []): array
+    {
+        return ['id' => (string) Str::uuid(), 'x' => 3000, 'y' => 1000, 'name' => 'Kitchen', ...$change];
     }
 
     /**

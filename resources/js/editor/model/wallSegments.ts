@@ -2,6 +2,9 @@ import type { Point, Segment } from './geometry.ts';
 import { direction } from './geometry.ts';
 import type { Plan, Vertex, Wall } from './plan.ts';
 
+/** A side of a wall for someone who walks from its start to its end. */
+export type WallSide = 'left' | 'right';
+
 /** Look up corners by id. */
 export function cornersById(plan: Plan): Map<string, Vertex> {
     return new Map(plan.vertices.map((vertex) => [vertex.id, vertex]));

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { placeLabel } from '../../resources/js/editor/view2d/placeLabel.ts';
 import {
     formatLength,
     formatRoundLength,
@@ -20,6 +21,36 @@ import {
     toScreen,
     zoomAt,
 } from '../../resources/js/editor/model/viewport.ts';
+
+await test('a length moves away from a door', () => {
+    const line = {
+        start: { x: 100, y: 200 },
+        end: { x: 500, y: 200 },
+        width: 50,
+        offset: 5,
+    };
+    const door = { minX: 260, minY: 120, maxX: 340, maxY: 195 };
+    const everywhere = { ...door, minX: 0, maxX: 600 };
+
+    assert.deepEqual(placeLabel(line), { x: 300, y: 182 });
+    // Below the line when that is the outside.
+    assert.deepEqual(placeLabel({ ...line, away: { x: 300, y: 0 } }), {
+        x: 300,
+        y: 218,
+    });
+    assert.deepEqual(placeLabel({ ...line, avoid: [door] }), {
+        x: 180,
+        y: 182,
+    });
+    assert.deepEqual(placeLabel({ ...line, avoid: [everywhere] }), {
+        x: 300,
+        y: 218,
+    });
+    assert.deepEqual(
+        placeLabel({ ...line, avoid: [{ ...everywhere, maxY: 400 }] }),
+        { x: 300, y: 182 },
+    );
+});
 
 await test('typed lengths are read as metres or millimetres', () => {
     for (const text of ['4.2', '4,20', '4.2m', '420cm', '4200', '4200 mm']) {

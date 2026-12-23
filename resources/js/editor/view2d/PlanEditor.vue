@@ -8,14 +8,19 @@ import {
     useTemplateRef,
     watch,
 } from 'vue';
+import { formatArea } from '@/editor/format';
 import { isForeignKey } from '@/editor/keyboard';
 import type { Point } from '@/editor/model/geometry';
 import { boundsOf, subtract } from '@/editor/model/geometry';
 import type { HomeSettings } from '@/editor/model/plan';
+import { roomsOf, totalArea } from '@/editor/model/rooms';
 import { toPlan } from '@/editor/model/viewport';
 import type { HomeStore } from '@/editor/store/homeStore';
 import ToolbarButton from '@/editor/ToolbarButton.vue';
 import PlanGrid from '@/editor/view2d/PlanGrid.vue';
+import RoomFloors from '@/editor/view2d/RoomFloors.vue';
+import { labelBounds, roomLabels } from '@/editor/view2d/roomLabels';
+import RoomLabels from '@/editor/view2d/RoomLabels.vue';
 import ScaleBar from '@/editor/view2d/ScaleBar.vue';
 import { SELECT_TOOL, TOOLS, WALL_TOOL } from '@/editor/view2d/tools';
 import type { PlanPointer, ToolDefinition } from '@/editor/view2d/tools/tool';
@@ -31,11 +36,15 @@ const { store, settings } = defineProps<{
 const surface = useTemplateRef<SVGSVGElement>('surface');
 const { plan, canUndo, canRedo } = store;
 
+const rooms = computed(() => roomsOf(plan.value));
+
 const planBounds = () => boundsOf(plan.value.vertices);
 const { view, target, size, pan, zoom, fit, glide } = useViewport(
     surface,
     planBounds,
 );
+
+const labels = computed(() => roomLabels(rooms.value, view.value));
 
 /** The active tool, made anew every time the user picks one. */
 const active = shallowRef(
@@ -112,21 +121,23 @@ function readPointer(event: PointerEvent): PlanPointer {
 
 function readLabel(target: EventTarget | null, box: DOMRect) {
     const label =
-        target instanceof Element && target.closest('[data-length-of]');
+        target instanceof Element &&
+        target.closest('[data-length-of], [data-room-label]');
 
     if (!label) {
         return undefined;
     }
 
+    const wallId = label.getAttribute('data-length-of');
     const { x, y, width, height } = label.getBoundingClientRect();
+    const centre = toPlan(view.value, {
+        x: x + width / 2 - box.left,
+        y: y + height / 2 - box.top,
+    });
 
-    return {
-        wallId: label.getAttribute('data-length-of')!,
-        centre: toPlan(view.value, {
-            x: x + width / 2 - box.left,
-            y: y + height / 2 - box.top,
-        }),
-    };
+    return wallId
+        ? ({ of: 'wall', wallId, centre } as const)
+        : ({ of: 'room', centre } as const);
 }
 
 /** Tell the tool where the pointer is when only the plan or Alt has moved. */
@@ -331,11 +342,17 @@ onBeforeUnmount(() => {
         >
             <template v-if="size.width">
                 <PlanGrid :view="view" :size="size" />
+                <RoomFloors :rooms="rooms" :view="view" />
                 <WallLayer
                     :plan="plan"
                     :view="view"
                     :size="size"
-                    :clicks-lengths="active.definition.clicksLengths"
+                    :avoid="labels.map(labelBounds)"
+                    :clicks-lengths="active.definition.clicksLabels"
+                />
+                <RoomLabels
+                    :labels="labels"
+                    :clickable="active.definition.clicksLabels"
                 />
                 <component
                     :is="active.definition.overlay"
@@ -406,6 +423,14 @@ onBeforeUnmount(() => {
             :class="hint.isProblem ? 'border-destructive text-destructive' : ''"
         >
             {{ hint.text }}
+        </p>
+
+        <p
+            v-if="rooms.length > 0"
+            data-test="total-area"
+            class="pointer-events-none absolute bottom-3 left-3 rounded-md border bg-background px-3 py-1.5 text-sm tabular-nums shadow-sm"
+        >
+            {{ t('editor.total_area', { area: formatArea(totalArea(plan)) }) }}
         </p>
 
         <ScaleBar :scale="view.scale" class="absolute right-3 bottom-3" />

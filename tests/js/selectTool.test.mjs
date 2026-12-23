@@ -253,7 +253,7 @@ await test('Delete removes walls, and a corner only with its walls', () => {
 
 await test('a click on a length asks for a new one', () => {
     const { click, tool, walls, selected } = setUp();
-    const label = { wallId: 'w2', centre: { x: 2100, y: 3700 } };
+    const label = { of: 'wall', wallId: 'w2', centre: { x: 2100, y: 3700 } };
 
     click(310, 470, { label });
     assert.deepEqual(selected(), ['w2']);
@@ -272,6 +272,30 @@ await test('a click on a length asks for a new one', () => {
     assert.equal(tool.hint.value.text, t('editor.wall_not_a_length'));
     assert.equal(tool.setLength('10mm'), false);
     assert.equal(tool.hint.value.text, t('editor.wall_too_short'));
+});
+
+await test('a click on the label of a room asks for its name', () => {
+    const { click, press, tool, plan, history, selected } = setUp();
+    const label = { of: 'room', centre: { x: 2100, y: 1750 } };
+
+    click(300, 100);
+    click(310, 275, { label });
+    assert.deepEqual(selected(), []);
+    assert.equal(tool.namedRoom.value.area, 13_940_000);
+    assert.equal(tool.hint.value.text, t('editor.room_naming'));
+    assert.equal(tool.setRoomName('Kitchen'), true);
+    assert.equal(plan.value.rooms[0].name, 'Kitchen');
+    assert.equal(tool.setRoomName('Kitchen'), true);
+
+    // The name is one step.
+    history.undo();
+    assert.equal(plan.value, ROOM);
+    assert.equal(history.undo(), false);
+    history.redo();
+    assert.equal(plan.value.rooms[0].name, 'Kitchen');
+
+    press(300, 300);
+    assert.equal(tool.namedRoom.value, undefined);
 });
 
 await test('the panel changes every selected wall', () => {

@@ -11,6 +11,8 @@ export type Plan = {
     vertices: Vertex[];
     walls: Wall[];
     openings: Opening[];
+    /** Missing in plans from before rooms had names. */
+    rooms?: RoomDetails[];
 };
 
 /** A corner. Walls that meet here refer to the same vertex. */
@@ -59,6 +61,18 @@ type OnWall = {
     height: number;
     /** From the floor to the bottom of the opening. Always 0 for a door. */
     sill: number;
+};
+
+/**
+ * What the user has said about a room. Rooms themselves are worked out from the
+ * walls in `rooms.ts` and are not stored. A room takes the first entry whose
+ * point lies inside it. `followRooms.ts` keeps the points in their rooms.
+ */
+export type RoomDetails = {
+    id: string;
+    x: number;
+    y: number;
+    name: string;
 };
 
 export type HomeSettings = {

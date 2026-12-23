@@ -5,6 +5,13 @@ export function formatLength(millimetres: number): string {
     return t('editor.metres', { value: (millimetres / 1000).toFixed(2) });
 }
 
+/** Square millimetres as square metres, such as `13.9 m²`. */
+export function formatArea(squareMillimetres: number): string {
+    return t('editor.square_metres', {
+        value: (squareMillimetres / 1_000_000).toFixed(1),
+    });
+}
+
 /** A length as metres, down to the millimetre when it has any. */
 export function formatExactLength(millimetres: number): string {
     return t('editor.metres', {
