@@ -1,0 +1,10 @@
+{
+ "expect": "no parts",
+ "product": {
+  "name": "Made-up",
+  "width": 1000,
+  "depth": 600,
+  "height": 800
+ },
+ "parts": {}
+}

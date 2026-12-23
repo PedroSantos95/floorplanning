@@ -1,0 +1,7 @@
+{
+  "shelf": { "name": "IKEA BILLY bookcase, narrow, dark brown", "width": 400, "depth": 280, "height": 2020, "side": 30 },
+  "table": { "name": "Maine Cottage Inga trestle dining table", "width": 1829, "depth": 1067, "height": 762, "side": 30 },
+  "sofa": { "name": "Ligne Roset Multy sofa bed with arms", "width": 1880, "depth": 1030, "height": 820, "side": -30 },
+  "armchair": { "name": "Munna Soft & Creamy armchair", "width": 820, "depth": 880, "height": 1130, "side": -30 },
+  "chair": { "name": "Carl Hansen CH24 Wishbone chair", "width": 550, "depth": 510, "height": 760, "side": -30 }
+}

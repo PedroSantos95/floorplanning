@@ -1,0 +1,33 @@
+{
+ "expect": "outside the size box on y",
+ "product": {
+  "name": "Made-up",
+  "width": 1000,
+  "depth": 600,
+  "height": 800
+ },
+ "parts": [
+  {
+   "name": "plank",
+   "shape": "box",
+   "size": [
+    900,
+    40,
+    40
+   ],
+   "position": [
+    500,
+    400,
+    300
+   ],
+   "rotation": [
+    0,
+    0,
+    90
+   ],
+   "color": "#b08050",
+   "radius": 0,
+   "points": []
+  }
+ ]
+}

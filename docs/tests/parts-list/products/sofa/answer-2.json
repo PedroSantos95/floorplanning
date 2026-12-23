@@ -1,0 +1,888 @@
+{
+  "product": {
+    "name": "Ligne Roset Multy sofa bed with arms",
+    "width": 1880,
+    "depth": 1030,
+    "height": 820
+  },
+  "parts": [
+    {
+      "name": "back mattress",
+      "shape": "rounded_box",
+      "size": [
+        1660,
+        540,
+        150
+      ],
+      "position": [
+        940,
+        554.7,
+        218
+      ],
+      "rotation": [
+        -17,
+        0,
+        0
+      ],
+      "color": "#c00c25",
+      "radius": 60,
+      "points": []
+    },
+    {
+      "name": "back mattress soft crown",
+      "shape": "sphere",
+      "size": [
+        1480,
+        420,
+        60
+      ],
+      "position": [
+        940,
+        590,
+        282
+      ],
+      "rotation": [
+        -17,
+        0,
+        0
+      ],
+      "color": "#c00c25",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "cover fold over back top",
+      "shape": "rounded_box",
+      "size": [
+        1664,
+        90,
+        190
+      ],
+      "position": [
+        940,
+        759,
+        94.1
+      ],
+      "rotation": [
+        -17,
+        0,
+        0
+      ],
+      "color": "#b80b23",
+      "radius": 40,
+      "points": []
+    },
+    {
+      "name": "back frame panel",
+      "shape": "rounded_box",
+      "size": [
+        1630,
+        610,
+        70
+      ],
+      "position": [
+        940,
+        495,
+        127
+      ],
+      "rotation": [
+        -17,
+        0,
+        0
+      ],
+      "color": "#ab0a20",
+      "radius": 30,
+      "points": []
+    },
+    {
+      "name": "seat mattress",
+      "shape": "rounded_box",
+      "size": [
+        1664,
+        222,
+        822
+      ],
+      "position": [
+        940,
+        327,
+        601
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#c00c25",
+      "radius": 75,
+      "points": []
+    },
+    {
+      "name": "seat soft crown",
+      "shape": "sphere",
+      "size": [
+        1500,
+        50,
+        640
+      ],
+      "position": [
+        940,
+        434,
+        640
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#c00c25",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left mattress side fold",
+      "shape": "tube",
+      "size": [
+        16,
+        16,
+        560
+      ],
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#8c0819",
+      "radius": 7,
+      "points": [
+        [
+          111,
+          330,
+          300
+        ],
+        [
+          109,
+          318,
+          480
+        ],
+        [
+          109,
+          322,
+          700
+        ],
+        [
+          112,
+          308,
+          900
+        ]
+      ]
+    },
+    {
+      "name": "right mattress side fold",
+      "shape": "tube",
+      "size": [
+        16,
+        16,
+        560
+      ],
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#8c0819",
+      "radius": 7,
+      "points": [
+        [
+          1769,
+          330,
+          300
+        ],
+        [
+          1771,
+          318,
+          480
+        ],
+        [
+          1771,
+          322,
+          700
+        ],
+        [
+          1768,
+          308,
+          900
+        ]
+      ]
+    },
+    {
+      "name": "shadow gap under mattress",
+      "shape": "box",
+      "size": [
+        1570,
+        30,
+        770
+      ],
+      "position": [
+        940,
+        220,
+        600
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5c0714",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "front base bolster",
+      "shape": "rounded_box",
+      "size": [
+        1670,
+        125,
+        140
+      ],
+      "position": [
+        940,
+        156,
+        960
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#c00c25",
+      "radius": 58,
+      "points": []
+    },
+    {
+      "name": "base left front side",
+      "shape": "rounded_box",
+      "size": [
+        115,
+        120,
+        330
+      ],
+      "position": [
+        163,
+        156,
+        815
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b80b23",
+      "radius": 50,
+      "points": []
+    },
+    {
+      "name": "base right front side",
+      "shape": "rounded_box",
+      "size": [
+        115,
+        120,
+        330
+      ],
+      "position": [
+        1717,
+        156,
+        815
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b80b23",
+      "radius": 50,
+      "points": []
+    },
+    {
+      "name": "base left rear side",
+      "shape": "rounded_box",
+      "size": [
+        115,
+        120,
+        470
+      ],
+      "position": [
+        163,
+        156,
+        405
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b80b23",
+      "radius": 50,
+      "points": []
+    },
+    {
+      "name": "base right rear side",
+      "shape": "rounded_box",
+      "size": [
+        115,
+        120,
+        470
+      ],
+      "position": [
+        1717,
+        156,
+        405
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b80b23",
+      "radius": 50,
+      "points": []
+    },
+    {
+      "name": "rear base rail",
+      "shape": "rounded_box",
+      "size": [
+        1650,
+        120,
+        110
+      ],
+      "position": [
+        940,
+        156,
+        225
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#ab0a20",
+      "radius": 50,
+      "points": []
+    },
+    {
+      "name": "base platform",
+      "shape": "box",
+      "size": [
+        1540,
+        90,
+        740
+      ],
+      "position": [
+        940,
+        157,
+        580
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#900819",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left armrest",
+      "shape": "rounded_box",
+      "size": [
+        250,
+        135,
+        650
+      ],
+      "position": [
+        125,
+        530,
+        590
+      ],
+      "rotation": [
+        6,
+        0,
+        0
+      ],
+      "color": "#c50e28",
+      "radius": 45,
+      "points": []
+    },
+    {
+      "name": "right armrest",
+      "shape": "rounded_box",
+      "size": [
+        250,
+        135,
+        650
+      ],
+      "position": [
+        1755,
+        530,
+        590
+      ],
+      "rotation": [
+        6,
+        0,
+        0
+      ],
+      "color": "#c50e28",
+      "radius": 45,
+      "points": []
+    },
+    {
+      "name": "left arm post",
+      "shape": "cylinder",
+      "size": [
+        60,
+        482,
+        60
+      ],
+      "position": [
+        74,
+        249,
+        625
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b9b8b3",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right arm post",
+      "shape": "cylinder",
+      "size": [
+        60,
+        482,
+        60
+      ],
+      "position": [
+        1806,
+        249,
+        625
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b9b8b3",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left post foot",
+      "shape": "cylinder",
+      "size": [
+        63,
+        10,
+        63
+      ],
+      "position": [
+        74,
+        5,
+        625
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#33312f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right post foot",
+      "shape": "cylinder",
+      "size": [
+        63,
+        10,
+        63
+      ],
+      "position": [
+        1806,
+        5,
+        625
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#33312f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left post bracket",
+      "shape": "box",
+      "size": [
+        110,
+        28,
+        40
+      ],
+      "position": [
+        125,
+        92,
+        625
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#a9a9a6",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right post bracket",
+      "shape": "box",
+      "size": [
+        110,
+        28,
+        40
+      ],
+      "position": [
+        1755,
+        92,
+        625
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#a9a9a6",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left steel rail",
+      "shape": "box",
+      "size": [
+        35,
+        24,
+        690
+      ],
+      "position": [
+        165,
+        92,
+        570
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#a9a9a6",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right steel rail",
+      "shape": "box",
+      "size": [
+        35,
+        24,
+        690
+      ],
+      "position": [
+        1715,
+        92,
+        570
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#a9a9a6",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left front leg",
+      "shape": "cylinder",
+      "size": [
+        64,
+        120,
+        64
+      ],
+      "position": [
+        325,
+        68,
+        935
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b9b8b3",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right front leg",
+      "shape": "cylinder",
+      "size": [
+        64,
+        120,
+        64
+      ],
+      "position": [
+        1555,
+        68,
+        935
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b9b8b3",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left corner leg",
+      "shape": "cylinder",
+      "size": [
+        64,
+        120,
+        64
+      ],
+      "position": [
+        165,
+        68,
+        890
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b9b8b3",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right corner leg",
+      "shape": "cylinder",
+      "size": [
+        64,
+        120,
+        64
+      ],
+      "position": [
+        1715,
+        68,
+        890
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b9b8b3",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left rear leg",
+      "shape": "cylinder",
+      "size": [
+        64,
+        120,
+        64
+      ],
+      "position": [
+        165,
+        68,
+        250
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b9b8b3",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right rear leg",
+      "shape": "cylinder",
+      "size": [
+        64,
+        120,
+        64
+      ],
+      "position": [
+        1715,
+        68,
+        250
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#b9b8b3",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left front leg foot",
+      "shape": "cylinder",
+      "size": [
+        67,
+        10,
+        67
+      ],
+      "position": [
+        325,
+        5,
+        935
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#33312f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right front leg foot",
+      "shape": "cylinder",
+      "size": [
+        67,
+        10,
+        67
+      ],
+      "position": [
+        1555,
+        5,
+        935
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#33312f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left corner leg foot",
+      "shape": "cylinder",
+      "size": [
+        67,
+        10,
+        67
+      ],
+      "position": [
+        165,
+        5,
+        890
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#33312f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right corner leg foot",
+      "shape": "cylinder",
+      "size": [
+        67,
+        10,
+        67
+      ],
+      "position": [
+        1715,
+        5,
+        890
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#33312f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "left rear leg foot",
+      "shape": "cylinder",
+      "size": [
+        67,
+        10,
+        67
+      ],
+      "position": [
+        165,
+        5,
+        250
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#33312f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right rear leg foot",
+      "shape": "cylinder",
+      "size": [
+        67,
+        10,
+        67
+      ],
+      "position": [
+        1715,
+        5,
+        250
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#33312f",
+      "radius": 0,
+      "points": []
+    }
+  ]
+}

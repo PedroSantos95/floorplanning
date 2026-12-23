@@ -1,0 +1,252 @@
+{
+  "product": {
+    "name": "IKEA BILLY bookcase, narrow, dark brown",
+    "width": 400,
+    "depth": 280,
+    "height": 2020
+  },
+  "parts": [
+    {
+      "name": "left side panel",
+      "shape": "box",
+      "size": [
+        18,
+        2020,
+        280
+      ],
+      "position": [
+        9,
+        1010,
+        140
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5a3428",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "right side panel",
+      "shape": "box",
+      "size": [
+        18,
+        2020,
+        280
+      ],
+      "position": [
+        391,
+        1010,
+        140
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5a3428",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "back panel",
+      "shape": "box",
+      "size": [
+        364,
+        1940,
+        4
+      ],
+      "position": [
+        200,
+        1050,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#66402e",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "top panel",
+      "shape": "box",
+      "size": [
+        364,
+        18,
+        274
+      ],
+      "position": [
+        200,
+        2011,
+        141
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#5d372a",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "shelf 1 (upper)",
+      "shape": "box",
+      "size": [
+        364,
+        18,
+        272
+      ],
+      "position": [
+        200,
+        1664,
+        140
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#65402f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "shelf 2",
+      "shape": "box",
+      "size": [
+        364,
+        18,
+        272
+      ],
+      "position": [
+        200,
+        1339,
+        140
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#65402f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "shelf 3",
+      "shape": "box",
+      "size": [
+        364,
+        18,
+        272
+      ],
+      "position": [
+        200,
+        1027,
+        140
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#65402f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "shelf 4",
+      "shape": "box",
+      "size": [
+        364,
+        18,
+        272
+      ],
+      "position": [
+        200,
+        708,
+        140
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#65402f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "shelf 5 (lower)",
+      "shape": "box",
+      "size": [
+        364,
+        18,
+        272
+      ],
+      "position": [
+        200,
+        395,
+        140
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#65402f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "bottom shelf",
+      "shape": "box",
+      "size": [
+        364,
+        18,
+        274
+      ],
+      "position": [
+        200,
+        89,
+        141
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#65402f",
+      "radius": 0,
+      "points": []
+    },
+    {
+      "name": "plinth",
+      "shape": "box",
+      "size": [
+        364,
+        80,
+        16
+      ],
+      "position": [
+        200,
+        40,
+        266
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "color": "#55301f",
+      "radius": 0,
+      "points": []
+    }
+  ]
+}

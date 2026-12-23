@@ -1,0 +1,55 @@
+{
+ "expect": "outside the size box on x",
+ "product": {
+  "name": "Made-up",
+  "width": 1000,
+  "depth": 600,
+  "height": 800
+ },
+ "parts": [
+  {
+   "name": "box",
+   "shape": "box",
+   "size": [
+    1000,
+    40,
+    600
+   ],
+   "position": [
+    500,
+    20,
+    300
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "color": "#b08050",
+   "radius": 0,
+   "points": []
+  },
+  {
+   "name": "arm",
+   "shape": "box",
+   "size": [
+    200,
+    100,
+    100
+   ],
+   "position": [
+    1000,
+    300,
+    300
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "color": "#b08050",
+   "radius": 0,
+   "points": []
+  }
+ ]
+}

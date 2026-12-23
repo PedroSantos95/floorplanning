@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Parts-list viewer</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; background: #f1f1ef; color: #222 }
+  header { padding: 10px 14px; display: flex; gap: 16px; align-items: center }
+  #status { white-space: pre-wrap }
+  #status.bad { color: #b00020 }
+  canvas { display: block; margin: auto }
+</style>
+<header>
+  <label>Answer file <input id="file" type="file" accept="application/json,.json"></label>
+  <span id="status">Choose an answer file. Drag to turn the model.</span>
+</header>
+<canvas id="view" width="768" height="768"></canvas>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+
+// An answer is data. Shape names map to the fixed builders below; nothing in it is ever run.
+const MAX_PARTS = 60
+const KEYS = ['name', 'shape', 'size', 'position', 'rotation', 'color', 'radius', 'points']
+const LIMIT = 10000 // mm, far above any furniture
+
+const builders = {
+  box: ({ size }) => new THREE.BoxGeometry(...size),
+  rounded_box: ({ size, radius }) =>
+    new RoundedBoxGeometry(...size, 5, Math.max(0.1, Math.min(radius, Math.min(...size) / 2 - 0.01))),
+  cylinder: ({ size }) => new THREE.CylinderGeometry(0.5, 0.5, 1, 40).scale(...size),
+  cone: ({ size, radius }) => new THREE.CylinderGeometry(radius / size[0], 0.5, 1, 40).scale(...size),
+  sphere: ({ size }) => new THREE.SphereGeometry(0.5, 40, 24).scale(...size),
+  lathe: ({ points }) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), 48),
+  tube: ({ points, radius }) => {
+    const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal')
+    const tube = new THREE.TubeGeometry(path, points.length === 2 ? 1 : points.length * 10, radius, 14)
+    return tube
+  },
+  extrude: ({ size, points }) =>
+    new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), {
+      depth: size[2], bevelEnabled: false,
+    }).translate(0, 0, -size[2] / 2),
+}
+
+function check(part, at) {
+  const fail = (why) => { throw new Error(`part ${at}: ${why}`) }
+  const number = (n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= LIMIT
+  const numbers = (list, length) => Array.isArray(list) && list.length === length && list.every(number)
+  if (!part || typeof part !== 'object' || Array.isArray(part)) fail('not an object')
+  for (const key of Object.keys(part)) if (!KEYS.includes(key)) fail(`unknown field ${key.slice(0, 40)}`)
+  if (typeof part.name !== 'string' || part.name.length > 120) fail('bad name')
+  if (!Object.hasOwn(builders, part.shape)) fail('unknown shape')
+  for (const key of ['size', 'position', 'rotation']) if (!numbers(part[key], 3)) fail(`bad ${key}`)
+  if (typeof part.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(part.color)) fail('bad color')
+  if (!number(part.radius) || part.radius < 0) fail('bad radius')
+  if (!Array.isArray(part.points) || part.points.length > 64) fail('bad points')
+  const usesPoints = { lathe: [2, 2], tube: [2, 3], extrude: [3, 2] }[part.shape]
+  if (usesPoints) {
+    const [least, length] = usesPoints
+    if (part.points.length < least || !part.points.every((p) => numbers(p, length))) fail('bad points')
+  }
+  if (part.shape === 'tube' && part.radius <= 0) fail('tube without radius')
+  if (part.shape === 'lathe' && part.points.some(([r]) => r < 0)) fail('negative lathe radius')
+  if (part.shape === 'extrude' && part.size[2] <= 0) fail('bad size')
+  if (!usesPoints && part.size.some((n) => n <= 0)) fail('bad size')
+}
+
+// Returns the built group, or throws with the reason the answer is refused.
+function build({ product, parts }) {
+  const box = [product.width, product.height, product.depth]
+  if (!box.every((n) => Number.isFinite(n) && n > 0 && n <= LIMIT)) throw new Error('bad product size')
+  if (!Array.isArray(parts) || !parts.length) throw new Error('no parts')
+  if (parts.length > MAX_PARTS) throw new Error(`${parts.length} parts, more than ${MAX_PARTS}`)
+  const group = new THREE.Group()
+  const extent = new THREE.Box3()
+  parts.forEach((part, at) => {
+    check(part, at)
+    const mesh = new THREE.Mesh(builders[part.shape](part), new THREE.MeshStandardMaterial({
+      color: part.color, roughness: 0.8, side: ['lathe', 'tube'].includes(part.shape) ? THREE.DoubleSide : THREE.FrontSide,
+    }))
+    mesh.position.set(...part.position)
+    mesh.rotation.set(...part.rotation.map(THREE.MathUtils.degToRad))
+    mesh.castShadow = mesh.receiveShadow = true
+    const bounds = new THREE.Box3().setFromObject(mesh, true)
+    ;['x', 'y', 'z'].forEach((axis, i) => {
+      const slack = Math.max(5, box[i] * 0.01)
+      const over = Math.max(-bounds.min[axis], bounds.max[axis] - box[i])
+      if (!(over <= slack)) throw new Error(`part ${at} (${part.name}) is ${Math.round(over)} mm outside the size box on ${axis}`)
+    })
+    extent.union(bounds)
+    group.add(mesh)
+  })
+  const size = extent.getSize(new THREE.Vector3())
+  return { group, report: { parts: parts.length, width: Math.round(size.x), depth: Math.round(size.z), height: Math.round(size.y) } }
+}
+
+const canvas = document.getElementById('view')
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
+renderer.shadowMap.enabled = true
+const camera = new THREE.PerspectiveCamera(28, 1, 1, 100000)
+const controls = new OrbitControls(camera, canvas)
+let scene
+
+// `side` is the angle in degrees from straight ahead: positive looks from the right.
+function show(data, side = 30, up = 15) {
+  scene = null
+  renderer.setClearColor('#f1f1ef')
+  renderer.clear()
+  const { group, report } = build(data)
+  const { width: w, height: h, depth: d } = data.product
+  const reach = Math.hypot(w, h, d) / 2
+  const middle = new THREE.Vector3(w / 2, h / 2, d / 2)
+  const next = new THREE.Scene()
+  next.background = new THREE.Color('#f1f1ef')
+  next.add(group, new THREE.HemisphereLight('#ffffff', '#b9b4ac', 2.2))
+  const sun = new THREE.DirectionalLight('#ffffff', 2)
+  sun.position.copy(middle).add(new THREE.Vector3(-1, 2, 1.6).multiplyScalar(reach * 1.5))
+  sun.target.position.copy(middle)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.normalBias = reach / 300
+  Object.assign(sun.shadow.camera, { left: -reach * 1.5, right: reach * 1.5, top: reach * 1.5, bottom: -reach * 1.5, near: 1, far: reach * 10 })
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(reach * 40, reach * 40), new THREE.ShadowMaterial({ opacity: 0.22 }))
+  floor.rotation.x = -Math.PI / 2
+  floor.position.y = -1
+  floor.receiveShadow = true
+  next.add(sun, sun.target, floor)
+  const [a, b] = [side, up].map(THREE.MathUtils.degToRad)
+  camera.position.copy(middle).add(new THREE.Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(reach * 4.3))
+  controls.target.copy(middle)
+  controls.update()
+  scene = next
+  renderer.render(scene, camera)
+  return report
+}
+controls.addEventListener('change', () => scene && renderer.render(scene, camera))
+
+const status = document.getElementById('status')
+window.showAnswer = (data, side, up) => {
+  let result
+  try {
+    result = { ok: true, ...show(data, side, up) }
+    status.textContent = `${data.product.name}: ${result.parts} parts, ${result.width} × ${result.depth} × ${result.height} mm (w × d × h)`
+  } catch (error) {
+    result = { ok: false, reason: error.message }
+    status.textContent = `Refused: ${error.message}`
+  }
+  status.className = result.ok ? '' : 'bad'
+  return result
+}
+document.getElementById('file').addEventListener('change', async ({ target }) => {
+  try { window.showAnswer(JSON.parse(await target.files[0].text())) }
+  catch { window.showAnswer({ product: {}, parts: [] }) }
+})
+window.ready = true
+</script>
+</html>

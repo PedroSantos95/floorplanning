@@ -1,0 +1,121 @@
+[
+  {
+    "n": 1,
+    "product": "shelf",
+    "round": 1,
+    "startedAt": "2026-12-23T19:13:45.544Z",
+    "outcome": "answered",
+    "seconds": 10.4,
+    "parts": 11,
+    "turns": 3,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "usage": {
+      "input": 11207,
+      "output": 1140
+    }
+  },
+  {
+    "n": 2,
+    "product": "table",
+    "round": 1,
+    "startedAt": "2026-12-23T19:14:01.366Z",
+    "outcome": "answered",
+    "seconds": 24.4,
+    "parts": 20,
+    "turns": 3,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "usage": {
+      "input": 11121,
+      "output": 2957
+    }
+  },
+  {
+    "n": 3,
+    "product": "sofa",
+    "round": 1,
+    "startedAt": "2026-12-23T19:14:01.387Z",
+    "outcome": "answered",
+    "seconds": 37,
+    "parts": 34,
+    "turns": 3,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "usage": {
+      "input": 11332,
+      "output": 4352
+    }
+  },
+  {
+    "n": 4,
+    "product": "armchair",
+    "round": 1,
+    "startedAt": "2026-12-23T19:14:01.398Z",
+    "outcome": "answered",
+    "seconds": 60.2,
+    "parts": 49,
+    "turns": 3,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "usage": {
+      "input": 11378,
+      "output": 7566
+    }
+  },
+  {
+    "n": 5,
+    "product": "chair",
+    "round": 1,
+    "startedAt": "2026-12-23T19:14:01.411Z",
+    "outcome": "answered",
+    "seconds": 52.2,
+    "parts": 27,
+    "turns": 3,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "usage": {
+      "input": 11379,
+      "output": 5884
+    }
+  },
+  {
+    "n": 6,
+    "product": "armchair",
+    "round": 2,
+    "startedAt": "2026-12-23T19:15:12.366Z",
+    "outcome": "answered",
+    "seconds": 98.5,
+    "parts": 51,
+    "turns": 4,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "usage": {
+      "input": 22167,
+      "output": 11667
+    }
+  },
+  {
+    "n": 7,
+    "product": "sofa",
+    "round": 2,
+    "startedAt": "2026-12-23T19:15:12.422Z",
+    "outcome": "answered",
+    "seconds": 53.6,
+    "parts": 38,
+    "turns": 4,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "usage": {
+      "input": 17463,
+      "output": 6228
+    }
+  }
+]

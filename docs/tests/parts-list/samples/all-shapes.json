@@ -1,0 +1,276 @@
+{
+ "expect": "ok",
+ "product": {
+  "name": "Made-up",
+  "width": 1000,
+  "depth": 600,
+  "height": 800
+ },
+ "parts": [
+  {
+   "name": "box",
+   "shape": "box",
+   "size": [
+    1000,
+    40,
+    600
+   ],
+   "position": [
+    500,
+    20,
+    300
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "color": "#b08050",
+   "radius": 0,
+   "points": []
+  },
+  {
+   "name": "cushion",
+   "shape": "rounded_box",
+   "size": [
+    250,
+    120,
+    250
+   ],
+   "position": [
+    150,
+    100,
+    450
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "color": "#4466aa",
+   "radius": 40,
+   "points": []
+  },
+  {
+   "name": "cylinder",
+   "shape": "cylinder",
+   "size": [
+    100,
+    300,
+    100
+   ],
+   "position": [
+    400,
+    190,
+    450
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "color": "#aa4444",
+   "radius": 0,
+   "points": []
+  },
+  {
+   "name": "leg",
+   "shape": "cone",
+   "size": [
+    120,
+    300,
+    120
+   ],
+   "position": [
+    600,
+    190,
+    450
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "color": "#44aa66",
+   "radius": 20,
+   "points": []
+  },
+  {
+   "name": "sphere",
+   "shape": "sphere",
+   "size": [
+    150,
+    150,
+    150
+   ],
+   "position": [
+    800,
+    115,
+    450
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "color": "#ddaa22",
+   "radius": 0,
+   "points": []
+  },
+  {
+   "name": "lamp",
+   "shape": "lathe",
+   "size": [
+    200,
+    300,
+    200
+   ],
+   "position": [
+    200,
+    40,
+    150
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "color": "#8844aa",
+   "radius": 0,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     80,
+     0
+    ],
+    [
+     20,
+     60
+    ],
+    [
+     20,
+     200
+    ],
+    [
+     100,
+     300
+    ]
+   ]
+  },
+  {
+   "name": "arc",
+   "shape": "tube",
+   "size": [
+    400,
+    760,
+    40
+   ],
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "color": "#222222",
+   "radius": 15,
+   "points": [
+    [
+     450,
+     40,
+     150
+    ],
+    [
+     450,
+     600,
+     150
+    ],
+    [
+     600,
+     785,
+     150
+    ],
+    [
+     850,
+     600,
+     150
+    ]
+   ]
+  },
+  {
+   "name": "outline",
+   "shape": "extrude",
+   "size": [
+    200,
+    200,
+    40
+   ],
+   "position": [
+    700,
+    40,
+    150
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "color": "#33aaaa",
+   "radius": 0,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     200,
+     0
+    ],
+    [
+     200,
+     60
+    ],
+    [
+     60,
+     60
+    ],
+    [
+     60,
+     200
+    ],
+    [
+     0,
+     200
+    ]
+   ]
+  },
+  {
+   "name": "tilted",
+   "shape": "box",
+   "size": [
+    40,
+    300,
+    40
+   ],
+   "position": [
+    930,
+    250,
+    150
+   ],
+   "rotation": [
+    0,
+    0,
+    15
+   ],
+   "color": "#b08050",
+   "radius": 0,
+   "points": []
+  }
+ ]
+}
