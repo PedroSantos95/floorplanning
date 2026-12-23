@@ -86,7 +86,8 @@ class ManageHomesTest extends TestCase
                 ->where('home.plan', $home->plan)
                 ->has('home.plan.walls', 4)
                 ->where('home.planVersion', 1)
-                ->where('home.settings', ['wallThickness' => 100, 'wallHeight' => 2500])
+                ->where('home.settings', ['wallThickness' => 100, 'wallHeight' => 2500, 'walkwayWidth' => 600])
+                ->where('home.settingsVersion', 1)
                 ->where('variant.name', 'Main')
                 ->where('variant.items', [])
                 ->where('variant.itemsVersion', 1));

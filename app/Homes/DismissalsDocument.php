@@ -14,7 +14,14 @@ use Illuminate\Support\Str;
 final class DismissalsDocument implements HomeDocument
 {
     /** The same list as `WarningKind` in the editor. */
-    public const array KINDS = ['item_overlaps_wall', 'items_overlap'];
+    public const array KINDS = [
+        'item_overlaps_wall',
+        'items_overlap',
+        'item_blocks_door',
+        'room_has_no_door',
+        'room_cannot_be_entered',
+        'floor_cannot_be_reached',
+    ];
 
     /** The lengths of a place, with their limits. */
     private const array LENGTHS = [
@@ -46,10 +53,12 @@ final class DismissalsDocument implements HomeDocument
         // known to be short.
         return [
             'dismissals' => [
-                '' => ['array:kind,ids,places'],
+                '' => ['array:kind,ids,places,state'],
                 'kind' => ['required', 'string', 'in:'.implode(',', self::KINDS)],
                 'ids' => ['required', 'list', "max:{$most}"],
                 'places' => ['present', 'list', "max:{$most}"],
+                // A short code made in the browser, for a kind that has one.
+                'state' => ['sometimes', 'string', 'regex:/^[0-9a-z]{1,16}$/D'],
             ],
         ];
     }

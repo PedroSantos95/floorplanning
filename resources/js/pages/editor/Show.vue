@@ -25,6 +25,7 @@ import type { LibraryModel } from '@/editor/model/library';
 import type { Home, Plan } from '@/editor/model/plan';
 import type { WalkSettings } from '@/editor/model/walkSettings';
 import type { Warning } from '@/editor/model/warnings';
+import { segmentOf } from '@/editor/model/wallSegments';
 import ProductPanel from '@/editor/ProductPanel.vue';
 import SaveIndicator from '@/editor/SaveIndicator.vue';
 import SaveProblemAlert from '@/editor/SaveProblemAlert.vue';
@@ -133,6 +134,9 @@ const openWarnings = computed(() => store.fitChecks.warnings.value.length);
 /** Belongs to the browser and not to the home, like the shadows. */
 const showsWarnings = useLocalStorage('editor.warnings', true);
 
+/** Shade which floor a person can get to. */
+const showsReach = useLocalStorage('editor.reach', false);
+
 const modelNames = new Map(props.library.map(({ id, name }) => [id, name]));
 
 function itemName(id: string): string {
@@ -144,14 +148,24 @@ function itemName(id: string): string {
 }
 
 /** Select what a warning is about and bring it in view. */
-async function showWarning({ about, area }: Warning) {
+async function showWarning({ about, area, isFloor }: Warning) {
     const ids = new Set(about.map(({ id }) => id));
+    const { plan } = store;
     const bounds = boundsOf([
         ...store.items.value
             .filter(({ id }) => ids.has(id))
             .flatMap((item) => footprintOf(item)),
+        ...plan.value.walls
+            .filter(({ id }) => ids.has(id))
+            .flatMap(({ id }) => {
+                const segment = segmentOf(plan.value, id);
+
+                return segment ? [segment.start, segment.end] : [];
+            }),
         ...area.flat(),
     ]);
+
+    showsReach.value ||= isFloor ?? false;
 
     // Only the plan shows where it is.
     if (!shows2D.value) {
@@ -290,6 +304,7 @@ function reload() {
             <FitChecksPanel
                 v-if="panel === 'fit'"
                 v-model:shows-on-plan="showsWarnings"
+                v-model:shows-reach="showsReach"
                 :store="store"
                 :item-name="itemName"
                 class="w-72 shrink-0"
@@ -306,6 +321,7 @@ function reload() {
                 :library-drags="libraryDrags"
                 :visible="shows2D"
                 :shows-warnings="showsWarnings"
+                :shows-reach="showsReach"
                 class="min-w-0 flex-1"
             />
             <div

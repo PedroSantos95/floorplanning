@@ -170,7 +170,7 @@ export function verticalRange(
 }
 
 /** It lies on the floor under everything else and is in nobody's way. */
-function isRug(item: Item): boolean {
+export function isRug(item: Item): boolean {
     return item.mount === 'floor' && isFlat(item);
 }
 

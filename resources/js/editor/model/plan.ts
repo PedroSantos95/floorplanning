@@ -99,11 +99,17 @@ export type SunSettings = {
     timeMinutes?: number;
 };
 
+/**
+ * The settings of a home, with the defaults filled in. The server checks them in
+ * `app/Homes/SettingsDocument.php`. Change both together.
+ */
 export type HomeSettings = {
     /** Thickness of a new wall. */
     wallThickness: number;
     /** Height of a new wall. */
     wallHeight: number;
+    /** A person needs a gap at least this wide to walk through. */
+    walkwayWidth: number;
 };
 
 /** A home as the server sends it to the editor. */
@@ -113,5 +119,6 @@ export type Home = {
     plan: Plan;
     planVersion: number;
     settings: HomeSettings;
+    settingsVersion: number;
     planImage: StoredPlanImage | null;
 };

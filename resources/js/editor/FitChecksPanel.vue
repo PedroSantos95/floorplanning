@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { CircleCheck, TriangleAlert, X } from '@lucide/vue';
-import { computed, useId } from 'vue';
+import { computed, shallowRef, useId } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { formatCentimetres } from '@/editor/format';
+import MeasureField from '@/editor/MeasureField.vue';
+import { parseOpeningSize } from '@/editor/model/length';
+import limits from '@/editor/model/limits.json';
 import type { Warning } from '@/editor/model/warnings';
 import { warningKey } from '@/editor/model/warnings';
 import type { HomeStore } from '@/editor/store/homeStore';
@@ -17,6 +21,7 @@ const { store, itemName } = defineProps<{
 }>();
 
 const showsOnPlan = defineModel<boolean>('showsOnPlan', { required: true });
+const showsReach = defineModel<boolean>('showsReach', { required: true });
 
 const emit = defineEmits<{
     close: [];
@@ -25,6 +30,19 @@ const emit = defineEmits<{
 }>();
 
 const id = useId();
+
+/** The typed text is not a width that is allowed. */
+const isWrongWidth = shallowRef(false);
+
+function setWalkwayWidth(text: string): boolean {
+    const width = parseOpeningSize(text);
+    const isUsed =
+        width !== undefined && store.fitChecks.setWalkwayWidth(width);
+
+    isWrongWidth.value = !isUsed;
+
+    return isUsed;
+}
 
 const warnings = computed(() =>
     store.fitChecks.warnings.value.map((warning) => ({
@@ -40,7 +58,7 @@ const warnings = computed(() =>
         data-test="fit-panel"
         :aria-label="t('fit.title')"
         class="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-background"
-        @keydown.esc="emit('close')"
+        @keydown.esc="$event.defaultPrevented || emit('close')"
     >
         <div class="flex items-center justify-between py-2 pr-2 pl-4">
             <h2 class="font-medium">{{ t('fit.title') }}</h2>
@@ -57,13 +75,77 @@ const warnings = computed(() =>
             </Button>
         </div>
 
-        <div class="flex items-center gap-2 border-b px-4 pb-3">
-            <Checkbox
-                :id="`${id}-shows`"
-                v-model="showsOnPlan"
-                data-test="fit-show"
-            />
-            <Label :for="`${id}-shows`">{{ t('fit.show_on_plan') }}</Label>
+        <div class="grid gap-3 border-b px-4 pb-3 text-sm">
+            <div class="flex items-center gap-2">
+                <Checkbox
+                    :id="`${id}-shows`"
+                    v-model="showsOnPlan"
+                    data-test="fit-show"
+                />
+                <Label :for="`${id}-shows`">{{ t('fit.show_on_plan') }}</Label>
+            </div>
+            <div class="flex items-center gap-2">
+                <Checkbox
+                    :id="`${id}-reach`"
+                    v-model="showsReach"
+                    data-test="fit-reach"
+                />
+                <Label :for="`${id}-reach`">{{ t('fit.show_reach') }}</Label>
+            </div>
+            <ul
+                v-if="showsReach"
+                data-test="fit-reach-legend"
+                class="flex gap-4 text-xs text-muted-foreground"
+            >
+                <li class="flex items-center gap-1.5">
+                    <span class="size-3 rounded-xs bg-emerald-500/40" />
+                    {{ t('fit.reached') }}
+                </li>
+                <li class="flex items-center gap-1.5">
+                    <span
+                        class="size-3 rounded-xs bg-rose-600/20 bg-[repeating-linear-gradient(135deg,var(--color-rose-600)_0_1.5px,transparent_1.5px_4px)]"
+                    />
+                    {{ t('fit.unreached') }}
+                </li>
+            </ul>
+            <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
+                <Label :for="`${id}-width`">{{ t('fit.walkway') }}</Label>
+                <MeasureField
+                    :id="`${id}-width`"
+                    :value="
+                        formatCentimetres(store.settings.value.walkwayWidth)
+                    "
+                    :apply="setWalkwayWidth"
+                    :aria-describedby="`${id}-width-hint`"
+                    data-test="fit-walkway"
+                    @done="isWrongWidth = false"
+                    @left="isWrongWidth = false"
+                />
+                <p
+                    :id="`${id}-width-hint`"
+                    :role="isWrongWidth ? 'alert' : undefined"
+                    data-test="fit-walkway-hint"
+                    class="col-span-2 text-xs"
+                    :class="
+                        isWrongWidth
+                            ? 'text-destructive'
+                            : 'text-muted-foreground'
+                    "
+                >
+                    {{
+                        isWrongWidth
+                            ? t('fit.not_a_walkway', {
+                                  min: formatCentimetres(
+                                      limits.walkwayWidth.min,
+                                  ),
+                                  max: formatCentimetres(
+                                      limits.walkwayWidth.max,
+                                  ),
+                              })
+                            : t('fit.walkway_hint')
+                    }}
+                </p>
+            </div>
         </div>
 
         <p

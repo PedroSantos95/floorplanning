@@ -40,6 +40,7 @@ import PlanImageLayer from '@/editor/view2d/PlanImageLayer.vue';
 import RoomFloors from '@/editor/view2d/RoomFloors.vue';
 import { labelBounds, roomLabels } from '@/editor/view2d/roomLabels';
 import RoomLabels from '@/editor/view2d/RoomLabels.vue';
+import ReachLayer from '@/editor/view2d/ReachLayer.vue';
 import ScaleBar from '@/editor/view2d/ScaleBar.vue';
 import SnapMarker from '@/editor/view2d/SnapMarker.vue';
 import {
@@ -64,6 +65,7 @@ const {
     libraryDrags,
     visible = true,
     showsWarnings = true,
+    showsReach = false,
 } = defineProps<{
     store: HomeStore;
     settings: HomeSettings;
@@ -75,6 +77,8 @@ const {
     visible?: boolean;
     /** Mark on the plan what does not fit. */
     showsWarnings?: boolean;
+    /** Shade which floor a person can get to. */
+    showsReach?: boolean;
 }>();
 
 const surface = useTemplateRef<SVGSVGElement>('surface');
@@ -571,6 +575,11 @@ onBeforeUnmount(() => {
                 />
                 <PlanGrid :view="view" :size="size" />
                 <RoomFloors :rooms="rooms" :view="view" />
+                <ReachLayer
+                    v-if="showsReach"
+                    :rooms="store.fitChecks.reach.value"
+                    :view="view"
+                />
                 <ItemLayer :items="items" :name-of="nameOf" :view="view" />
                 <WallLayer
                     :plan="plan"

@@ -7,7 +7,7 @@ import type { Point } from '@/editor/model/geometry';
 import type { Item, Variant } from '@/editor/model/items';
 import { heldItems } from '@/editor/model/itemSize';
 import type { LibraryModel } from '@/editor/model/library';
-import type { Home, Plan } from '@/editor/model/plan';
+import type { Home, HomeSettings, Plan } from '@/editor/model/plan';
 import type {
     ImagePlacement,
     PlanImage,
@@ -29,12 +29,15 @@ import { deletePlanImage, sendPlanImage } from '@/editor/store/sendPlanImage';
 import { t } from '@/lib/i18n';
 import { save as savePlacement } from '@/routes/homes/image/placement';
 import { save as savePlan } from '@/routes/homes/plan';
+import { save as saveSettings } from '@/routes/homes/settings';
 import { save as saveDismissals } from '@/routes/homes/variants/dismissals';
 import { save as saveItems } from '@/routes/homes/variants/items';
 
 export type HomeStore = Selection & {
     plan: Readonly<ShallowRef<Plan>>;
     items: Readonly<ShallowRef<Item[]>>;
+    /** With the defaults for those the user has not changed. */
+    settings: Readonly<ShallowRef<HomeSettings>>;
     /** The picture under the plan. Its placement changes with `run`. */
     planImage: Readonly<ShallowRef<PlanImage | undefined>>;
     saveState: ComputedRef<SaveState>;
@@ -74,21 +77,20 @@ export type HomeStore = Selection & {
 
 /**
  * The home being edited. Both views read it and change it through here. The
- * plan, the items and the dismissed warnings are saved apart, each with its own version.
+ * plan, the settings, the items and the dismissed warnings are saved apart, each
+ * with its own version.
  */
 export function createHomeStore(
     home: Home,
     variant: Variant,
     library: readonly LibraryModel[],
 ): HomeStore {
+    const models = new Map(library.map((model) => [model.id, model]));
     const plan = shallowRef(toRaw(home.plan));
     const items = shallowRef(
         // The server refuses a size outside the limits, also one from before
         // they were made narrower. It is saved with the next change.
-        heldItems(
-            toRaw(variant.items),
-            new Map(library.map((model) => [model.id, model])),
-        ),
+        heldItems(toRaw(variant.items), models),
     );
     const planState = shallowRef<SaveState>({ status: 'saved' });
     const itemsState = shallowRef<SaveState>({ status: 'saved' });
@@ -117,6 +119,24 @@ export function createHomeStore(
             rememberInHistory('variant', {
                 items: document,
                 itemsVersion: version,
+            }),
+    });
+
+    const settings = shallowRef(toRaw(home.settings));
+    const settingsState = shallowRef<SaveState>({ status: 'saved' });
+
+    const settingsAutosave: Autosave<HomeSettings> = createAutosave({
+        version: home.settingsVersion,
+        send: (document, version) =>
+            sendDocument(saveSettings(home.id), {
+                version,
+                settings: document,
+            }),
+        onState: (state) => (settingsState.value = state),
+        onSaved: (document, version) =>
+            rememberInHistory('home', {
+                settings: document,
+                settingsVersion: version,
             }),
     });
 
@@ -190,6 +210,7 @@ export function createHomeStore(
         {
             plan: plan.value,
             items: items.value,
+            settings: settings.value,
             dismissals: dismissals.value,
             planImage: planImage.value,
         },
@@ -206,6 +227,11 @@ export function createHomeStore(
                 itemsAutosave.change(current.items);
             }
 
+            if (current.settings !== settings.value) {
+                settings.value = current.settings;
+                settingsAutosave.change(current.settings);
+            }
+
             if (current.dismissals !== dismissals.value) {
                 dismissals.value = current.dismissals;
                 dismissalsAutosave.change(current.dismissals);
@@ -219,6 +245,14 @@ export function createHomeStore(
     );
 
     const selection = createSelection(plan, items);
+    const fitChecks = createFitChecks({
+        plan,
+        items,
+        settings,
+        dismissals,
+        models,
+        run: history.run,
+    });
 
     /** Show what the server has now. The steps for the old image go away. */
     const changeImage = (stored: StoredPlanImage | null) => {
@@ -255,16 +289,12 @@ export function createHomeStore(
             items,
             run: history.run,
         }),
-        fitChecks: createFitChecks({
-            plan,
-            items,
-            dismissals,
-            run: history.run,
-        }),
+        fitChecks,
         canUndo: computed(() => historyState.value.canUndo),
         canRedo: computed(() => historyState.value.canRedo),
         plan: shallowReadonly(plan),
         items: shallowReadonly(items),
+        settings: shallowReadonly(settings),
         planImage: shallowReadonly(planImage),
         isImageBusy: shallowReadonly(isImageBusy),
         uploadPlanImage: (file, at) =>
@@ -301,6 +331,7 @@ export function createHomeStore(
             combineSaveStates([
                 planState.value,
                 itemsState.value,
+                settingsState.value,
                 dismissalsState.value,
                 imageState.value,
                 { status: isImageBusy.value ? 'saving' : 'saved' },
@@ -311,6 +342,8 @@ export function createHomeStore(
             imageAutosave?.dispose();
             planAutosave.dispose();
             itemsAutosave.dispose();
+            settingsAutosave.dispose();
+            fitChecks.dispose();
             dismissalsAutosave.dispose();
         },
     };

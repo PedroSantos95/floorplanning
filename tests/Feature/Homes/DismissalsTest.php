@@ -52,6 +52,18 @@ class DismissalsTest extends TestCase
         $this->assertSame([], $this->variant->fresh()->dismissals);
     }
 
+    public function test_a_dismissed_walkway_is_saved_with_its_state_and_without_items(): void
+    {
+        $dismissals = array_map(fn (string $kind): array => $this->dismissal([
+            'kind' => $kind,
+            'places' => [],
+            'state' => '1k9x2m7q3zp',
+        ]), DismissalsDocument::KINDS);
+
+        $this->saveDismissals($dismissals, 1)->assertOk();
+        $this->assertSame($dismissals, $this->variant->fresh()->dismissals);
+    }
+
     public function test_a_save_from_an_older_version_is_refused(): void
     {
         $first = [$this->dismissal()];
@@ -106,6 +118,10 @@ class DismissalsTest extends TestCase
             'an id that is not a UUID' => [['ids' => ['table'], 'places' => []], '.ids.0'],
             'an id that is not text' => [['ids' => [['x']], 'places' => []], '.ids.0'],
             'too many ids' => [['ids' => array_fill(0, 101, 'a')], '.ids'],
+            'a state that is not text' => [['state' => 12], '.state'],
+            'a state that is empty' => [['state' => ''], '.state'],
+            'a state that is too long' => [['state' => str_repeat('a', 17)], '.state'],
+            'a state with other characters' => [['state' => 'a b'], '.state'],
             'places that are missing' => [['places' => null], '.places'],
             'a place that is not an object' => [['places' => ['x']], '.places.0'],
         ];

@@ -21,6 +21,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::patch('/', [HomeController::class, 'update'])->can('update', 'home')->name('update');
         Route::delete('/', [HomeController::class, 'destroy'])->can('delete', 'home')->name('destroy');
         Route::put('plan', [HomeController::class, 'savePlan'])->can('update', 'home')->name('plan.save');
+        Route::put('settings', [HomeController::class, 'saveSettings'])->can('update', 'home')->name('settings.save');
         Route::put('variants/{variant}/items', [HomeController::class, 'saveItems'])->can('update', 'home')->name('variants.items.save');
         Route::put('variants/{variant}/dismissals', [HomeController::class, 'saveDismissals'])->can('update', 'home')->name('variants.dismissals.save');
         Route::post('image', [PlanImageController::class, 'store'])->can('update', 'home')->name('image.store');

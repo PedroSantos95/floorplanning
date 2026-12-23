@@ -17,12 +17,15 @@ const { warnings, items, view } = defineProps<{
 }>();
 
 const areas = computed(() =>
-    warnings.map((warning) => ({
-        key: warningKey(warning),
-        kind: warning.kind,
-        // One path, so that parts on top of each other are not shaded twice.
-        path: warning.area.map(pathOf).join(''),
-    })),
+    warnings
+        // Floor is shaded by the layer of the floor that can be reached.
+        .filter(({ isFloor, area }) => !isFloor && area.length > 0)
+        .map((warning) => ({
+            key: warningKey(warning),
+            kind: warning.kind,
+            // One path, so that parts on top of each other are not shaded twice.
+            path: warning.area.map(pathOf).join(''),
+        })),
 );
 
 const outlines = computed(() => {

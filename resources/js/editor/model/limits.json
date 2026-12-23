@@ -17,6 +17,7 @@
     "planImageOpacity": { "min": 10, "max": 100 },
     "wallThickness": { "min": 10, "max": 1000 },
     "wallHeight": { "min": 100, "max": 10000 },
+    "walkwayWidth": { "min": 300, "max": 2000 },
     "openingWidth": { "min": 100, "max": 10000 },
     "openingHeight": { "min": 100, "max": 10000 },
     "openingSill": { "min": 0, "max": 9900 },

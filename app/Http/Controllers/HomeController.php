@@ -8,6 +8,7 @@ use App\Http\Requests\Homes\HomeNameRequest;
 use App\Http\Requests\Homes\SaveDismissalsRequest;
 use App\Http\Requests\Homes\SaveItemsRequest;
 use App\Http\Requests\Homes\SavePlanRequest;
+use App\Http\Requests\Homes\SaveSettingsRequest;
 use App\Models\Home;
 use App\Models\LibraryModel;
 use App\Models\Variant;
@@ -61,6 +62,7 @@ class HomeController extends Controller
                 'plan' => $home->plan,
                 'planVersion' => $home->plan_version,
                 'settings' => $home->settingsWithDefaults(),
+                'settingsVersion' => $home->settings_version,
                 'planImage' => $home->planImage?->forEditor(),
             ],
             'variant' => [
@@ -105,6 +107,16 @@ class HomeController extends Controller
      * Save the plan and answer with the version that is now stored.
      */
     public function savePlan(SavePlanRequest $request, Home $home, SaveDocument $action): JsonResponse
+    {
+        return response()->json([
+            'version' => $action->save($home, $request::type(), $request->document(), $request->version()),
+        ]);
+    }
+
+    /**
+     * Save the settings and answer with the version that is now stored.
+     */
+    public function saveSettings(SaveSettingsRequest $request, Home $home, SaveDocument $action): JsonResponse
     {
         return response()->json([
             'version' => $action->save($home, $request::type(), $request->document(), $request->version()),

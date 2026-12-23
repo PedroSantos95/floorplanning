@@ -26,7 +26,8 @@ export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
 /**
  * Whether a model lies under other things, such as a rug, stands beside them, or
  * hangs above them, such as a lamp on the ceiling. Only what stands beside other
- * things has to stay clear of them.
+ * things has to stay clear of them, and only that is in the way of someone who
+ * walks.
  */
 export const LIBRARY_LAYERS = ['under', 'beside', 'above'] as const;
 

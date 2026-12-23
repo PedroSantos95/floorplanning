@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * `plan` changes only through App\Actions\Homes\SaveDocument, which keeps
- * `plan_version` in step.
+ * `plan` and `settings` change only through App\Actions\Homes\SaveDocument,
+ * which keeps their versions in step.
  *
  * @property int $id
  * @property int $user_id
@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Storage;
  * @property array<string, mixed> $plan
  * @property int $plan_version
  * @property array<string, mixed> $settings
+ * @property int $settings_version
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -41,6 +42,7 @@ class Home extends Model
     public const array DEFAULT_SETTINGS = [
         'wallThickness' => 100,
         'wallHeight' => 2500,
+        'walkwayWidth' => 600,
     ];
 
     /**
@@ -54,6 +56,7 @@ class Home extends Model
             'plan' => json_encode(PlanDocument::empty(), JSON_THROW_ON_ERROR),
             'plan_version' => 1,
             'settings' => '{}',
+            'settings_version' => 1,
         ];
 
         parent::__construct($attributes);
@@ -137,6 +140,7 @@ class Home extends Model
             'plan' => 'array',
             'plan_version' => 'integer',
             'settings' => 'array',
+            'settings_version' => 'integer',
         ];
     }
 }

@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. A list of fit checks says which items overlap a wall or each other. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. The 3D view does not show it yet. A product from a shop can be added by pasting its address. Placing it is not built yet. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -155,19 +155,34 @@ Open **Library** and drag a model onto the plan. Its outline shows the true size
 
 **Fit checks** at the top of the editor shows the number of open warnings and opens the list. The items are outlined on the plan and the part that does not fit is shaded, also during a drag.
 
-| Action                  | Input                                                                                          |
-| ----------------------- | ---------------------------------------------------------------------------------------------- |
-| See a warning           | Click it. Its items are selected and come into view, and a 3D view changes to the plan         |
-| Accept a warning        | **Dismiss**. It is saved with the variant and is part of undo and redo                         |
-| Hide and show the marks | **Show warnings on the plan**. It belongs to the browser and not to the home. The number stays |
+| Action                  | Input                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| See a warning           | Click it. Its items are selected and come into view, and a 3D view changes to the plan           |
+| Accept a warning        | **Dismiss**. It is saved with the variant and is part of undo and redo                           |
+| Hide and show the marks | **Show warnings on the plan**. It belongs to the browser and not to the home. The number stays   |
+| See where one can walk  | **Show reachable floor**. Green can be reached and hatched red cannot. It belongs to the browser |
+| Change the gap to walk  | **Walkway width**, 60 cm at first and from 30 cm to 2 m. It is saved with the home, with undo    |
 
 - A warning never stops anything. Items can stay where they are.
+- Doors and walkways are checked again just after a drag ends, not during it.
+
+Overlaps:
+
 - An item overlaps another item or a wall when it goes more than 5 mm into it. Up to there they only touch.
 - Heights count. An item can stand below or above another one, and a lamp hangs from the ceiling of its room, which is as high as the highest wall around it. Outside the rooms it is the highest wall of the home.
 - An item in a doorway or across a window overlaps only what is wall, so also the wall above a door that is too low for it.
 - Rugs, which are items on the floor of at most 5 cm, overlap nothing.
 - An item has one warning for all the walls it overlaps.
 - A dismissed warning comes back when one of its items is moved, turned or resized. Moving a wall does not bring it back.
+
+Doors and walkways:
+
+- An item blocks a door when it stands in the area the door sweeps or in the doorway, also when the door is drawn open. Rugs do not, and neither does anything above the door.
+- Each room is judged by its own doors. Someone walks in from the far side of each door and gets through every gap as wide as the walkway. The door itself may be narrower than that. An item right outside the door counts too.
+- A gap that is wide enough is never reported. One that is up to about 3 cm too narrow may be missed, and a narrower one is always found.
+- Rugs, ceiling lamps and whatever begins 2 m or more above the floor are in nobody's way.
+- A room has one warning at most: it has no door, it cannot be entered, or a part of at least 1 m² cannot be reached. A room smaller than 1 m² only gets the first one.
+- A dismissed one comes back when the floor that cannot be reached, the doors of the room or the walkway width change, and for a blocked door when the item or the door changes. Moving something else in the room does not bring it back.
 
 ## Draw over a plan image
 
@@ -425,13 +440,15 @@ A larger `rotation` turns an item clockwise on the plan. At 0 its front faces do
 **Fit checks.** A `Warning` in `model/warnings.ts` has a `kind`, what it is `about` and the `area` to shade. The list, the number, the marks on the plan, dismissing and undo work for every warning of that shape, and `store.fitChecks` holds them. Warnings are worked out from the home and never stored. To add a kind:
 
 1. Add it to `WarningKind` in `model/warnings.ts` and to `KINDS` in `app/Homes/DismissalsDocument.php`. A test compares the two.
-2. Add its sentence to `TEXTS` in `warningTexts.ts` and to `lang/en.json`. It gets a name for each entry of `about`. `Show.vue` has names for items only, in `itemName`, so extend that for a warning about something else.
+2. Add its sentence to `TEXTS` in `warningTexts.ts` and to `lang/en.json`. It gets a name for each entry of `about` and the `roomName` of the warning. `Show.vue` has names for items only, in `itemName`, so extend that for a warning that names something else.
 3. Write the check in `editor/model` as a pure function that returns warnings, with a test, and add its result to `warnings` in `store/fitChecks.ts`.
 
 - `about` is a list like the selection, because a click selects it: items, walls, corners, doors and windows. A room has no id, so name its walls. `area` is a list of polygons on the plan and also decides what comes into view. It can be empty.
-- A dismissal holds the kind and the ids of `about`, in any order, and counts while the items among them take the same space. A warning without items stays dismissed for as long as it has the same ids. Its ids may be at most `dismissalIds` in `limits.json`.
+- A dismissal holds the kind and the ids of `about`, in any order, and counts while the items among them take the same space. A warning that depends on more than its items puts that in `state`, made with `stateOf`, and comes back when it changes. Without items and `state` it stays dismissed for as long as it has the same ids. Its ids may be at most `dismissalIds` in `limits.json`.
+- `isFloor` says that the `area` is floor. It is shaded only with **Show reachable floor**, which a click on the warning turns on.
 - `overlapWith(item, polygon)` in `model/overlaps.ts` gives the part of any polygon that lies in an item, such as the `area` of `doorSwing`, or nothing when they only touch. It does not look at heights. `verticalRange(plan, item)` gives those, also for lamps on the ceiling.
-- `findOverlaps` runs for every step of a drag. It gets its last result back and looks only at items that have changed. A check that takes more than a millisecond or two should wait until the drag has ended.
+- `findOverlaps` runs for every step of a drag. It gets its last result back and looks only at items that have changed. A check that takes more than a millisecond or two should wait until the drag has ended, as `findWalkways` does. `store/settled.ts` gives it the home only while no pointer is pressed.
+- `findReach` in `model/reach.ts` lays cells of 25 mm over each room and walks from its doors. It gets its last result back and looks only at rooms where something changed. Only an item whose model has the `layer` `beside` blocks walking.
 
 **Walls.** `drawWall`, `splitWall` and `cornerAt` are in `model/walls.ts`. After a split the first part keeps the id and both parts keep all other fields. `wallOutlines` gives the shape of each wall at its real thickness, cut to fit at the corners.
 
@@ -583,9 +600,11 @@ A home has one plan and at least one variant, which has its items and the warnin
 | Plan     | `homes.plan`, `homes.plan_version`         | `PUT /homes/{home}/plan`                     | `{ "version": 1, "plan": { … } }`  |
 | Items    | `variants.items`, `variants.items_version` | `PUT /homes/{home}/variants/{variant}/items` | `{ "version": 1, "items": [ … ] }` |
 
-The dismissals are saved with `PUT /homes/{home}/variants/{variant}/dismissals` and `{ "version": 1, "dismissals": [ … ] }`, in `variants.dismissals` and `variants.dismissals_version`. Each has a `kind`, the `ids` of what the warning is about, and in `places` the space each of the items took at the time. The server does not look the ids up, because the items are saved apart. Whoever copies a variant and gives the items new ids has to change them here too.
+The dismissals are saved with `PUT /homes/{home}/variants/{variant}/dismissals` and `{ "version": 1, "dismissals": [ … ] }`, in `variants.dismissals` and `variants.dismissals_version`. Each has a `kind`, the `ids` of what the warning is about, in `places` the space each of the items took at the time, and for some kinds a `state`, a short text that stands for what else the warning depends on. The server does not look the ids up, because the items are saved apart. Whoever copies a variant and gives the items new ids has to change them here too.
 
-The plan is `{ schema, vertices, walls, openings, rooms, sun }`. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. Each refers to its model by `libraryModelId`, and the server refuses a model that is not in `library_models` and a size outside the limits of the model. `x` and `y` are the middle of the item. An item with the `mount` `ceiling` hangs from the ceiling, wherever that is, and its `elevation` is 0. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
+The plan is `{ schema, vertices, walls, openings, rooms, sun }`. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. Each refers to its model by `libraryModelId`, and the server refuses a model that is not in `library_models` and a size outside the limits of the model. `x` and `y` are the middle of the item. An item with the `mount` `ceiling` hangs from the ceiling, wherever that is, and its `elevation` is 0. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree.
+
+The settings of the home, such as the walkway width, are saved with `PUT /homes/{home}/settings` and `{ "version": 1, "settings": { … } }`, with their version in `homes.settings_version`. The editor receives and sends all of them. `homes.settings` holds only those that differ from `Home::DEFAULT_SETTINGS`, so a home from before a setting existed gets its default. A new setting goes into `HomeSettings`, `Home::DEFAULT_SETTINGS` and `SettingsDocument`.
 
 Every save sends the whole document and the version it started from.
 
