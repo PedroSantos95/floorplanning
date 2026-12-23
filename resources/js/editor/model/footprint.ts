@@ -1,5 +1,5 @@
 import type { Bounds, Point } from './geometry.ts';
-import { add, boundsOf, scale, subtract } from './geometry.ts';
+import { add, boundsOf, dot, scale, subtract } from './geometry.ts';
 import type { Item, Placement } from './items.ts';
 
 /*
@@ -37,6 +37,11 @@ export function frontOf({ rotation }: Pick<Item, 'rotation'>): Point {
     return turned({ x: 0, y: 1 }, rotation);
 }
 
+/** The rotation in which the front faces along a direction. */
+export function rotationFacing({ x, y }: Point): number {
+    return normalRotation((Math.atan2(-x, y) * 180) / Math.PI);
+}
+
 /** A point of the item itself, `x` to its right and `y` to its front. */
 export function onPlan(item: Placement, own: Point): Point {
     return add(item, turned(own, item.rotation));
@@ -62,6 +67,41 @@ export function footprintOf(
         onPlan(item, { x, y }),
         onPlan(item, { x: -x, y }),
     ];
+}
+
+/** How far an item reaches from its middle in a direction of length 1. */
+export function halfAlong(
+    { rotation, width, depth }: Pick<Item, 'rotation' | 'width' | 'depth'>,
+    direction: Point,
+): number {
+    const { x, y } = turned(direction, -rotation);
+
+    return (Math.abs(x) * width + Math.abs(y) * depth) / 2;
+}
+
+/**
+ * How far one item would have to move to be free of the other, in millimetres
+ * and not rounded. It is 0 or less when they do not overlap.
+ */
+export function overlapDepth(a: Item, b: Item): number {
+    const between = subtract(a, b);
+
+    return Math.min(
+        ...[a.rotation, b.rotation].flatMap((rotation) =>
+            [
+                { x: 1, y: 0 },
+                { x: 0, y: 1 },
+            ].map((side) => {
+                const axis = turned(side, rotation);
+
+                return (
+                    halfAlong(a, axis) +
+                    halfAlong(b, axis) -
+                    Math.abs(dot(between, axis))
+                );
+            }),
+        ),
+    );
 }
 
 export function itemsBounds(items: readonly Item[]): Bounds | undefined {

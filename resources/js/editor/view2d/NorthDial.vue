@@ -84,7 +84,10 @@ function onPointerMove(event: PointerEvent) {
     const { from, north, group } = drag.value;
     const turned = north + directionOf(event) - from;
     const stop = Math.round(turned / STOPS) * STOPS;
-    const snaps = !event.altKey && Math.abs(turned - stop) <= STOP_REACH;
+    const snaps =
+        store.snaps.value &&
+        !event.altKey &&
+        Math.abs(turned - stop) <= STOP_REACH;
 
     turnTo(snaps ? stop : turned, group);
 }

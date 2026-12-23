@@ -23,6 +23,15 @@ export const LIBRARY_CATEGORIES = [
 
 export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
 
+/**
+ * Whether a model lies under other things, such as a rug, stands beside them, or
+ * hangs above them, such as a lamp on the ceiling. Only what stands beside other
+ * things has to stay clear of them.
+ */
+export const LIBRARY_LAYERS = ['under', 'beside', 'above'] as const;
+
+export type LibraryLayer = (typeof LIBRARY_LAYERS)[number];
+
 export type Range = { min: number; max: number };
 
 /**
@@ -41,6 +50,7 @@ export type LibraryModel = {
     /** The smallest and the largest size on each axis. */
     limits: { width: Range; depth: Range; height: Range };
     mount: 'floor' | 'ceiling';
+    layer: LibraryLayer;
     emitsLight: boolean;
     tintable: boolean;
     keepsProportions: boolean;

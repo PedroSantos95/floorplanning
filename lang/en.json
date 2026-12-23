@@ -429,6 +429,7 @@
     "editor.opening_lost_door": "A door no longer fits on its wall and was removed. Undo brings it back.",
     "editor.opening_lost_window": "A window no longer fits on its wall and was removed. Undo brings it back.",
     "editor.opening_lost_several": ":count doors and windows no longer fit on their walls and were removed. Undo brings them back.",
+    "editor.snap": "Snapping",
     "editor.snap_corner": "Corner",
     "editor.snap_middle": "Middle of the wall",
     "editor.snap_wall": "On the wall",

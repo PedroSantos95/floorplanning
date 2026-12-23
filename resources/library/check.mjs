@@ -194,6 +194,12 @@ export function entryProblems(model, sources) {
         problems.push('the mount is not floor or ceiling');
     }
 
+    const layer = { rug: 'under', 'ceiling-lamp': 'above' }[model.category];
+
+    if (model.layer !== (layer ?? 'beside')) {
+        problems.push(`the layer is not ${layer ?? 'beside'}`);
+    }
+
     for (const flag of ['emitsLight', 'tintable', 'keepsProportions']) {
         if (typeof model[flag] !== 'boolean') {
             problems.push(`${flag} is not true or false`);

@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { shallowRef } from 'vue';
 import { createLibraryDrags } from '../../resources/js/editor/libraryDrag.ts';
-import { onPlan } from '../../resources/js/editor/model/footprint.ts';
+import {
+    footprintOf,
+    onPlan,
+} from '../../resources/js/editor/model/footprint.ts';
 import { distance } from '../../resources/js/editor/model/geometry.ts';
 import { toPlan } from '../../resources/js/editor/model/viewport.ts';
 import { createHistory } from '../../resources/js/editor/store/history.ts';
@@ -204,6 +207,87 @@ await test('the handle turns in steps of 15 degrees, or freely with Alt', () => 
     assert.deepEqual(places()[0], [1000, 1000, 0]);
     release(270, 199);
     assert.equal(undoAll(), 0);
+});
+
+await test('a drag to a wall moves and turns in one step', () => {
+    const { press, move, release, places, tool, history, items, undoAll } =
+        setUp();
+
+    // The wall on the right has its face at 4150.
+    press(200, 200);
+    move(400, 200);
+    move(468, 200);
+    assert.deepEqual(places()[0], [3700, 1000, 90]);
+    assert.equal(tool.snapped.value.kind, 'wall');
+    assert.equal(tool.snapped.value.guides.length, 1);
+    // Alt lets go of it, and it faces as before.
+    move(468, 200, { alt: true });
+    assert.deepEqual(places()[0], [3680, 1000, 0]);
+    assert.equal(tool.snapped.value, undefined);
+    move(468, 200);
+    release(468, 200);
+    assert.deepEqual(places()[0], [3700, 1000, 90]);
+    assert.equal(tool.snapped.value, undefined);
+    assert.equal(undoAll(), 1);
+    assert.equal(items.value, ITEMS);
+    history.redo();
+    assert.deepEqual(places()[0], [3700, 1000, 90]);
+});
+
+await test('Escape takes back the turn towards a wall too', () => {
+    const { press, move, places, key, items, undoAll } = setUp();
+
+    press(200, 200);
+    move(468, 200);
+    assert.equal(places()[0][2], 90);
+    key('Escape');
+    assert.equal(items.value, ITEMS);
+    assert.equal(undoAll(), 0);
+});
+
+await test('turned by hand on a wall it keeps that while it slides along', () => {
+    const { press, move, release, drag, places, items, tool, undoAll } = setUp([
+        itemOf({ id: 'chair', x: 2000, y: 1500, width: 800, depth: 700 }),
+    ]);
+
+    drag([300, 250], [300, 142]);
+    assert.deepEqual(places()[0], [2000, 400, 0]);
+
+    const { x, y } = tool.turnHandle.value;
+    press(100 + x / 10, 100 + y / 10);
+    move(100 + x / 10 + 11, 100 + y / 10);
+    release(100 + x / 10 + 11, 100 + y / 10);
+    assert.deepEqual(places()[0], [2000, 400, 15]);
+
+    drag([300, 140], [250, 143]);
+    drag([250, 140], [230, 147]);
+    assert.equal(places()[0][2], 15);
+    assert.equal(tool.snapped.value, undefined);
+
+    const [back] = footprintOf(items.value[0]).sort((a, b) => a.y - b.y);
+    assert.ok(back.y >= 50 && back.y < 51, `the corner is at ${back.y}`);
+
+    // Away from the wall and back again it is brought there anew.
+    drag([230, 145], [230, 250]);
+    assert.equal(places()[0][2], 15);
+    drag([230, 250], [230, 141]);
+    assert.deepEqual(places()[0], [1300, 400, 0]);
+    assert.equal(undoAll(), 6);
+    assert.deepEqual(places()[0], [2000, 1500, 0]);
+});
+
+await test('a side that is dragged stops at the wall in one step', () => {
+    const { click, press, move, release, items, tool, undoAll } = setUp([
+        itemOf({ id: 'box', x: 1000, y: 1000, width: 800, depth: 800 }),
+    ]);
+
+    click(200, 200);
+    press(200, 160);
+    move(200, 107);
+    assert.equal(tool.snapped.value.kind, 'wall');
+    release(200, 107);
+    assert.deepEqual([items.value[0].depth, items.value[0].y], [1350, 725]);
+    assert.equal(undoAll(), 1);
 });
 
 /** A sofa of 160 by 90 cm, which can be 130 to 200 cm wide. */

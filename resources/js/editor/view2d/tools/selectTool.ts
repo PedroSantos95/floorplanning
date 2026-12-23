@@ -74,6 +74,7 @@ import {
     removeSelected,
     snapMove,
 } from '../../model/selection.ts';
+import type { SnappedItem } from '../../model/snapItem.ts';
 import { snapItem } from '../../model/snapItem.ts';
 import type { Snap } from '../../model/snapping.ts';
 import { snapSide } from '../../model/snapSide.ts';
@@ -179,6 +180,8 @@ type Press = {
         /** Joining walls on the way can remove some of it for a moment. */
         selection: readonly Selected[];
         group: symbol;
+        /** Where an item went last. */
+        snapped?: SnappedItem;
     };
     /** Set when the handle of an item was pressed. */
     turn?: { item: Item; base: Item[]; group: symbol; isMoving: boolean };
@@ -506,26 +509,31 @@ export function createSelectTool({
     /** An item can also turn while it is dragged, when it snaps. */
     const dragItem = (
         id: string,
-        base: HomeDocuments,
+        current: NonNullable<Press['drag']>,
         by: Point,
         alt: boolean,
-        group: symbol,
     ) => {
+        const { base, group } = current;
         const item = base.items.find((one) => one.id === id)!;
         const wanted = { ...item, ...add(item, by) };
-        const { snap, ...placement }: Placement & { snap?: Snap } = alt
+        const place: SnappedItem = alt
             ? wanted
             : snapItem({
                   item: wanted,
+                  from: item,
+                  before: current.snapped,
                   others: {
                       ...base,
                       items: removeItems(base.items, new Set([id])),
                   },
+                  models: library,
                   tolerance: SNAP_PIXELS / view.value.scale,
               });
-        const moved = placeItem(base.items, id, placement);
+        const { x, y, rotation } = place;
+        const moved = placeItem(base.items, id, { x, y, rotation });
 
-        snapped.value = snap;
+        current.snapped = alt ? undefined : place;
+        snapped.value = alt ? undefined : place.snap;
         applyToItems(moved, group);
     };
 
@@ -626,7 +634,7 @@ export function createSelectTool({
         const itemId = onlyItem(dragged);
 
         if (itemId) {
-            dragItem(itemId, base, by, at.alt, group);
+            dragItem(itemId, current!, by, at.alt);
 
             return;
         }
@@ -638,6 +646,7 @@ export function createSelectTool({
                   selection: dragged,
                   grabbed: grabbed.plan,
                   by,
+                  models: library,
                   tolerance: SNAP_PIXELS / view.value.scale,
               });
         const moved = moveSelected(base, dragged, move.by);

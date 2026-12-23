@@ -19,7 +19,7 @@ import {
     withSideMoved,
 } from '../../resources/js/editor/model/resizeSide.ts';
 import { snapSide } from '../../resources/js/editor/model/snapSide.ts';
-import { freeze, itemOf } from './plans.mjs';
+import { EMPTY, freeze, itemOf } from './plans.mjs';
 
 const read = (path) =>
     JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -220,9 +220,14 @@ await test('handles are on the sides, and further out on a small item', () => {
 });
 
 await test('a dragged side stops at whole centimetres', () => {
-    const others = {};
+    const others = { plan: EMPTY, items: [] };
     const at = (width) =>
-        snapSide({ item: itemOf({ width }), side: 'left', others });
+        snapSide({
+            item: itemOf({ width }),
+            side: 'left',
+            others,
+            tolerance: 120,
+        });
 
     assert.deepEqual(
         [at(1234.4), at(1235.1)],

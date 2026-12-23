@@ -1,13 +1,16 @@
-import type { Point } from './geometry.ts';
+import { halfAlong } from './footprint.ts';
+import type { Point, Segment } from './geometry.ts';
 import {
     add,
     cross,
     direction,
     distance,
+    dot,
     middle,
     scale,
     subtract,
 } from './geometry.ts';
+import type { Item } from './items.ts';
 import type { Plan } from './plan.ts';
 import type { WallSide } from './wallSegments.ts';
 import { wallSegments } from './wallSegments.ts';
@@ -47,6 +50,87 @@ export function wallOutlines(plan: Plan): Map<string, Point[]> {
  */
 export function wallFaces(plan: Plan): Map<string, Record<WallSide, Point[]>> {
     return new Map(cutWalls(plan).map(({ id, faces }) => [id, faces]));
+}
+
+/** A face of a wall that an item can stand against. */
+export type FlatFace = Segment & {
+    wallId: string;
+    side: WallSide;
+    /** The way out of the wall, with length 1. */
+    normal: Point;
+    /** From `start` to `end`, with length 1. */
+    along: Point;
+};
+
+const facesByPlan = new WeakMap<Plan, FlatFace[]>();
+
+/**
+ * Both faces of every wall as straight lines, as long as they are left at the
+ * corners. A drag asks for them all the time, so they are kept for each plan.
+ */
+export function flatFaces(plan: Plan): FlatFace[] {
+    const known = facesByPlan.get(plan);
+
+    if (known) {
+        return known;
+    }
+
+    const thicknesses = new Map(
+        plan.walls.map(({ id, thickness }) => [id, thickness]),
+    );
+    const found = cutWalls(plan).flatMap(({ id, segment, faces }) =>
+        (['right', 'left'] as const).flatMap((side): FlatFace[] => {
+            const towards = direction(segment.start, segment.end)!;
+            const along = side === 'right' ? towards : scale(towards, -1);
+            const normal = quarterTurn(along);
+            const origin = add(
+                segment.start,
+                scale(normal, thicknesses.get(id)! / 2),
+            );
+            // The point of a cut corner does not lie on the face.
+            const places = faces[side]
+                .map((point) => subtract(point, origin))
+                .filter((offset) => Math.abs(dot(offset, normal)) < 0.01)
+                .map((offset) => dot(offset, along));
+            const [from, to] = [Math.min(...places), Math.max(...places)];
+
+            return to - from >= 1
+                ? [
+                      {
+                          wallId: id,
+                          side,
+                          normal,
+                          along,
+                          start: add(origin, scale(along, from)),
+                          end: add(origin, scale(along, to)),
+                      },
+                  ]
+                : [];
+        }),
+    );
+
+    facesByPlan.set(plan, found);
+
+    return found;
+}
+
+/**
+ * Whether an item is beside a face and not past its end. `share` is how much of
+ * the shorter of the two has to be, from 0 for any part to 1 for all of it.
+ */
+export function isAlongside(
+    item: Item,
+    { start, end, along }: FlatFace,
+    share = 0,
+): boolean {
+    const half = halfAlong(item, along);
+    const middleOfItem = dot(subtract(item, start), along);
+    const length = distance(start, end);
+    const shared =
+        Math.min(length, middleOfItem + half) -
+        Math.max(0, middleOfItem - half);
+
+    return shared > Math.max(1, share * Math.min(length, 2 * half) - 1);
 }
 
 function cutWalls(plan: Plan) {

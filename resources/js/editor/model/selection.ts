@@ -28,6 +28,7 @@ import {
     slideOpenings,
 } from './openings.ts';
 import type { Opening, Plan } from './plan.ts';
+import type { LayeredModels } from './snapItem.ts';
 import { snapItem } from './snapItem.ts';
 import type { Snap } from './snapping.ts';
 import { snap, snapSideways } from './snapping.ts';
@@ -320,12 +321,14 @@ export function snapMove({
     selection,
     grabbed,
     by,
+    models,
     tolerance,
 }: {
     documents: HomeDocuments;
     selection: readonly Selected[];
     grabbed: Point;
     by: Point;
+    models: LayeredModels;
     tolerance: number;
 }): { by: Point; snap?: Snap } {
     const { plan } = documents;
@@ -359,6 +362,7 @@ export function snapMove({
                 selection,
                 grabbed,
                 by,
+                models,
                 tolerance,
             }) ?? {
                 by: roundPoint(by, 10),
@@ -379,12 +383,16 @@ export function snapMove({
     return { by: subtract(snapped.point, anchor), snap: snapped };
 }
 
-/** Without walls and corners, a group snaps by the item that was grabbed. */
+/**
+ * Without walls and corners, a group snaps by the item that was grabbed. Nothing
+ * turns, so the group keeps its shape.
+ */
 function snapGroupOfItems({
     documents,
     selection,
     grabbed,
     by,
+    models,
     tolerance,
 }: Parameters<typeof snapMove>[0]): ReturnType<typeof snapMove> | undefined {
     const ids = idsOf(selection, 'item');
@@ -399,7 +407,9 @@ function snapGroupOfItems({
 
     const { snap: shown, ...place } = snapItem({
         item: { ...item, ...add(item, by) },
+        keepsRotation: true,
         others: { ...documents, items: removeItems(documents.items, ids) },
+        models,
         tolerance,
     });
 

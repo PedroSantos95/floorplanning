@@ -147,6 +147,21 @@ await test('a model without a licence for commercial use is refused', () => {
     assert.equal(entryProblems({ ...box, source: 'other' }, sources).length, 1);
 });
 
+await test('rugs lie under other things and ceiling lamps above them', () => {
+    for (const [id, layer] of [
+        ['rug-round', 'under'],
+        ['ceiling-lamp-flat', 'above'],
+        ['table-lamp-desk', 'beside'],
+    ]) {
+        const model = find(id);
+
+        assert.equal(model.layer, layer);
+        assert.deepEqual(entryProblems({ ...model, layer: 'over' }, sources), [
+            `the layer is not ${layer}`,
+        ]);
+    }
+});
+
 await test('a default size outside its limits is refused', () => {
     const box = find('box');
 

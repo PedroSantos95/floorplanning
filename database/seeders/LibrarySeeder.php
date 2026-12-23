@@ -33,6 +33,7 @@ class LibrarySeeder extends Seeder
                 'licence' => $source['licence'],
                 'licence_checked_on' => $source['checkedOn'],
                 'mount' => $model['mount'],
+                'layer' => $model['layer'],
                 'emits_light' => $model['emitsLight'],
                 'tintable' => $model['tintable'],
                 'keeps_proportions' => $model['keepsProportions'],

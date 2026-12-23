@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/vue3';
-import type { ComputedRef, ShallowRef } from 'vue';
+import { useLocalStorage } from '@vueuse/core';
+import type { ComputedRef, Ref, ShallowRef } from 'vue';
 import { computed, shallowReadonly, shallowRef, toRaw } from 'vue';
 import type { StoredDocuments } from '@/editor/model/documents';
 import type { Point } from '@/editor/model/geometry';
@@ -49,6 +50,12 @@ export type HomeStore = Selection & {
     redo: () => boolean;
     /** Take back an unfinished drag. */
     cancel: (group: symbol) => boolean;
+    /**
+     * Whether things snap while they are dragged. Off is the same as holding Alt
+     * all the time. It stays as the user left it, in this browser, and is not
+     * part of the home.
+     */
+    snaps: Ref<boolean>;
     /** Place, turn, duplicate, copy and paste items, for both views. */
     itemActions: ItemActions;
     /** What does not fit. */
@@ -239,6 +246,10 @@ export function createHomeStore(
     return {
         ...history,
         ...selection,
+        // The server does not know it, so it is read after the page is there.
+        snaps: useLocalStorage('editor.snapping', true, {
+            initOnMounted: true,
+        }),
         itemActions: createItemActions({
             ...selection,
             items,

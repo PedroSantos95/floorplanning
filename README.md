@@ -70,7 +70,7 @@ homeStore.setPlan({ ...homeStore.plan.value, walls: [] });
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Draw walls            | **Draw walls** or W, then click each corner. Pressing, dragging and releasing draws the first wall too                                                                                                 |
 | Set an exact length   | Point the way, type the length and press Enter. `4.2`, `4,20`, `420cm` and `4200` are the same. Without a unit, a number with a decimal sign or below 100 is in metres and any other is in millimetres |
-| Draw without snapping | Hold Alt                                                                                                                                                                                               |
+| Draw without snapping | Hold Alt, or turn off the magnet in the toolbar (S)                                                                                                                                                    |
 | End a run of walls    | Escape, a double click, or a wall that closes a loop                                                                                                                                                   |
 | Move the plan         | Drag with the middle button, with Space held, or with **Move view** (H)                                                                                                                                |
 | Zoom                  | Mouse wheel                                                                                                                                                                                            |
@@ -132,9 +132,10 @@ Open **Library** and drag a model onto the plan. Its outline shows the true size
 
 | Action                 | Input                                                                                                                                      |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Select, move, delete   | As under "Change the plan", also together with walls. Alt moves to the millimetre instead of the centimetre                                |
+| Select, move, delete   | As under "Change the plan", also together with walls. Alt turns snapping off and moves to the millimetre                                   |
+| Turn snapping off      | Hold Alt during a drag, or press the magnet in the toolbar or S. It stays off until it is turned on again, also after a reload             |
 | Turn                   | Drag the round handle behind a selected item. It stops every 15 degrees, and Alt turns that off. R turns the whole selection by 90 degrees |
-| Resize                 | Drag the bar on one of the four sides of a selected item. The opposite side stays. It stops at whole centimetres, and Alt turns that off   |
+| Resize                 | Drag the bar on one of the four sides of a selected item. The opposite side stays. It stops at walls, edges of items and whole centimetres |
 | Type a size            | In the panel, for all selected items. A number without a unit is in centimetres. The middle of the item stays                              |
 | Reset the size         | **Reset size** goes back to the size in the library                                                                                        |
 | Duplicate              | Ctrl+D puts copies to the right of the selected items                                                                                      |
@@ -142,6 +143,8 @@ Open **Library** and drag a model onto the plan. Its outline shows the true size
 | Type a place, an angle | In the panel. The position is the middle of the item. It can be below zero                                                                 |
 
 - The thick line with the small triangle is the front.
+- An item that is dragged to a wall goes flat against it and turns its back to it. In a corner it touches both walls. Beside other items it touches them, or lines up with their edges and middles. Dashed lines show with what. The rules are under "Where a dragged item goes".
+- An item that already stands at a wall keeps the way it faces there. So a sofa that is turned by hand on the wall stays like that while it slides along.
 - Rugs are drawn below everything else and lamps on the ceiling above, with a dashed outline. Of two other items the smaller one is on top, so that it can be clicked. An item comes before a wall under the pointer.
 - The label of a room moves aside for furniture. When there is no free place, a click selects the item.
 - Every size stays within the smallest and the largest value of its model. A drag stops there, and a typed size is corrected. The help line says what the range is. The height can only be typed.
@@ -267,17 +270,18 @@ The rules are in `model/planImage.ts`, and the tool in `view2d/tools/imageTool.t
 
 `resources/library/catalogue.json` is the list. `LibrarySeeder` copies it into the table `library_models`, and the editor page gets it as `library`, see `resources/js/editor/model/library.ts`. Where each model comes from and its licence is in `docs/library-licences.md`.
 
-| Field                      | Meaning                                                                                            |
-| -------------------------- | -------------------------------------------------------------------------------------------------- |
-| `id`                       | A readable text, the same on every computer. Never change or remove one, because homes refer to it |
-| `category`                 | One of `LIBRARY_CATEGORIES` in `library.ts`, with its label in `lang/en.json`                      |
-| `width`, `depth`, `height` | The default size, which is the size of the shape in the file                                       |
-| `limits`                   | The smallest and the largest size on each axis, so that the model never looks stretched. See below |
-| `mount`                    | `floor` or `ceiling`. A model for the ceiling hangs from the top of its height                     |
-| `emitsLight`               | It is a lamp. The part that gives light has the material `glow`                                    |
-| `tintable`                 | It can take the colour of a product. That part has the material `main`                             |
-| `keepsProportions`         | Its sizes should change together, as for a round table                                             |
-| `source`                   | An entry of `sources`, with the address, the author, the licence and the day it was checked        |
+| Field                      | Meaning                                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `id`                       | A readable text, the same on every computer. Never change or remove one, because homes refer to it   |
+| `category`                 | One of `LIBRARY_CATEGORIES` in `library.ts`, with its label in `lang/en.json`                        |
+| `width`, `depth`, `height` | The default size, which is the size of the shape in the file                                         |
+| `limits`                   | The smallest and the largest size on each axis, so that the model never looks stretched. See below   |
+| `mount`                    | `floor` or `ceiling`. A model for the ceiling hangs from the top of its height                       |
+| `layer`                    | `under` other things for rugs, `above` them for lamps on the ceiling, and `beside` them for the rest |
+| `emitsLight`               | It is a lamp. The part that gives light has the material `glow`                                      |
+| `tintable`                 | It can take the colour of a product. That part has the material `main`                               |
+| `keepsProportions`         | Its sizes should change together, as for a round table                                               |
+| `source`                   | An entry of `sources`, with the address, the author, the licence and the day it was checked          |
 
 A model file is a binary glTF file, `public/library/<id>.glb`, of at most 200 KB and in metres. Its lowest point is at 0, also for a lamp on the ceiling, and it stands in the middle of its width and depth. The front faces `+z`, which is down on the plan. The picture beside it is `<id>.webp`.
 
@@ -375,7 +379,9 @@ Clicks, Shift, the rectangle, dragging, Escape, the arrow keys, Delete and undo 
 | `onPlan(item, point)`, `inItem(item, point)`                                                    | A point from the item's own sides to the plan and back. `x` goes to its right and `y` to its front, from the middle |
 | `itemAt(items, point)`, `isOnItem(item, point)`                                                 | The item on top at a point, and whether one is there                                                                |
 | `itemsBounds(items)`                                                                            | The rectangle around the footprints                                                                                 |
-| `isFlat(item)`                                                                                  | It lies under other things, such as a rug                                                                           |
+| `isFlat(item)`                                                                                  | It is drawn under other things, such as a rug                                                                       |
+| `halfAlong(item, direction)`                                                                    | How far it reaches from its middle in a direction                                                                   |
+| `overlapDepth(a, b)`                                                                            | How far two items overlap. Below 0 they are apart                                                                   |
 | `addItems`, `placeItem`, `moveItems`, `turnItems`, `resizeItems`, `removeItems`, `copiesBeside` | A new list, or why not. The same list when nothing changed                                                          |
 
 A larger `rotation` turns an item clockwise on the plan. At 0 its front faces down, at 90 to the left. Three.js turns the other way, so in the scene `rotation.y` is `-rotation` in radians. `model/footprint.ts` says this in one place.
@@ -384,7 +390,16 @@ A larger `rotation` turns an item clockwise on the plan. At 0 its front faces do
 
 **A drag from the library.** `libraryDrag.ts` follows the pointer and knows no view. A view calls `libraryDrags.accept({ element, drop })` and stops with the function it gets back. While `libraryDrags.current.value.over` is its own target, it draws `newItem(model, …)` under the pointer. `drop` places it with `store.itemActions.place`. `PlanEditor.vue` does this under "Items from the library", and `Show.vue` hands the same `libraryDrags` to every view.
 
-**Where a dragged item goes.** Every drag asks `snapItem` in `model/snapItem.ts`: one item, a group by the item that was grabbed, and a model from the library. It gets the item where the pointer wants it, the home without what is dragged, and the tolerance in millimetres. It returns the place and the rotation, and a `snap` to show. Now it only rounds to whole centimetres. It is not asked while Alt is held.
+**Where a dragged item goes.** Every drag asks `snapItem` in `model/snapItem.ts`: one item, a group by the item that was grabbed, and a model from the library. It gets the item where the pointer wants it, the home without what is dragged, and the tolerance in millimetres. It returns the place and the rotation, and a `snap` to show. It is not asked while Alt is held or while `store.snaps` is off.
+
+- **How near.** The middle of the item never moves further than the tolerance, which is 12 pixels at every zoom. Far out, with more than about 50 metres in view, 500 mm is the most. The distance is from where the pointer wants the middle to where it would end up, after the turn. So a wide sofa that comes sideways turns when its middle is near enough, not its end.
+- **What comes first.** The nearest wall, then a second wall that crosses it. Without a second wall, an item that it touches or lines up with along the first one. Without any wall, up to two items: first one to touch, then one to line up with, each time the nearest. With nothing near, the middle lands on whole centimetres, or on whole millimetres when a centimetre is more than the tolerance.
+- **The turn.** An item turns its back to a wall when it is brought there. It keeps its rotation at the walls it stood at when the drag began, also away from them and back in that drag. It stood there when it touched the wall, or when its middle was no further from it than half its depth and the tolerance, as after a turn on the spot. Pass the item as it was as `from`. Nothing of this is stored, so undo needs nothing extra. Away from walls it faces as it did before the drag.
+- **In a corner** the wall it came to first decides the turn. Pass the last answer of the same drag as `before`, or it can waver.
+- **A group** snaps by the grabbed item and does not turn, with `keepsRotation`.
+- **Walls** are the real faces, `flatFaces(plan)` in `model/wallOutlines.ts`, at their own thickness and cut to fit at the corners. Pieces in one line count as one wall. Doors and windows count as wall.
+- **Items** are considered up to 4 metres away and not behind a wall. At another angle an item only touches. The `layer` of the model says whether it has to stay beside others. What lies under or above them lines up and is never moved out of them.
+- **Rounding.** Positions are whole millimetres and rotations tenths of a degree. At an angle a snapped item can be 1 mm from a wall, and at most 1 mm in it or in an item. Resizing can add 0.7 mm. Both are well below `TOUCHING` in `model/overlaps.ts`, 5 mm, so the fit checks never flag a snapped item for that.
 
 **The size of an item.** `model/itemSize.ts` holds the rules, and everything that changes a size has to ask it. `resizeItems` alone does not check the limits.
 
@@ -401,7 +416,7 @@ A larger `rotation` turns an item clockwise on the plan. At 0 its front faces do
 - Whether an item keeps its proportions is in `store.itemActions.keptProportions` and not in the item. It says how the user works on it, and the size alone says what it is. It is neither saved nor undone.
 - `model/resizeSide.ts` moves one side and leaves the opposite one. The stored middle is in whole millimetres, so that side can be off by up to 0.7 mm. The tool remembers the middle before rounding, so that this does not add up.
 
-**Where a dragged side goes.** Every drag of a side asks `snapSide` in `model/snapSide.ts`. It gets the item with that side where the pointer wants it, the side, the home without the item, and the tolerance in millimetres. It returns the length along the axis of the side, and a `snap` to show. Now it only rounds to whole centimetres. The limits come after it, and when they do not allow the length the snap is not shown. It is not asked while Alt is held.
+**Where a dragged side goes.** Every drag of a side asks `snapSide` in `model/snapSide.ts`. It gets the item with that side where the pointer wants it, the side, the home without the item, and the tolerance in millimetres. It returns the length along the axis of the side, and a `snap` to show. It stops at a wall that is parallel to the side, then at the edge of an item that is, then at whole centimetres. The limits come after it, and when they do not allow the length the snap is not shown. It is not asked while Alt is held.
 
 **The panel of an item** is in `SelectPanel.vue`. `ToolContext.library` holds the models by id, with their limits.
 

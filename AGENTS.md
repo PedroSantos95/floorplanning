@@ -17,6 +17,7 @@
 - What the AI finds on the plan image is a preview until the user accepts it. Read "Read walls from the plan image" in README.md first. The stored answer stays in pixels, and only `editor/model/detection.ts` turns it into walls.
 - Delete homes and users through their models, so that their files go too.
 - Everything the user or the app adds can be dragged, resized and deleted, with undo and redo.
+- Every drag of an item asks `model/snapItem.ts`, and passes `from` and `before` so that the item does not turn again. What rounding leaves of an overlap has to stay below `TOUCHING` in `model/overlaps.ts`. Read "Where a dragged item goes" in README.md first.
 - Whatever changes the size of an item asks `model/itemSize.ts`, and the server checks the same limits in `app/Homes/ItemSize.php`. Change both together with `tests/fixtures/item-sizes.json`.
 - Warnings about what does not fit are worked out from the plan and the items and never saved. Only a dismissed one is saved. A warning never stops the user. Read "Fit checks" under "Extend the editor" in README.md before you add a check.
 - The furniture library is `resources/library/catalogue.json` with files in `public/library`. Never change or remove a model id. Accept a model only when its source page confirms commercial use and changes today. Read "Furniture library" in README.md first.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Maximize, Redo2, Undo2 } from '@lucide/vue';
+import { Magnet, Maximize, Redo2, Undo2 } from '@lucide/vue';
 import {
     computed,
     onBeforeUnmount,
@@ -21,7 +21,9 @@ import type { LibraryModel } from '@/editor/model/library';
 import type { HomeSettings, Plan } from '@/editor/model/plan';
 import { imageCorners } from '@/editor/model/planImage';
 import { roomsOf, totalArea } from '@/editor/model/rooms';
+import type { SnappedItem } from '@/editor/model/snapItem';
 import { snapItem } from '@/editor/model/snapItem';
+import type { Snap } from '@/editor/model/snapping';
 import { hasSameShape } from '@/editor/model/sun';
 import { toPlan } from '@/editor/model/viewport';
 import { randomId } from '@/editor/model/walls';
@@ -39,6 +41,7 @@ import RoomFloors from '@/editor/view2d/RoomFloors.vue';
 import { labelBounds, roomLabels } from '@/editor/view2d/roomLabels';
 import RoomLabels from '@/editor/view2d/RoomLabels.vue';
 import ScaleBar from '@/editor/view2d/ScaleBar.vue';
+import SnapMarker from '@/editor/view2d/SnapMarker.vue';
 import {
     IMAGE_TOOL,
     SELECT_TOOL,
@@ -76,7 +79,7 @@ const {
 
 const surface = useTemplateRef<SVGSVGElement>('surface');
 const container = useTemplateRef<HTMLDivElement>('container');
-const { items, planImage, canUndo, canRedo } = store;
+const { items, planImage, canUndo, canRedo, snaps } = store;
 const { preview: detected } = detection;
 
 /** The plan that is drawn. It stays the same while only the sun moves. */
@@ -200,7 +203,7 @@ const hint = computed(
 const isSpaceHeld = shallowRef(false);
 const pannedFrom = shallowRef<{ pointerId: number; screen: Point }>();
 
-/** The last place of the pointer over the plan. */
+/** The last place of the pointer over the plan, with the real Alt key. */
 let last: Omit<PlanPointer, 'plan'> | undefined;
 let toolPointerId: number | undefined;
 
@@ -223,7 +226,16 @@ function readPointer(event: PointerEvent): PlanPointer {
         label: readLabel(event.target, box),
     };
 
-    return { ...last, plan: toPlan(target.value, last.screen) };
+    return toolPointer(last);
+}
+
+/** What a tool gets. Without snapping it is as if Alt is always held. */
+function toolPointer(raw: Omit<PlanPointer, 'plan'>): PlanPointer {
+    return {
+        ...raw,
+        alt: raw.alt || !snaps.value,
+        plan: toPlan(target.value, raw.screen),
+    };
 }
 
 function readLabel(target: EventTarget | null, box: DOMRect) {
@@ -250,14 +262,15 @@ function readLabel(target: EventTarget | null, box: DOMRect) {
 /** Tell the tool where the pointer is when only the plan or Alt has moved. */
 function resendPointer() {
     if (last && !pannedFrom.value) {
-        active.value.tool.pointerMove?.({
-            ...last,
-            plan: toPlan(target.value, last.screen),
-        });
+        active.value.tool.pointerMove?.(toolPointer(last));
     }
 }
 
-watch(target, resendPointer, { flush: 'sync' });
+watch([target, snaps], resendPointer, { flush: 'sync' });
+
+function toggleSnapping() {
+    snaps.value = !snaps.value;
+}
 
 function onPointerDown(event: PointerEvent) {
     const pointer = readPointer(event);
@@ -340,12 +353,22 @@ const dropTarget = { element: () => container.value, drop };
 const dropping = computed(() => {
     const drag = libraryDrags.current.value;
 
-    return drag?.over === dropTarget
-        ? { drag, item: itemUnder(drag) }
-        : undefined;
+    return drag?.over === dropTarget ? itemUnder(drag) : undefined;
 });
 
-function itemUnder({ model, clientX, clientY, alt }: LibraryDrag): Item {
+/** Where the model went last in this drag. */
+let lastDrop: { model: LibraryModel; place?: SnappedItem } | undefined;
+
+watch(libraryDrags.current, (drag) => {
+    if (!drag) {
+        lastDrop = undefined;
+    }
+});
+
+function itemUnder({ model, clientX, clientY, alt }: LibraryDrag): {
+    item: Item;
+    snap?: Snap;
+} {
     const box = surface.value!.getBoundingClientRect();
     const wanted = {
         ...newItem(model, 'new'),
@@ -355,24 +378,31 @@ function itemUnder({ model, clientX, clientY, alt }: LibraryDrag): Item {
         }),
     };
 
-    if (alt) {
-        return { ...wanted, ...roundPoint(wanted) };
+    if (alt || !snaps.value) {
+        lastDrop = undefined;
+
+        return { item: { ...wanted, ...roundPoint(wanted) } };
     }
 
-    const { x, y, rotation } = snapItem({
+    const place = snapItem({
         item: wanted,
+        before: lastDrop?.model === model ? lastDrop.place : undefined,
         others: { plan: plan.value, items: items.value },
+        models,
         tolerance: SNAP_PIXELS / target.value.scale,
     });
+    const { x, y, rotation, snap } = place;
 
-    return { ...wanted, x, y, rotation };
+    lastDrop = { model, place };
+
+    return { item: { ...wanted, x, y, rotation }, snap };
 }
 
 function drop(drag: LibraryDrag) {
     pick(SELECT_TOOL);
 
     const refused = store.itemActions.place({
-        ...itemUnder(drag),
+        ...itemUnder(drag).item,
         id: randomId(),
     });
 
@@ -387,6 +417,8 @@ onMounted(() => (stopAccepting = libraryDrags.accept(dropTarget)));
 onBeforeUnmount(() => stopAccepting?.());
 
 // Keyboard
+
+const SNAP_KEY = 's';
 
 function onKeyDown(event: KeyboardEvent) {
     if (isForeignKey(event)) {
@@ -444,6 +476,12 @@ function useKey(event: KeyboardEvent): boolean {
 
     if (key === 'escape') {
         pick(SELECT_TOOL);
+
+        return true;
+    }
+
+    if (key === SNAP_KEY && !event.altKey) {
+        toggleSnapping();
 
         return true;
     }
@@ -573,6 +611,13 @@ onBeforeUnmount(() => {
                     :view="view"
                     is-new
                 />
+                <SnapMarker
+                    v-if="dropping?.snap"
+                    :kind="dropping.snap.kind"
+                    :guides="dropping.snap.guides"
+                    :point="dropping.snap.point"
+                    :view="view"
+                />
             </template>
         </svg>
 
@@ -654,6 +699,14 @@ onBeforeUnmount(() => {
                 @click="(redo(), focusPlan())"
             />
             <span class="mx-1 h-5 border-l" />
+            <ToolbarButton
+                :icon="Magnet"
+                :name="t('editor.snap')"
+                :shortcut="SNAP_KEY.toUpperCase()"
+                :aria-pressed="snaps"
+                data-test="snap-toggle"
+                @click="(toggleSnapping(), focusPlan())"
+            />
             <ToolbarButton
                 :icon="Maximize"
                 :name="t('editor.fit')"

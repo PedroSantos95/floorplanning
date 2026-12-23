@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property int $min_height_mm
  * @property int $max_height_mm
  * @property 'floor'|'ceiling' $mount
+ * @property 'under'|'beside'|'above' $layer
  * @property bool $emits_light
  * @property bool $tintable
  * @property bool $keeps_proportions
@@ -56,6 +57,7 @@ class LibraryModel extends Model
             'height' => $this->height_mm,
             'limits' => $this->sizeLimits(),
             'mount' => $this->mount,
+            'layer' => $this->layer,
             'emitsLight' => $this->emits_light,
             'tintable' => $this->tintable,
             'keepsProportions' => $this->keeps_proportions,

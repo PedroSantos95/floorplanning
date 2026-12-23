@@ -32,6 +32,7 @@ class LibraryTest extends TestCase
         $this->assertSame('Pendant lamp', $lamp->name);
         $this->assertSame('ceiling-lamp', $lamp->category);
         $this->assertSame('ceiling', $lamp->mount);
+        $this->assertSame('above', $lamp->layer);
         $this->assertTrue($lamp->emits_light);
         $this->assertSame([420, 420, 900], [$lamp->width_mm, $lamp->depth_mm, $lamp->height_mm]);
         $this->assertSame([200, 800], [$lamp->min_width_mm, $lamp->max_width_mm]);
@@ -109,6 +110,7 @@ class LibraryTest extends TestCase
                                 'height' => ['min' => 650, 'max' => 1000],
                             ],
                             'mount' => 'floor',
+                            'layer' => 'beside',
                             'emitsLight' => false,
                             'tintable' => true,
                             'keepsProportions' => false,
