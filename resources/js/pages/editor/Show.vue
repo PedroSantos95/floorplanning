@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { Armchair, Columns2, Link, TriangleAlert } from '@lucide/vue';
 import { useLocalStorage } from '@vueuse/core';
 import {
@@ -13,6 +13,7 @@ import {
     useTemplateRef,
     watch,
 } from 'vue';
+import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { useAiCall } from '@/composables/useAiCall';
 import CompareView from '@/editor/CompareView.vue';
@@ -24,6 +25,10 @@ import { boundsOf } from '@/editor/model/geometry';
 import type { Item, Variant } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
 import type { Home, Plan } from '@/editor/model/plan';
+import type { Product } from '@/editor/model/product';
+import { itemLooks, newProductItem } from '@/editor/model/productItem';
+import { freePlace } from '@/editor/model/freePlace';
+import { randomId } from '@/editor/model/walls';
 import type { WalkSettings } from '@/editor/model/walkSettings';
 import type { Warning } from '@/editor/model/warnings';
 import { segmentOf } from '@/editor/model/wallSegments';
@@ -34,9 +39,11 @@ import ShareDialog from '@/editor/ShareDialog.vue';
 import { combineSaveStates } from '@/editor/store/autosave';
 import { createDetection } from '@/editor/store/detection';
 import { createHomeStore } from '@/editor/store/homeStore';
+import { createProductList } from '@/editor/store/productList';
 import { createWalkSettings } from '@/editor/store/walkSettings';
 import VariantPicker from '@/editor/VariantPicker.vue';
 import PlanEditor from '@/editor/view2d/PlanEditor.vue';
+import { itemRefusedText } from '@/editor/view2d/tools/itemTexts';
 import ViewMessage from '@/editor/view3d/ViewMessage.vue';
 import type { ViewMode } from '@/editor/viewMode';
 import ViewSwitch from '@/editor/ViewSwitch.vue';
@@ -51,6 +58,7 @@ const props = defineProps<{
     variants: Variant[];
     openVariantId: number;
     library: LibraryModel[];
+    products: Product[];
     walkSettings: WalkSettings;
 }>();
 
@@ -63,11 +71,16 @@ defineOptions({
     }),
 });
 
+const products = createProductList(props.products, {
+    onChange: (changed) => router.replaceProp('products', changed),
+});
+const looks = itemLooks(props.library, () => products.byId.value);
 const store = createHomeStore(
     props.home,
     props.variants,
     props.openVariantId,
     props.library,
+    products,
 );
 const walkSettings = createWalkSettings(props.walkSettings);
 const { ask, ...call } = useAiCall();
@@ -107,6 +120,7 @@ const shows3D = computed(() => !isComparing.value && mode.value !== '2d');
 const hasOpened3D = shallowRef(false);
 
 const planEditor = useTemplateRef('planEditor');
+const productPanel = useTemplateRef('productPanel');
 
 function focusPlan() {
     if (shows2D.value) {
@@ -156,6 +170,57 @@ function closePanel() {
     focusPlan();
 }
 
+async function editProduct(product: Product) {
+    togglePanel('product');
+    await nextTick();
+    productPanel.value?.open(product);
+}
+
+const isPlacing = shallowRef(false);
+let isGone = false;
+
+/** Put a product in the room that is in view, in a place that is free. */
+async function placeProduct(product: Product) {
+    if (isPlacing.value) {
+        return;
+    }
+
+    isPlacing.value = true;
+    const colour = await products.findColour(product);
+    isPlacing.value = false;
+
+    if (isGone) {
+        return;
+    }
+
+    const item = newProductItem(product, props.library, colour, randomId());
+
+    if (!item) {
+        toast.error(t('library.empty'));
+
+        return;
+    }
+
+    const placed = {
+        ...item,
+        ...freePlace(
+            item,
+            store.plan.value,
+            store.items.value,
+            planEditor.value?.centre(),
+        ),
+    };
+    const refused = store.itemActions.place(placed);
+
+    if (refused) {
+        toast.error(itemRefusedText(refused));
+    } else {
+        planEditor.value?.showSelection(
+            shows2D.value ? boundsOf(footprintOf(placed)) : undefined,
+        );
+    }
+}
+
 const openWarnings = computed(() => store.fitChecks.warnings.value.length);
 
 /** Belongs to the browser and not to the home, like the shadows. */
@@ -164,16 +229,10 @@ const showsWarnings = useLocalStorage('editor.warnings', true);
 /** Shade which floor a person can get to. */
 const showsReach = useLocalStorage('editor.reach', false);
 
-const modelNames = new Map(props.library.map(({ id, name }) => [id, name]));
-
-function nameOf({ libraryModelId: id }: Item): string {
-    return modelNames.get(id) ?? id;
-}
-
 function itemName(id: string): string {
     const item = store.items.value.find((entry) => entry.id === id);
 
-    return item ? nameOf(item) : '';
+    return item ? looks.nameOf(item) : '';
 }
 
 /** Select what a warning is about and bring it in view. */
@@ -231,6 +290,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    isGone = true;
     removeGuard?.();
     libraryDrags.dispose();
     store.dispose();
@@ -343,7 +403,7 @@ function reload() {
             v-model:mode="compareMode"
             :store="store"
             :library="library"
-            :name-of="nameOf"
+            :looks="looks"
             @close="endCompare()"
             @edit="endCompare"
         />
@@ -351,16 +411,24 @@ function reload() {
             <LibraryPanel
                 v-if="panel === 'library'"
                 :library="library"
+                :products="products"
                 :drags="libraryDrags"
                 class="w-72 shrink-0"
                 @close="closePanel"
+                @place="placeProduct"
+                @edit="editProduct"
             />
             <ProductPanel
                 v-if="hasOpenedProduct"
+                ref="productPanel"
                 v-show="panel === 'product'"
                 :visible="panel === 'product'"
+                :placing="isPlacing"
                 class="w-80 shrink-0"
                 @close="closePanel"
+                @saved="products.put"
+                @deleted="products.remove"
+                @place="placeProduct"
             />
             <FitChecksPanel
                 v-if="panel === 'fit'"
@@ -379,6 +447,7 @@ function reload() {
                 :settings="home.settings"
                 :detection="detection"
                 :library="library"
+                :looks="looks"
                 :library-drags="libraryDrags"
                 :visible="shows2D"
                 :paused="isComparing"
@@ -395,6 +464,7 @@ function reload() {
                     :store="store"
                     :walk-settings="walkSettings"
                     :library="library"
+                    :looks="looks"
                     :library-drags="libraryDrags"
                     :visible="shows3D"
                     :alone="!shows2D"

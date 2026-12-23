@@ -5,6 +5,7 @@ namespace Tests\Feature\Homes;
 use App\Homes\Limits;
 use App\Homes\PlanDocument;
 use App\Models\Home;
+use App\Models\Product;
 use App\Models\User;
 use App\Models\Variant;
 use Closure;
@@ -533,6 +534,11 @@ class SaveHomeTest extends TestCase
             'too high above the floor' => ['.elevation', ['elevation' => 10001]],
             'too wide' => ['.width', ['width' => 20001]],
             'negative rotation' => ['.rotation', ['rotation' => -15]],
+            'product id as text' => ['.productId', ['productId' => '1']],
+            'product id of nothing' => ['.productId', ['productId' => 0]],
+            'no product id' => ['.productId', ['productId' => null]],
+            'colour by name' => ['.colour', ['colour' => 'blue']],
+            'colour that is not text' => ['.colour', ['colour' => ['#1f4e8c']]],
         ];
     }
 
@@ -608,7 +614,10 @@ class SaveHomeTest extends TestCase
 
     public function test_items_at_their_limit_fit_in_one_save_and_ask_for_models_once(): void
     {
+        $product = Product::factory()->for($this->home->user)->create();
         $items = array_map(fn (int $i): array => $this->item([
+            'productId' => $product->id,
+            'colour' => '#1f4e8c',
             'x' => -400000 - $i,
             'rotation' => 359.9,
             ...$i % 2 === 0 ? [] : [
@@ -627,7 +636,7 @@ class SaveHomeTest extends TestCase
             DB::getQueryLog(),
             fn (array $entry): bool => str_contains($entry['query'], 'library_models'),
         ));
-        $this->assertSame($items, $this->variant->fresh()->items);
+        $this->assertEquals($items, $this->variant->fresh()->items);
     }
 
     public function test_another_user_can_neither_read_nor_change_the_items(): void
@@ -649,6 +658,78 @@ class SaveHomeTest extends TestCase
 
         $this->assertSame($items, $this->variant->fresh()->items);
         $this->assertSame(2, $this->variant->fresh()->items_version);
+    }
+
+    public function test_an_item_can_stand_for_a_product_of_the_owner_only(): void
+    {
+        $own = Product::factory()->for($this->home->user)->create();
+        $foreign = Product::factory()->create();
+        $item = $this->item(['productId' => $own->id, 'colour' => '#1f4e8c']);
+
+        $this->saveItems([$item], 1)->assertOk();
+        $this->assertEquals([$item], $this->variant->fresh()->items);
+
+        // A product of another user looks the same as one that does not exist.
+        foreach ([$foreign->id, $foreign->id + 100] as $id) {
+            $this->saveItems([$item, $this->item(['productId' => $id])], 2)
+                ->assertUnprocessable()
+                ->assertJsonPath('errors', ['items.1.productId' => [__('homes.invalid_product')]]);
+        }
+
+        $foreign->delete();
+        $this->saveItems([$this->item(['productId' => $foreign->id])], 2)->assertJsonValidationErrors('items.0.productId');
+        $this->assertEquals([$item], $this->variant->fresh()->items);
+
+        // The other user cannot use this one in a home of their own either.
+        $home = Home::factory()->for($foreign->user)->create();
+        $this->actingAs($foreign->user)
+            ->putJson(route('homes.variants.items.save', [$home, $home->variants()->sole()]), ['version' => 1, 'items' => [$item]])
+            ->assertJsonValidationErrors('items.0.productId');
+        $this->assertSame([], $home->variants()->sole()->items);
+    }
+
+    public function test_an_item_stays_as_it_is_when_its_product_is_deleted(): void
+    {
+        $product = Product::factory()->for($this->home->user)->create();
+        $item = $this->item(['libraryModelId' => 'box', 'productId' => $product->id, 'colour' => '#1f4e8c', 'width' => 6000, 'depth' => 700, 'height' => 3100]);
+        $second = $this->home->variants()->create(['name' => 'Second']);
+        $saveSecond = fn (array $items, int $version): TestResponse => $this->putJson(
+            route('homes.variants.items.save', [$this->home, $second]),
+            ['version' => $version, 'items' => $items],
+        );
+        $this->saveItems([$item], 1)->assertOk();
+        $saveSecond([$item], 1)->assertOk();
+
+        $this->deleteJson(route('products.destroy', $product))->assertNoContent();
+
+        $this->get(route('homes.show', $this->home))->assertOk()->assertInertia(
+            fn (AssertableInertia $page) => $page
+                ->has('products', 0)
+                ->where('variants.0.items.0', $item)
+                ->where('variants.1.items.0', $item),
+        );
+        // In every variant it can be changed, removed and brought back by undo.
+        $this->saveItems([[...$item, 'x' => 900]], 2)->assertOk();
+        $this->saveItems([], 3)->assertOk();
+        $this->saveItems([$item], 4)->assertOk();
+        $saveSecond([[...$item, 'x' => 900]], 2)->assertOk();
+    }
+
+    public function test_the_editor_gets_the_products_of_the_owner_only(): void
+    {
+        Product::factory()->create(['name' => 'Of someone else']);
+        $first = Product::factory()->for($this->home->user)->create(['ai_category' => 'sofa']);
+        $second = Product::factory()->for($this->home->user)->create();
+
+        $this->get(route('homes.show', $this->home))->assertInertia(
+            fn (AssertableInertia $page) => $page
+                ->has('products', 2)
+                ->where('products.0.id', $second->id)
+                ->where('products.0.aiCategory', null)
+                ->where('products.1.id', $first->id)
+                ->where('products.1.aiCategory', 'sofa')
+                ->where('products.1.price', 49900),
+        );
     }
 
     public function test_too_many_items_or_repeated_ids_answer_422(): void

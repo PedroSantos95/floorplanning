@@ -21,6 +21,7 @@ import type { Command, HistoryState } from '@/editor/store/history';
 import { createHistory } from '@/editor/store/history';
 import type { ItemActions } from '@/editor/store/itemActions';
 import { createItemActions } from '@/editor/store/itemActions';
+import type { ProductList } from '@/editor/store/productList';
 import type { Selection } from '@/editor/store/selection';
 import { createSelection } from '@/editor/store/selection';
 import { sendDocument } from '@/editor/store/sendDocument';
@@ -73,6 +74,8 @@ export type HomeStore = Selection & {
     itemActions: ItemActions;
     /** What does not fit. */
     fitChecks: FitChecks;
+    /** The products of the user, which items refer to. */
+    products: ProductList;
     /**
      * Send an image, which takes the place of the one there is. Ask the user
      * first. This and the removal cannot be undone. Both return why it did not
@@ -95,6 +98,7 @@ export function createHomeStore(
     storedVariants: Variant[],
     openVariantId: number,
     library: readonly LibraryModel[],
+    products: ProductList,
 ): HomeStore {
     const models = new Map(library.map((model) => [model.id, model]));
     const plan = shallowRef(toRaw(home.plan));
@@ -267,6 +271,7 @@ export function createHomeStore(
             run: history.run,
         }),
         fitChecks,
+        products,
         canUndo: computed(() => historyState.value.canUndo),
         canRedo: computed(() => historyState.value.canRedo),
         plan: shallowReadonly(plan),

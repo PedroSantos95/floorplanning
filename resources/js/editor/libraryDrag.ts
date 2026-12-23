@@ -1,6 +1,14 @@
 import type { ShallowRef } from 'vue';
 import { shallowReadonly, shallowRef } from 'vue';
-import type { LibraryModel } from './model/library.ts';
+import type { Item } from './model/items.ts';
+
+/** What is dragged: a model of the library or a product. */
+export type CarriedItem = {
+    /** What a drop adds. It gets its id and its place from the view. */
+    item: Item;
+    /** Follows the pointer until it is over a view. */
+    pictureUrl: string;
+};
 
 /** A view that takes models from the library. */
 export type DropTarget = {
@@ -9,9 +17,8 @@ export type DropTarget = {
     drop: (drag: LibraryDrag) => void;
 };
 
-/** A model on its way from the library to a view. */
-export type LibraryDrag = {
-    model: LibraryModel;
+/** An item on its way from the library to a view. */
+export type LibraryDrag = CarriedItem & {
     /** The pointer in the window, in pixels. */
     clientX: number;
     clientY: number;
@@ -24,8 +31,8 @@ export type LibraryDrag = {
 export type LibraryDrags = {
     /** Nothing until the pointer has moved a little. */
     current: Readonly<ShallowRef<LibraryDrag | undefined>>;
-    /** The left button went down on a model. */
-    start: (model: LibraryModel, event: PointerEvent) => void;
+    /** The left button went down on a model or a product. */
+    start: (carried: CarriedItem, event: PointerEvent) => void;
     /** Returns a function that stops accepting. */
     accept: (target: DropTarget) => () => void;
     dispose: () => void;
@@ -35,14 +42,14 @@ export type LibraryDrags = {
 const DRAG_PIXELS = 4;
 
 /**
- * Dragging a model out of the library. It uses pointer events, because the
- * browser's own drag and drop shows a picture of its own and hides Alt. The
- * view under the pointer reads `current` and draws the item itself.
+ * Dragging a model or a product out of the library. It uses pointer events,
+ * because the browser's own drag and drop shows a picture of its own and hides
+ * Alt. The view under the pointer reads `current` and draws the item itself.
  */
 export function createLibraryDrags(): LibraryDrags {
     const current = shallowRef<LibraryDrag>();
     const targets = new Set<DropTarget>();
-    let pressed: { model: LibraryModel; event: PointerEvent } | undefined;
+    let pressed: { carried: CarriedItem; event: PointerEvent } | undefined;
 
     const targetAt = (x: number, y: number) => {
         const under = document.elementFromPoint(x, y);
@@ -56,7 +63,7 @@ export function createLibraryDrags(): LibraryDrags {
         }
 
         const { clientX, clientY, altKey: alt } = event;
-        const { model, event: from } = pressed;
+        const { carried, event: from } = pressed;
 
         if (
             current.value ||
@@ -65,7 +72,7 @@ export function createLibraryDrags(): LibraryDrags {
         ) {
             const over = targetAt(clientX, clientY);
 
-            current.value = { model, clientX, clientY, alt, over };
+            current.value = { ...carried, clientX, clientY, alt, over };
         }
     };
 
@@ -112,12 +119,12 @@ export function createLibraryDrags(): LibraryDrags {
 
     return {
         current: shallowReadonly(current),
-        start(model, event) {
+        start(carried, event) {
             if (event.button !== 0 || pressed) {
                 return;
             }
 
-            pressed = { model, event };
+            pressed = { carried, event };
             window.addEventListener('pointermove', onMove);
             window.addEventListener('pointerup', onUp);
             window.addEventListener('pointercancel', stop);

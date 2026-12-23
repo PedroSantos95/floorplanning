@@ -65,10 +65,18 @@ abstract class SaveDocumentRequest extends FormRequest
                 return;
             }
 
-            foreach (static::type()::problems($this->document()) as $path => $message) {
+            foreach ($this->problems() as $path => $message) {
                 $validator->errors()->add($path, $message);
             }
         }];
+    }
+
+    /**
+     * @return array<string, string> messages by path
+     */
+    protected function problems(): array
+    {
+        return static::type()::problems($this->document());
     }
 
     /**

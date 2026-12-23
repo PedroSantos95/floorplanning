@@ -213,7 +213,7 @@ await test('an outline that does not fit the shape is found', async () => {
 await test('a default size outside its limits is refused', () => {
     const box = find('box');
 
-    for (const width of [5, 10001, 600.5]) {
+    for (const width of [0, 20001, 600.5]) {
         assert.deepEqual(entryProblems({ ...box, width }, sources), [
             'the width and its limits are not whole millimetres in order',
         ]);

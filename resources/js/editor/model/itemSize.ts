@@ -1,5 +1,6 @@
 import type { Item } from './items.ts';
 import type { LibraryModel, Range } from './library.ts';
+import { BOX_ID } from './library.ts';
 import general from './limits.json' with { type: 'json' };
 
 /*
@@ -100,7 +101,9 @@ export function resized(
 
 /**
  * The items with every size within the limits of its model, for a home that was
- * saved when these were wider. The same list comes back when all of them are.
+ * saved when these were wider. An item with a product becomes a box instead,
+ * because its size is the size of something real. The same list comes back when
+ * all sizes are allowed.
  */
 export function heldItems(
     items: Item[],
@@ -109,9 +112,16 @@ export function heldItems(
     const held = items.map((item) => {
         const { limits } = sizedModelOf(item, library);
 
-        return outsideLimits(item, limits).length > 0
-            ? { ...item, ...heldSize(item, limits) }
-            : item;
+        if (outsideLimits(item, limits).length === 0) {
+            return item;
+        }
+
+        const box =
+            item.productId === undefined ? undefined : library.get(BOX_ID);
+
+        return box && outsideLimits(item, box.limits).length === 0
+            ? { ...item, libraryModelId: BOX_ID }
+            : { ...item, ...heldSize(item, limits) };
     });
 
     return held.some((item, index) => item !== items[index]) ? held : items;

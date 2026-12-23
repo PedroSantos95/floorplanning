@@ -4,6 +4,7 @@ import { shallowRef } from 'vue';
 import { t } from '../../resources/js/lib/i18n.ts';
 import { toPlan } from '../../resources/js/editor/model/viewport.ts';
 import { createHistory } from '../../resources/js/editor/store/history.ts';
+import { createProductList } from '../../resources/js/editor/store/productList.ts';
 import { createSelection } from '../../resources/js/editor/store/selection.ts';
 import { createOpeningTool } from '../../resources/js/editor/view2d/tools/openingTool.ts';
 import { createSelectTool } from '../../resources/js/editor/view2d/tools/selectTool.ts';
@@ -24,7 +25,14 @@ function setUp(create, initial = ROOM) {
         steps++;
     });
     const tool = create({
-        store: { plan, items, ...history, ...createSelection(plan, items) },
+        store: {
+            plan,
+            items,
+            products: createProductList([]),
+            ...history,
+            ...createSelection(plan, items),
+        },
+        library: new Map(),
         settings: { wallThickness: SIZE.thickness, wallHeight: SIZE.height },
         view,
         glide: () => {},

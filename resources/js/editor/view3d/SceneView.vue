@@ -13,6 +13,7 @@ import { toast } from 'vue-sonner';
 import EyeHeightPanel from '@/editor/EyeHeightPanel.vue';
 import type { HomeDocuments } from '@/editor/model/documents';
 import type { DrawnModel } from '@/editor/model/library';
+import type { ItemLooks } from '@/editor/model/productItem';
 import type { WalkHeights } from '@/editor/store/walkHeights';
 import ToolbarButton from '@/editor/ToolbarButton.vue';
 import type { CameraLink } from '@/editor/view3d/cameraLink';
@@ -26,6 +27,7 @@ import { t } from '@/lib/i18n';
 const {
     home,
     library,
+    looks,
     label,
     link,
     heights,
@@ -34,6 +36,8 @@ const {
     home: HomeDocuments;
     /** Where the models of the items come from. */
     library: readonly DrawnModel[];
+    /** The names, colours and photos of the items. */
+    looks: ItemLooks;
     /** What the picture shows, for people who cannot see it. */
     label: string;
     /** Views with the same link show the home from the same place. */
@@ -77,6 +81,7 @@ onMounted(() => {
         scene = createHomeScene(canvas.value!, {
             read: () => home,
             library,
+            looks,
             onWalkEnd: walk.onWalkEnd,
             // Two views beside each other tell it once.
             onModelProblem: () =>

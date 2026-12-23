@@ -9,6 +9,7 @@ import {
 import { toPlan } from '../../resources/js/editor/model/viewport.ts';
 import { drawWall } from '../../resources/js/editor/model/walls.ts';
 import { createHistory } from '../../resources/js/editor/store/history.ts';
+import { createProductList } from '../../resources/js/editor/store/productList.ts';
 import { createSelection } from '../../resources/js/editor/store/selection.ts';
 import { createSelectTool } from '../../resources/js/editor/view2d/tools/selectTool.ts';
 import { freeze, ROOM, SIZE, wallsOf } from './plans.mjs';
@@ -30,7 +31,14 @@ function setUp(initial = ROOM) {
         },
     );
     const tool = createSelectTool({
-        store: { plan, items, ...history, ...createSelection(plan, items) },
+        store: {
+            plan,
+            items,
+            products: createProductList([]),
+            ...history,
+            ...createSelection(plan, items),
+        },
+        library: new Map(),
         view,
     });
     const at = (x, y, keys = {}) => ({

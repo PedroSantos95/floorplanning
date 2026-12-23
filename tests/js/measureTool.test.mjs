@@ -4,6 +4,7 @@ import { shallowRef } from 'vue';
 import { measurementsOf } from '../../resources/js/editor/model/measurements.ts';
 import { toPlan } from '../../resources/js/editor/model/viewport.ts';
 import { createHistory } from '../../resources/js/editor/store/history.ts';
+import { createProductList } from '../../resources/js/editor/store/productList.ts';
 import { createSelection } from '../../resources/js/editor/store/selection.ts';
 import { createMeasureTool } from '../../resources/js/editor/view2d/tools/measureTool.ts';
 import { createSelectTool } from '../../resources/js/editor/view2d/tools/selectTool.ts';
@@ -23,6 +24,7 @@ function setUp() {
     const store = {
         plan,
         items,
+        products: createProductList([]),
         ...history,
         ...createSelection(plan, items),
     };

@@ -5,6 +5,7 @@ namespace Tests\Feature\Homes;
 use App\Homes\ItemsDocument;
 use App\Homes\PlanDocument;
 use App\Models\Home;
+use App\Models\Product;
 use App\Models\ShareLink;
 use App\Models\User;
 use App\Models\Variant;
@@ -44,7 +45,7 @@ class SharedHomeTest extends TestCase
     private const array SUN = ['northDeg', 'latitude', 'longitude', 'date', 'timeMinutes'];
 
     private const array ITEM = [
-        'id', 'libraryModelId', 'x', 'y', 'rotation', 'width', 'depth', 'height', 'elevation', 'mount',
+        'id', 'libraryModelId', 'x', 'y', 'rotation', 'width', 'depth', 'height', 'elevation', 'mount', 'colour',
     ];
 
     private Home $home;
@@ -97,7 +98,7 @@ class SharedHomeTest extends TestCase
         $this->assertKeys(self::WINDOW, $home['plan']['openings'][1]);
         $this->assertEachHasKeys(self::ITEM, $home['items'], 1);
         // Only the one model that is used, and not where it came from.
-        $this->assertEachHasKeys(['id', 'name', 'width', 'depth', 'height', 'outline', 'modelUrl'], $home['library'], 1);
+        $this->assertEachHasKeys(['id', 'name', 'width', 'depth', 'height', 'outline', 'modelUrl', 'tintable'], $home['library'], 1);
 
         // What is there is what the owner has.
         $this->assertEquals(Arr::except($this->home->plan, 'measurements'), $home['plan']);
@@ -136,6 +137,21 @@ class SharedHomeTest extends TestCase
         $this->assertStringNotContainsString('987654', (string) $answer->getContent());
     }
 
+    public function test_an_item_of_a_product_is_shared_at_its_size_and_colour_without_the_product(): void
+    {
+        $product = Product::factory()->for($this->home->user)->create(['name' => 'Secret sofa', 'url' => 'https://shop.example/secret-sofa']);
+        $item = [...$this->item(), 'width' => 3300, 'colour' => '#c0ffee'];
+        $this->variant->forceFill(['items' => [[...$item, 'productId' => $product->id]]])->save();
+
+        $answer = $this->visit()->assertOk();
+
+        $this->assertEquals([$item], $answer->inertiaPage()['props']['home']['items']);
+
+        foreach (['productId', 'Secret sofa', 'shop.example', 'secret-sofa', 'photo'] as $private) {
+            $this->assertStringNotContainsString($private, (string) $answer->getContent());
+        }
+    }
+
     /**
      * When this fails, a document has a new field. Decide whether someone with a
      * share link may see it. If so, add it to SharedHome and to the list above.
@@ -162,7 +178,8 @@ class SharedHomeTest extends TestCase
         $this->assertEqualsCanonicalizing(self::WALL, $keysIn($lists['plan.walls']['']));
         $this->assertEqualsCanonicalizing(self::DOOR, $keysIn($lists['plan.openings']['']));
         $this->assertEqualsCanonicalizing(self::ROOM, $keysIn($lists['plan.rooms']['']));
-        $this->assertEqualsCanonicalizing(self::ITEM, $keysIn(ItemsDocument::entryRules()['items']['']));
+        // Which product an item is belongs to the owner, so it is not shared.
+        $this->assertEqualsCanonicalizing([...self::ITEM, 'productId'], $keysIn(ItemsDocument::entryRules()['items']['']));
     }
 
     public function test_nothing_about_the_owner_the_home_or_its_other_variants_is_in_the_page(): void
@@ -369,6 +386,7 @@ class SharedHomeTest extends TestCase
             'height' => 500,
             'elevation' => 0,
             'mount' => 'floor',
+            'colour' => '#336699',
         ];
     }
 }

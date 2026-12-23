@@ -4,12 +4,18 @@ import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { LibraryDrags } from '@/editor/libraryDrag';
+import { newItem } from '@/editor/model/items';
 import type { LibraryCategory, LibraryModel } from '@/editor/model/library';
 import { groupByCategory, searchLibrary } from '@/editor/model/library';
+import type { Product } from '@/editor/model/product';
+import MyProducts from '@/editor/MyProducts.vue';
+import type { ProductList } from '@/editor/store/productList';
 import { t } from '@/lib/i18n';
 
-const { library, drags } = defineProps<{
+const { library, products, drags } = defineProps<{
     library: LibraryModel[];
+    /** The saved products of the user. */
+    products: ProductList;
     drags: LibraryDrags;
 }>();
 
@@ -20,7 +26,12 @@ const carried = computed(() => {
     return drag && !drag.over ? drag : undefined;
 });
 
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{
+    close: [];
+    place: [product: Product];
+    /** Open the product to change or delete it. */
+    edit: [product: Product];
+}>();
 
 const query = shallowRef('');
 
@@ -30,6 +41,22 @@ const labelOf = (category: LibraryCategory) =>
 const groups = computed(() =>
     groupByCategory(searchLibrary(library, query.value, labelOf)),
 );
+
+/** By their own name, the word of the shop and the title of this part. */
+const foundProducts = computed(() =>
+    searchLibrary(
+        products.products.value,
+        query.value,
+        (category) => `${category ?? ''} ${t('library.my_products')}`,
+    ),
+);
+
+function start(model: LibraryModel, event: PointerEvent) {
+    drags.start(
+        { item: newItem(model, 'new'), pictureUrl: model.pictureUrl },
+        event,
+    );
+}
 
 const list = useTemplateRef('list');
 
@@ -105,6 +132,15 @@ function onEscape() {
                 class="absolute inset-0 [scrollbar-width:thin] overflow-y-auto px-3 pb-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset dark:scheme-dark"
                 data-test="library-list"
             >
+                <MyProducts
+                    v-if="foundProducts.length > 0 || !query.trim()"
+                    :found="foundProducts"
+                    :products="products"
+                    :library="library"
+                    :drags="drags"
+                    @place="(product) => emit('place', product)"
+                    @edit="(product) => emit('edit', product)"
+                />
                 <section
                     v-for="{ category, models } in groups"
                     :key="category"
@@ -121,7 +157,7 @@ function onEscape() {
                             :key="model.id"
                             :data-test="`library-model-${model.id}`"
                             class="cursor-grab rounded-lg border p-2 text-center select-none hover:border-sky-500 active:cursor-grabbing"
-                            @pointerdown="drags.start(model, $event)"
+                            @pointerdown="start(model, $event)"
                         >
                             <img
                                 :src="model.pictureUrl"
@@ -146,7 +182,10 @@ function onEscape() {
                 </section>
 
                 <p
-                    v-if="groups.length === 0"
+                    v-if="
+                        groups.length === 0 &&
+                        (foundProducts.length === 0 || library.length === 0)
+                    "
                     role="status"
                     data-test="library-nothing"
                     class="py-6 text-center text-sm text-muted-foreground"
@@ -164,10 +203,10 @@ function onEscape() {
 
         <img
             v-if="carried"
-            :src="carried.model.pictureUrl"
+            :src="carried.pictureUrl"
             alt=""
             data-test="library-carried"
-            class="pointer-events-none fixed z-50 size-24 -translate-1/2 opacity-80"
+            class="pointer-events-none fixed z-50 size-24 -translate-1/2 object-contain opacity-80"
             :style="{
                 left: `${carried.clientX}px`,
                 top: `${carried.clientY}px`,

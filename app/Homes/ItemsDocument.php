@@ -3,6 +3,7 @@
 namespace App\Homes;
 
 use App\Models\LibraryModel;
+use App\Models\Product;
 
 /**
  * The items of a variant. The TypeScript side is
@@ -26,7 +27,7 @@ final class ItemsDocument implements HomeDocument
     {
         return [
             'items' => [
-                '' => ['array:id,libraryModelId,x,y,rotation,width,depth,height,elevation,mount'],
+                '' => ['array:id,libraryModelId,x,y,rotation,width,depth,height,elevation,mount,productId,colour'],
                 'id' => ['required', 'string', 'uuid'],
                 // Whether it is in the library is checked in problems().
                 'libraryModelId' => ['required', 'string', 'max:100'],
@@ -40,6 +41,10 @@ final class ItemsDocument implements HomeDocument
                 'height' => Limits::millimetres('itemSize'),
                 'elevation' => Limits::millimetres('itemElevation'),
                 'mount' => ['required', 'string', 'in:floor,ceiling'],
+                // Both are left out of an item without them. Whose product it
+                // is, is checked in foreignProducts().
+                'productId' => ['integer:strict', 'min:1'],
+                'colour' => ['string', 'regex:/\A#[0-9a-f]{6}\z/'],
             ],
         ];
     }
@@ -65,6 +70,28 @@ final class ItemsDocument implements HomeDocument
 
             foreach (ItemSize::outsideLimits($item, $allowed) as $axis) {
                 $problems["items.{$index}.{$axis}"] = __('homes.invalid_item_size', $allowed[$axis]);
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * An item can only have a product of the user who owns the home. Every other
+     * id gets the same answer, so that it does not tell whether it exists.
+     *
+     * @param  array<mixed>  $document
+     * @return array<string, string> messages by path
+     */
+    public static function foreignProducts(array $document, int $ownerId): array
+    {
+        $ids = array_column($document, 'productId');
+        $foreign = Product::foreignIds(array_values(array_unique($ids)), $ownerId);
+        $problems = [];
+
+        foreach ($document as $index => $item) {
+            if (in_array($item['productId'] ?? null, $foreign, true)) {
+                $problems["items.{$index}.productId"] = __('homes.invalid_product');
             }
         }
 

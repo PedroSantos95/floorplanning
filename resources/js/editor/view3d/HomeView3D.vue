@@ -14,6 +14,7 @@ import EyeHeightPanel from '@/editor/EyeHeightPanel.vue';
 import { isForeignKey } from '@/editor/keyboard';
 import type { LibraryDrag, LibraryDrags } from '@/editor/libraryDrag';
 import type { LibraryModel } from '@/editor/model/library';
+import type { ItemLooks } from '@/editor/model/productItem';
 import { idsOf } from '@/editor/model/selection';
 import { randomId } from '@/editor/model/walls';
 import type { HomeStore } from '@/editor/store/homeStore';
@@ -33,6 +34,7 @@ const {
     store,
     walkSettings,
     library,
+    looks,
     libraryDrags,
     visible,
     alone = false,
@@ -40,6 +42,8 @@ const {
     store: HomeStore;
     walkSettings: WalkSettingsStore;
     library: LibraryModel[];
+    /** The names, colours and photos of the items. */
+    looks: ItemLooks;
     /** Models that are dragged out of the library can be dropped here. */
     libraryDrags: LibraryDrags;
     /** Nothing is drawn while the view is hidden. */
@@ -87,6 +91,7 @@ onMounted(() => {
         scene = createHomeScene(canvas.value!, {
             read: () => ({ plan: store.plan.value, items: store.items.value }),
             library,
+            looks,
             onWalkEnd: walk.onWalkEnd,
             onModelProblem: () => toast.error(t('editor.view3d_model_failed')),
         });
@@ -107,6 +112,7 @@ onMounted(() => {
 });
 
 watch([store.plan, store.items], () => scene?.refresh(), { flush: 'sync' });
+watch(store.products.byId, () => scene?.items.showProducts());
 watch(showsShadows, (shown) => scene?.setShadows(shown));
 watch(
     () => visible,
@@ -175,9 +181,9 @@ watch(libraryDrags.current, (drag) => {
     }
 });
 
-function itemUnder({ model, clientX: x, clientY: y, alt }: LibraryDrag) {
+function itemUnder({ item, clientX: x, clientY: y, alt }: LibraryDrag) {
     // The plan can change below a drag, so this has to follow it.
-    return tool.itemUnder(model, { x, y, alt });
+    return tool.itemUnder(item, { x, y, alt });
 }
 
 function drop(drag: LibraryDrag) {

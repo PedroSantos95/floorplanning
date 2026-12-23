@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ImagePlus, X } from '@lucide/vue';
+import { Armchair, ImagePlus, X } from '@lucide/vue';
 import {
     computed,
     nextTick,
@@ -40,9 +40,18 @@ import type { TranslationKey } from '@/lib/i18n';
 import { t } from '@/lib/i18n';
 import { findSize } from '@/routes/products';
 
-const { visible } = defineProps<{ visible: boolean }>();
+const { visible, placing = false } = defineProps<{
+    visible: boolean;
+    /** A product is on its way to the plan. */
+    placing?: boolean;
+}>();
 
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{
+    close: [];
+    saved: [product: Product];
+    deleted: [id: number];
+    place: [product: Product];
+}>();
 
 const address = shallowRef('');
 const busy = shallowRef<'read' | 'save' | 'delete'>();
@@ -89,6 +98,17 @@ watch(
         }
     },
     { immediate: true },
+);
+
+/** What the form was filled with, to see whether the user changed it. */
+const filled = shallowRef('');
+
+const isChanged = computed(
+    () =>
+        reading.value !== undefined ||
+        photo.value !== null ||
+        photoUrl.value !== (stored.value?.photoUrl ?? null) ||
+        JSON.stringify(form) !== filled.value,
 );
 
 const isSizeMissing = computed(() =>
@@ -139,6 +159,7 @@ function fill(values: ProductReading | Product | undefined, old?: Product) {
     }
 
     setPhoto(null, values?.photoUrl ?? old?.photoUrl ?? null);
+    filled.value = JSON.stringify(form);
     errors.value = {};
     aiNote.value = undefined;
     isFormOpen.value = true;
@@ -171,10 +192,14 @@ async function run(
     try {
         await work();
     } catch (error) {
-        problem.value =
-            statusOf(error) === 404
-                ? t('product.not_there')
-                : t('product.failed');
+        const isGone = statusOf(error) === 404;
+
+        // Deleted in another window.
+        if (isGone && stored.value && name !== 'read') {
+            emit('deleted', stored.value.id);
+        }
+
+        problem.value = isGone ? t('product.not_there') : t('product.failed');
     } finally {
         busy.value = undefined;
     }
@@ -351,6 +376,7 @@ function save() {
         stored.value = answer.product;
         fill(answer.product);
         message.value = t('product.saved');
+        emit('saved', answer.product);
     });
 }
 
@@ -363,11 +389,23 @@ function remove() {
     ) {
         void run('delete', async () => {
             await deleteProduct(product.id);
+            emit('deleted', product.id);
             startOver();
             message.value = t('product.deleted');
         });
     }
 }
+
+/** Show a saved product, also one that was typed without an address. */
+function open(product: Product) {
+    if (!busy.value) {
+        startOver();
+        stored.value = product;
+        fill(product);
+    }
+}
+
+defineExpose({ open });
 
 function startOver() {
     reading.value = undefined;
@@ -700,9 +738,32 @@ function startOver() {
 
                     <InputError :message="errors.url ?? errors.category" />
 
+                    <div v-if="stored" class="space-y-1.5">
+                        <Button
+                            type="button"
+                            class="w-full"
+                            :disabled="
+                                busy !== undefined || placing || isChanged
+                            "
+                            data-test="product-place"
+                            @click="emit('place', stored)"
+                        >
+                            <Armchair />
+                            {{ t('product.place') }}
+                        </Button>
+                        <p class="text-xs text-muted-foreground">
+                            {{
+                                isChanged
+                                    ? t('product.place_save_first')
+                                    : t('product.place_hint')
+                            }}
+                        </p>
+                    </div>
+
                     <div class="flex flex-wrap gap-2">
                         <Button
                             type="submit"
+                            :variant="stored ? 'outline' : 'default'"
                             :disabled="busy !== undefined"
                             data-test="product-save"
                         >

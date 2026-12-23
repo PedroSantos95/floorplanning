@@ -12,7 +12,7 @@ import {
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import { footprintOf } from '@/editor/model/footprint';
 import { boundsOf } from '@/editor/model/geometry';
-import type { Item } from '@/editor/model/items';
+import { itemLooks } from '@/editor/model/productItem';
 import type { SharedHome } from '@/editor/model/sharedHome';
 import type { WalkSettings } from '@/editor/model/walkSettings';
 import { createViewerHeights } from '@/editor/store/viewerHeights';
@@ -57,9 +57,8 @@ const models = computed(
     () => new Map(props.home.library.map((model) => [model.id, model])),
 );
 
-function nameOf({ libraryModelId: id }: Item): string {
-    return models.value.get(id)?.name ?? id;
-}
+/** No products are sent here, so there are no photos and names of products. */
+const looks = computed(() => itemLooks(props.home.library));
 </script>
 
 <template>
@@ -89,6 +88,7 @@ function nameOf({ libraryModelId: id }: Item): string {
                 <SceneView
                     :home="home"
                     :library="home.library"
+                    :looks="looks"
                     :label="t('shared.view3d')"
                     :heights="heights"
                     :visible="mode === '3d'"
@@ -98,8 +98,8 @@ function nameOf({ libraryModelId: id }: Item): string {
                 <PlanView
                     :plan="home.plan"
                     :items="home.items"
-                    :name-of="nameOf"
                     :models="models"
+                    :looks="looks"
                     :label="t('shared.plan')"
                     :viewport="viewport"
                 />

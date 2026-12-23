@@ -29,6 +29,13 @@ export type Item = {
     elevation: number;
     /** Copied from the model. */
     mount: 'floor' | 'ceiling';
+    /**
+     * The product it stands for, see `productItem.ts`. The id stays when the
+     * product is deleted, and then there is no product with it.
+     */
+    productId?: number;
+    /** The colour of the product, such as `#3c66a0`. */
+    colour?: string;
 };
 
 /** Where an item is and which way it faces. */

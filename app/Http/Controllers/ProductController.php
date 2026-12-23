@@ -16,6 +16,7 @@ use App\Products\ProductValues;
 use App\Products\SizeQuestion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -81,7 +82,7 @@ class ProductController extends Controller
 
     public function destroy(Product $product): Response
     {
-        $product->delete();
+        DB::transaction(fn () => $product->delete());
 
         return response()->noContent();
     }

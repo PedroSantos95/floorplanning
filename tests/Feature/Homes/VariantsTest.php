@@ -4,6 +4,7 @@ namespace Tests\Feature\Homes;
 
 use App\Homes\Limits;
 use App\Models\Home;
+use App\Models\Product;
 use App\Models\User;
 use App\Models\Variant;
 use Database\Seeders\LibrarySeeder;
@@ -95,6 +96,33 @@ class VariantsTest extends TestCase
             ['version' => 1, 'items' => [$copied[0]]],
         )->assertOk();
         $this->assertSame($items, $this->main->fresh()->items);
+    }
+
+    public function test_a_copy_keeps_the_product_its_size_and_its_colour(): void
+    {
+        $this->seed(LibrarySeeder::class);
+        $product = Product::factory()->for($this->home->user)->create();
+        // Larger than every model, so it is a box that shows the photo.
+        $box = $this->item(['width' => 6001, 'depth' => 777, 'height' => 3003, 'productId' => $product->id, 'colour' => '#1f4e8c']);
+        $sofa = $this->item(['libraryModelId' => 'sofa-two-seat', 'width' => 1583, 'depth' => 901, 'height' => 821, 'productId' => $product->id, 'colour' => '#1f4e8c']);
+        $this->main->forceFill(['items' => [$box, $sofa]])->save();
+
+        $copy = $this->postJson(route('homes.variants.duplicate', [$this->home, $this->main]))->assertCreated()->json('variant');
+
+        foreach ([$box, $sofa] as $at => $item) {
+            $this->assertEquals([...$item, 'id' => $copy['items'][$at]['id']], $copy['items'][$at]);
+        }
+
+        // Also after the product is deleted, the copy can be saved and copied.
+        $product->delete();
+        $this->putJson(
+            route('homes.variants.items.save', [$this->home, $copy['id']]),
+            ['version' => 1, 'items' => [[...$copy['items'][0], 'x' => 900], $copy['items'][1]]],
+        )->assertOk();
+        $this->postJson(route('homes.variants.duplicate', [$this->home, $copy['id']]))
+            ->assertCreated()
+            ->assertJsonPath('variant.items.0.productId', $product->id)
+            ->assertJsonPath('variant.items.0.width', 6001);
     }
 
     public function test_a_dismissed_warning_stays_dismissed_in_a_copy(): void

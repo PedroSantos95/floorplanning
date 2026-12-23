@@ -27,6 +27,7 @@ import limits from '@/editor/model/limits.json';
 import { lengthOf } from '@/editor/model/measurements';
 import type { View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
+import ItemProduct from '@/editor/view2d/tools/ItemProduct.vue';
 import MovingEndButton from '@/editor/view2d/tools/MovingEndButton.vue';
 import type { SelectTool } from '@/editor/view2d/tools/selectTool';
 import { t } from '@/lib/i18n';
@@ -189,6 +190,18 @@ function flip(what: 'hinge' | 'swing') {
     emit('done');
 }
 
+/** Each item goes back to its own size, that of its product if it has one. */
+const resetLabel = computed(() =>
+    items.value.every((item) => tool.productOf(item))
+        ? t('editor.reset_product_size')
+        : t('editor.reset_size'),
+);
+
+function changeModel(modelId: string) {
+    tool.changeModel(modelId);
+    emit('done');
+}
+
 function change(action: 'turn' | 'duplicate' | 'resetSize') {
     tool[action]();
     emit('done');
@@ -247,7 +260,7 @@ function remove() {
         "
         :aria-label="t('editor.selection')"
         data-test="selection-panel"
-        class="absolute top-3 right-3 grid w-64 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm @max-[75rem]:top-16 @max-3xl:left-3 @max-3xl:w-auto @md:@max-3xl:grid-cols-2"
+        class="absolute top-3 right-3 grid max-h-[max(16rem,calc(100%-9rem))] w-64 [scrollbar-width:thin] gap-3 overflow-y-auto rounded-lg border bg-background p-3 text-sm shadow-sm @max-[75rem]:top-16 @max-[75rem]:max-h-[max(16rem,calc(100%-12.25rem))] @max-3xl:left-3 @max-3xl:max-h-[max(16rem,calc(100%-16.75rem))] @max-3xl:w-auto @md:@max-3xl:grid-cols-2 dark:scheme-dark"
     >
         <template v-if="count > 0">
             <h2 class="font-medium">
@@ -341,9 +354,24 @@ function remove() {
             </div>
         </template>
         <template v-if="items.length > 0">
-            <h2 class="font-medium" data-test="items-title">
+            <!-- The name of a product stands beside its photo. -->
+            <h2
+                class="font-medium"
+                :class="{
+                    'sr-only': items.length === 1 && tool.productOf(items[0]),
+                }"
+                data-test="items-title"
+            >
                 {{ itemsTitle }}
             </h2>
+            <ItemProduct
+                v-if="items.length === 1 && items[0].productId !== undefined"
+                :key="items[0].id"
+                :item="items[0]"
+                :product="tool.productOf(items[0])"
+                :models="tool.choices"
+                @change="changeModel"
+            />
             <!-- Beside each other, to leave more of the plan. -->
             <div
                 v-if="items.length === 1"
@@ -411,12 +439,12 @@ function remove() {
                 type="button"
                 variant="outline"
                 size="sm"
-                :disabled="tool.hasDefaultSize.value"
+                :disabled="tool.hasOwnSize.value"
                 data-test="reset-size"
                 @click="change('resetSize')"
             >
                 <RotateCcw />
-                {{ t('editor.reset_size') }}
+                {{ resetLabel }}
             </Button>
             <div class="grid grid-cols-2 gap-2">
                 <Button

@@ -1,18 +1,12 @@
-import type { Object3D, Raycaster } from 'three';
-import {
-    Box3,
-    BoxGeometry,
-    Group,
-    MathUtils,
-    Matrix4,
-    Mesh,
-    Vector3,
-} from 'three';
+import type { Object3D, Raycaster, Texture } from 'three';
+import { Box3, BoxGeometry, Group, MathUtils, Matrix4, Vector3 } from 'three';
 import type { HomeDocuments } from '../model/documents.ts';
 import { bottomOf } from '../model/itemHeight.ts';
 import type { Item } from '../model/items.ts';
 import type { DrawnModel } from '../model/library.ts';
 import { millimetresToMetres } from '../model/units.ts';
+import type { BodyParts, ItemBody } from './itemBody.ts';
+import { createItemBody } from './itemBody.ts';
 import type { SceneLayer } from './layer.ts';
 import type { Materials } from './materials.ts';
 import type { ModelFiles } from './modelFiles.ts';
@@ -21,7 +15,7 @@ import type { ModelFiles } from './modelFiles.ts';
 export type ItemRayHit = { id: string; point: Vector3; distance: number };
 
 export type ItemLayer = SceneLayer & {
-    /** A model file has arrived. */
+    /** A model file or a photo has arrived, or the products have changed. */
     showLoaded: () => void;
     pick: (ray: Raycaster) => ItemRayHit | undefined;
 };
@@ -31,8 +25,19 @@ type Shown = {
     /** At the place of the item, on its lowest point, and turned like it. */
     stand: Group;
     /** The model at the size of the item, or a box while there is none. */
-    body: Object3D;
-    shape: Object3D | undefined;
+    body: ItemBody;
+};
+
+/** What makes an item look like its product. */
+export type ItemDress = {
+    tintOf: (item: Item) => string | undefined;
+    /** The photo for a box, once that is loaded. */
+    photoFor: (item: Item) => Texture | undefined;
+};
+
+const PLAIN: ItemDress = {
+    tintOf: () => undefined,
+    photoFor: () => undefined,
 };
 
 /** Put something where an item stands. Its front, `+z`, faces like the item. */
@@ -63,6 +68,7 @@ export function createItemLayer(
     materials: Materials,
     files: Pick<ModelFiles, 'get'>,
     library: readonly DrawnModel[],
+    { tintOf, photoFor }: ItemDress = PLAIN,
 ): ItemLayer {
     const object = new Group();
     const box = new BoxGeometry().translate(0, 0.5, 0);
@@ -70,44 +76,40 @@ export function createItemLayer(
     let shown = new Map<string, Shown>();
     let last: HomeDocuments | undefined;
 
-    const createBody = (shape: Object3D | undefined) => {
-        if (shape) {
-            return shape.clone();
-        }
-
-        const body = new Mesh(box, materials.placeholder);
-
-        body.castShadow = true;
-        body.receiveShadow = true;
-
-        return body;
-    };
-
     const show = (item: Item, bottom: number, before?: Shown): Shown => {
-        const shape = files.get(item.libraryModelId);
+        const parts: BodyParts = {
+            shape: files.get(item.libraryModelId),
+            tint: tintOf(item),
+            photo: photoFor(item),
+        };
         const model = models.get(item.libraryModelId);
         const stand = before?.stand ?? new Group();
         const isSame =
-            before?.shape === shape &&
-            before?.item.libraryModelId === item.libraryModelId;
-        const body = before && isSame ? before.body : createBody(shape);
+            before?.item.libraryModelId === item.libraryModelId &&
+            hasSameParts(before.body.parts, parts);
+        const body =
+            before && isSame
+                ? before.body
+                : createItemBody(parts, box, materials);
 
         if (body !== before?.body) {
-            before?.body.removeFromParent();
-            stand.add(body);
+            before?.body.object.removeFromParent();
+            before?.body.dispose();
+            stand.add(body.object);
         }
 
         stand.name = item.id;
-        body.scale.copy(sizeOf(item));
+        body.fit(item);
+        body.object.scale.copy(sizeOf(item));
 
         // The file has the default size of the model.
-        if (shape && model) {
-            body.scale.divide(sizeOf({ ...item, ...pickSize(model) }));
+        if (body.isModel && model) {
+            body.object.scale.divide(sizeOf({ ...item, ...pickSize(model) }));
         }
 
         standLike(stand, item, bottom);
 
-        return { item, stand, body, shape };
+        return { item, stand, body };
     };
 
     const update = (documents: HomeDocuments) => {
@@ -128,7 +130,10 @@ export function createItemLayer(
             object.add(next.stand);
         }
 
-        before.forEach(({ stand }) => stand.removeFromParent());
+        before.forEach(({ stand, body }) => {
+            stand.removeFromParent();
+            body.dispose();
+        });
     };
 
     return {
@@ -143,7 +148,7 @@ export function createItemLayer(
             const hits = [...shown.values()].flatMap((one) => {
                 const hit = hitBox(one, ray);
 
-                return hit ? [{ ...hit, body: one.body }] : [];
+                return hit ? [{ ...hit, body: one.body.object }] : [];
             });
 
             // A box is larger than what is in it. Where several lie behind each
@@ -168,9 +173,14 @@ export function createItemLayer(
             return nearest(exact) ?? nearest(hits);
         },
         dispose() {
+            shown.forEach(({ body }) => body.dispose());
             box.dispose();
         },
     };
+}
+
+function hasSameParts(a: BodyParts, b: BodyParts): boolean {
+    return a.shape === b.shape && a.tint === b.tint && a.photo === b.photo;
 }
 
 function pickSize({ width, depth, height }: DrawnModel) {

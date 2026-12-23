@@ -13,8 +13,8 @@ use App\Models\Variant;
  * A new field of the plan or of an item is not shared until it is added here.
  * `tests/Feature/Homes/SharedHomeTest.php` fails until that is decided. Never
  * add what belongs to the user alone, such as the name of the home, the plan
- * image, dismissed warnings, or the name, price, address or id of a product.
- * Measured distances are notes of the owner and stay out too.
+ * image, dismissed warnings, or the name, price, address, photo or id of a
+ * product. Measured distances are notes of the owner and stay out too.
  */
 final class SharedHome
 {
@@ -31,6 +31,8 @@ final class SharedHome
 
     private const array ITEM = [
         'id', 'libraryModelId', 'x', 'y', 'rotation', 'width', 'depth', 'height', 'elevation', 'mount',
+        // How the item looks. It does not say which product it comes from.
+        'colour',
     ];
 
     /**
@@ -90,6 +92,7 @@ final class SharedHome
                 'height' => $model->height_mm,
                 'outline' => $model->outline ?? 'rectangle',
                 'modelUrl' => $model->modelUrl(),
+                'tintable' => $model->tintable,
             ])
             ->all());
     }

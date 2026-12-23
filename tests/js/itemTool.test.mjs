@@ -11,6 +11,7 @@ import { distance } from '../../resources/js/editor/model/geometry.ts';
 import { toPlan } from '../../resources/js/editor/model/viewport.ts';
 import { createHistory } from '../../resources/js/editor/store/history.ts';
 import { createItemActions } from '../../resources/js/editor/store/itemActions.ts';
+import { createProductList } from '../../resources/js/editor/store/productList.ts';
 import { createSelection } from '../../resources/js/editor/store/selection.ts';
 import { createSelectTool } from '../../resources/js/editor/view2d/tools/selectTool.ts';
 import { t } from '../../resources/js/lib/i18n.ts';
@@ -31,7 +32,7 @@ const ITEMS = freeze([
     itemOf({ id: 'table', x: 3000, y: 2500, width: 800, depth: 800 }),
 ]);
 
-function setUp(initialItems = ITEMS) {
+function setUp(initialItems = ITEMS, saved = []) {
     const plan = shallowRef(ROOM);
     const items = shallowRef(initialItems);
     const view = shallowRef({ x: 100, y: 100, scale: 0.1 });
@@ -50,8 +51,9 @@ function setUp(initialItems = ITEMS) {
         items,
         run: history.run,
     });
+    const products = createProductList(saved);
     const tool = createSelectTool({
-        store: { plan, items, ...history, ...selection, itemActions },
+        store: { plan, items, products, ...history, ...selection, itemActions },
         library: LIBRARY,
         view,
     });
@@ -74,6 +76,7 @@ function setUp(initialItems = ITEMS) {
         plan,
         items,
         itemActions,
+        products,
         press,
         move,
         release,
@@ -398,6 +401,59 @@ await test('the sides of a turned item are dragged along the item', () => {
     assert.deepEqual(places(), [[1000, 1100, 90]]);
 });
 
+await test('an item of a product goes back to the size of the product', () => {
+    const product = {
+        id: 7,
+        name: 'Harbour',
+        width: 1500,
+        depth: 880,
+        height: 800,
+        photoUrl: null,
+    };
+    const { click, tool, sizes, items, history, products, undoAll } = setUp(
+        freeze([{ ...SOFA[0], ...product, id: 'sofa', productId: 7 }]),
+        [product],
+    );
+    const size = [1500, 880, 800];
+
+    click(200, 200);
+
+    const [item] = tool.items.value;
+
+    assert.equal(tool.productOf(item), product);
+    assert.equal(tool.nameOf(item), 'Harbour');
+    assert.equal(tool.hasOwnSize.value, true);
+
+    tool.setItemSize('width', '190');
+    assert.equal(tool.hasOwnSize.value, false);
+    tool.resetSize();
+    assert.deepEqual(sizes(), [size]);
+
+    // Another model is one step, with the same size and product.
+    tool.changeModel('box');
+    assert.equal(items.value[0].libraryModelId, 'box');
+    assert.equal(items.value[0].productId, 7);
+    assert.deepEqual(sizes(), [size]);
+    history.undo();
+    assert.equal(items.value[0].libraryModelId, 'sofa-two-seat');
+    history.redo();
+    assert.equal(items.value[0].libraryModelId, 'box');
+
+    // One that cannot have the size, or does not exist, is no step.
+    tool.changeModel('fridge-small');
+    tool.changeModel('gone');
+    assert.equal(undoAll(), 3);
+
+    // Without its product it keeps its size, and undo goes on.
+    history.redo();
+    products.remove(7);
+    assert.equal(tool.productOf(items.value[0]), undefined);
+    assert.equal(tool.nameOf(items.value[0]), 'Two-seat sofa');
+    assert.deepEqual(sizes(), [[1900, 880, 800]]);
+    history.redo();
+    assert.deepEqual(sizes(), [size]);
+});
+
 await test('one drag after the other does not move the opposite side', () => {
     const { click, press, move, release, items, tool } = setUp(
         freeze([{ ...SOFA[0], rotation: 37 }]),
@@ -461,10 +517,10 @@ await test('a typed size is corrected to the limit with a note', () => {
     assert.equal(tool.hint.value.text, t('editor.select_item'));
     assert.equal(tool.setItemSize('depth', 'deep'), false);
     assert.equal(tool.hint.value.text, t('editor.item_not_a_size'));
-    assert.equal(tool.hasDefaultSize.value, false);
+    assert.equal(tool.hasOwnSize.value, false);
     tool.resetSize();
     assert.deepEqual(sizes(), [[1600, 900, 820]]);
-    assert.equal(tool.hasDefaultSize.value, true);
+    assert.equal(tool.hasOwnSize.value, true);
     assert.equal(undoAll(), 3);
     assert.equal(items.value, SOFA);
 });
@@ -641,16 +697,19 @@ await test('a model is dragged from the library to the view below it', () => {
     const dropped = [];
     const target = {
         element: () => ({ contains: (element) => element === view }),
-        drop: (drag) => dropped.push([drag.model, drag.clientX, drag.alt]),
+        drop: (drag) => dropped.push([drag.item, drag.clientX, drag.alt]),
     };
     const stop = drags.accept(target);
     const start = () =>
-        drags.start('bed', {
-            button: 0,
-            pointerId: 1,
-            clientX: 10,
-            clientY: 10,
-        });
+        drags.start(
+            { item: 'bed', pictureUrl: '/bed.webp' },
+            {
+                button: 0,
+                pointerId: 1,
+                clientX: 10,
+                clientY: 10,
+            },
+        );
 
     // A click is not a drag.
     start();
@@ -662,6 +721,7 @@ await test('a model is dragged from the library to the view below it', () => {
     start();
     send('pointermove', { clientX: 60, clientY: 10 });
     assert.equal(drags.current.value.over, undefined);
+    assert.equal(drags.current.value.pictureUrl, '/bed.webp');
     under = view;
     send('pointermove', { clientX: 300, clientY: 10 });
     assert.equal(drags.current.value.over, target);

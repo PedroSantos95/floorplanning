@@ -7,6 +7,7 @@ import { measurementsOf } from '@/editor/model/measurements';
 import type { OutlinedModels } from '@/editor/model/outline';
 import type { Plan } from '@/editor/model/plan';
 import type { PlanImage } from '@/editor/model/planImage';
+import type { ItemLooks } from '@/editor/model/productItem';
 import PlanDrawing from '@/editor/view2d/PlanDrawing.vue';
 import ScaleBar from '@/editor/view2d/ScaleBar.vue';
 import type { Viewport } from '@/editor/view2d/useViewport';
@@ -21,9 +22,10 @@ const { viewport } = defineProps<{
     items: readonly Item[];
     /** The image under the plan, when it is shown. */
     image?: PlanImage;
-    nameOf: (item: Item) => string;
     /** The shapes of the items. */
     models: OutlinedModels;
+    /** The names, colours and photos of the items. */
+    looks: ItemLooks;
     /** What the picture shows, for people who cannot see it. */
     label: string;
     viewport: Viewport;
@@ -89,8 +91,8 @@ function onWheel(event: WheelEvent) {
             :plan="plan"
             :items="items"
             :image="image"
-            :name-of="nameOf"
             :models="models"
+            :looks="looks"
             :view="view"
             :size="size"
             :measurements="measurementsOf(plan)"

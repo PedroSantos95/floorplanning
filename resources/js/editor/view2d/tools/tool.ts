@@ -40,6 +40,7 @@ export type ToolContext = {
         | 'selection'
         | 'select'
         | 'itemActions'
+        | 'products'
         | 'planImage'
         | 'isImageBusy'
         | 'uploadPlanImage'

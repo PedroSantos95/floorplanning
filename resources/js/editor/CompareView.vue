@@ -11,9 +11,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { footprintOf } from '@/editor/model/footprint';
 import { boundsOf } from '@/editor/model/geometry';
-import type { Item } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
 import { imageCorners } from '@/editor/model/planImage';
+import type { ItemLooks } from '@/editor/model/productItem';
 import type { HomeStore } from '@/editor/store/homeStore';
 import ToolbarButton from '@/editor/ToolbarButton.vue';
 import VariantFacts from '@/editor/VariantFacts.vue';
@@ -28,10 +28,11 @@ import { t } from '@/lib/i18n';
  * Two variants of the home side by side, only to look at. Both sides show the
  * same place from the same direction. Everything it made goes with it.
  */
-const { store, library, nameOf } = defineProps<{
+const { store, library, looks } = defineProps<{
     store: HomeStore;
     library: readonly LibraryModel[];
-    nameOf: (item: Item) => string;
+    /** The names, colours and photos of the items. */
+    looks: ItemLooks;
 }>();
 
 const models = new Map(library.map((model) => [model.id, model]));
@@ -203,8 +204,8 @@ function fit() {
                         :plan="store.plan.value"
                         :items="variant.items"
                         :image="image"
-                        :name-of="nameOf"
                         :models="models"
+                        :looks="looks"
                         :label="
                             t('variants.compare_plan', { name: variant.name })
                         "
@@ -218,6 +219,7 @@ function fit() {
                             items: variant.items,
                         }"
                         :library="library"
+                        :looks="looks"
                         :label="
                             t('variants.compare_view3d', { name: variant.name })
                         "

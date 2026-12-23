@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { fromBelow, isFlat } from '@/editor/model/footprint';
 import type { Item } from '@/editor/model/items';
 import type { OutlinedModels } from '@/editor/model/outline';
+import type { ItemLooks } from '@/editor/model/productItem';
 import type { View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
 import { frontMarkSize, visibleName } from '@/editor/view2d/itemNames';
@@ -11,15 +12,16 @@ import { ownPaths } from '@/editor/view2d/itemOutline';
 /** Items as seen from above, each with its name and a mark at its front. */
 const {
     items,
-    nameOf,
     models,
+    looks,
     view,
     isNew = false,
 } = defineProps<{
     items: readonly Item[];
-    nameOf: (item: Item) => string;
     /** Their shapes. */
     models: OutlinedModels;
+    /** The names, colours and photos of the items. */
+    looks: ItemLooks;
     view: View;
     /** They are not placed yet. */
     isNew?: boolean;
@@ -29,6 +31,7 @@ const shapes = computed(() =>
     fromBelow(items).map((item, index, all) => {
         const { x, y } = toScreen(view, item);
         const mark = frontMarkSize(item, view);
+        const width = item.width * view.scale;
         const front = (item.depth * view.scale) / 2;
         const {
             outline,
@@ -45,10 +48,19 @@ const shapes = computed(() =>
             name: visibleName(
                 item,
                 all.slice(index + 1),
-                nameOf(item),
+                looks.nameOf(item),
                 view,
                 models,
             ),
+            tint: looks.tintOf(item),
+            photo: looks.photoOf(item),
+            // Only a box has a photo, and it is as large as the item.
+            box: {
+                x: -width / 2,
+                y: -front,
+                width,
+                height: 2 * front,
+            },
             look: isNew
                 ? 'fill-sky-500/20 stroke-sky-600'
                 : item.mount === 'ceiling'
@@ -73,6 +85,9 @@ const shapes = computed(() =>
                 frontMark,
                 name,
                 look,
+                tint,
+                photo,
+                box,
             } in shapes"
             :key="item.id"
             :data-test="isNew ? 'new-item' : 'item'"
@@ -87,6 +102,23 @@ const shapes = computed(() =>
                     :stroke-dasharray="
                         item.mount === 'ceiling' ? '5 3' : undefined
                     "
+                />
+                <!-- Light, so that the name on it can be read. -->
+                <path
+                    v-if="tint"
+                    :d="outline"
+                    :fill="tint"
+                    fill-opacity="0.35"
+                    stroke="none"
+                    data-test="item-tint"
+                />
+                <!-- As on top of the box in 3D. -->
+                <image
+                    v-if="photo"
+                    v-bind="box"
+                    :href="photo"
+                    preserveAspectRatio="xMidYMid slice"
+                    data-test="item-photo"
                 />
                 <path :d="frontLine" fill="none" stroke-width="3" />
                 <path
@@ -107,6 +139,9 @@ const shapes = computed(() =>
                 dominant-baseline="central"
                 data-test="item-name"
                 class="fill-foreground text-xs"
+                :class="{ 'stroke-background [paint-order:stroke]': photo }"
+                :stroke-width="photo ? 4 : undefined"
+                stroke-linejoin="round"
             >
                 {{ name.text }}
             </text>

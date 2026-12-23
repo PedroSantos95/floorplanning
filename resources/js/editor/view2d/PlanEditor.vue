@@ -16,11 +16,11 @@ import { footprintOf } from '@/editor/model/footprint';
 import type { Bounds, Point } from '@/editor/model/geometry';
 import { boundsOf, roundPoint, subtract } from '@/editor/model/geometry';
 import type { Item } from '@/editor/model/items';
-import { newItem } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
 import { measurementsOf } from '@/editor/model/measurements';
 import type { HomeSettings } from '@/editor/model/plan';
 import { imageCorners } from '@/editor/model/planImage';
+import type { ItemLooks } from '@/editor/model/productItem';
 import { roomsOf, totalArea } from '@/editor/model/rooms';
 import { idsOf } from '@/editor/model/selection';
 import type { SnappedItem } from '@/editor/model/snapItem';
@@ -56,6 +56,7 @@ const {
     settings,
     detection,
     library,
+    looks,
     libraryDrags,
     visible = true,
     paused = false,
@@ -66,6 +67,8 @@ const {
     settings: HomeSettings;
     detection: PlanDetection;
     library: LibraryModel[];
+    /** The names, colours and photos of the items. */
+    looks: ItemLooks;
     /** Models that are dragged out of the library can be dropped here. */
     libraryDrags: LibraryDrags;
     /** While the plan is hidden, only undo and redo work. */
@@ -95,7 +98,6 @@ const selectedMeasurements = computed(() =>
 );
 
 const models = new Map(library.map((model) => [model.id, model]));
-const nameOf = ({ libraryModelId: id }: Item) => models.get(id)?.name ?? id;
 
 const rooms = computed(() => roomsOf(plan.value));
 
@@ -176,7 +178,16 @@ function showSelection(bounds?: Bounds) {
     }
 }
 
-defineExpose({ focus: focusPlan, showSelection });
+/** The middle of what is in view, or nothing while the plan is hidden. */
+function centre(): Point | undefined {
+    const { width, height } = size.value;
+
+    return isDrawn.value
+        ? toPlan(target.value, { x: width / 2, y: height / 2 })
+        : undefined;
+}
+
+defineExpose({ focus: focusPlan, showSelection, centre });
 
 // A tool that is hidden halfway, such as in a run of walls, starts again.
 watch(
@@ -380,8 +391,8 @@ const dropping = computed(() => {
     return drag?.over === dropTarget ? itemUnder(drag) : undefined;
 });
 
-/** Where the model went last in this drag. */
-let lastDrop: { model: LibraryModel; place?: SnappedItem } | undefined;
+/** Where the item went last in this drag. */
+let lastDrop: { carried: Item; place?: SnappedItem } | undefined;
 
 watch(libraryDrags.current, (drag) => {
     if (!drag) {
@@ -389,13 +400,13 @@ watch(libraryDrags.current, (drag) => {
     }
 });
 
-function itemUnder({ model, clientX, clientY, alt }: LibraryDrag): {
+function itemUnder({ item: carried, clientX, clientY, alt }: LibraryDrag): {
     item: Item;
     snap?: Snap;
 } {
     const box = surface.value!.getBoundingClientRect();
     const wanted = {
-        ...newItem(model, 'new'),
+        ...carried,
         ...toPlan(target.value, {
             x: clientX - box.left,
             y: clientY - box.top,
@@ -410,14 +421,14 @@ function itemUnder({ model, clientX, clientY, alt }: LibraryDrag): {
 
     const place = snapItem({
         item: wanted,
-        before: lastDrop?.model === model ? lastDrop.place : undefined,
+        before: lastDrop?.carried === carried ? lastDrop.place : undefined,
         others: { plan: plan.value, items: items.value },
         models,
         tolerance: SNAP_PIXELS / target.value.scale,
     });
     const { x, y, rotation, snap } = place;
 
-    lastDrop = { model, place };
+    lastDrop = { carried, place };
 
     return { item: { ...wanted, x, y, rotation }, snap };
 }
@@ -593,8 +604,8 @@ onBeforeUnmount(() => {
                     :plan="plan"
                     :items="items"
                     :image="shownImage"
-                    :name-of="nameOf"
                     :models="models"
+                    :looks="looks"
                     :view="view"
                     :size="size"
                     :clicks-labels="active.definition.clicksLabels"
@@ -636,8 +647,8 @@ onBeforeUnmount(() => {
                 <ItemLayer
                     v-if="dropping"
                     :items="[dropping.item]"
-                    :name-of="nameOf"
                     :models="models"
+                    :looks="looks"
                     :view="view"
                     is-new
                 />

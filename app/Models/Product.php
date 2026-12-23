@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -39,7 +40,31 @@ class Product extends Model
 
     protected static function booted(): void
     {
+        static::deleting(fn (Product $product) => DB::table('deleted_products')->insertOrIgnore([
+            'product_id' => $product->id,
+            'user_id' => $product->user_id,
+        ]));
         static::deleted(fn (Product $product) => $product->image_path === null ?: Storage::delete($product->image_path));
+    }
+
+    /**
+     * Which of these ids are not a product of the user, neither now nor before
+     * it was deleted. An item keeps the id of a deleted product, so that its
+     * home can still be saved and undo can bring the item back.
+     *
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    public static function foreignIds(array $ids, int $userId): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $own = self::query()->where('user_id', $userId)->whereIn('id', $ids)->pluck('id');
+        $deleted = DB::table('deleted_products')->where('user_id', $userId)->whereIn('product_id', $ids)->pluck('product_id');
+
+        return array_values(array_diff($ids, $own->all(), $deleted->all()));
     }
 
     /** The folder with the photos of a user. */
@@ -79,6 +104,7 @@ class Product extends Model
             'height' => $this->height_mm,
             'colour' => $this->colour,
             'category' => $this->category,
+            'aiCategory' => $this->ai_category,
             'sources' => (object) $this->source,
             // A new photo has a new address, so the browser can keep this one.
             'photoUrl' => $this->image_path === null

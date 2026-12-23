@@ -55,8 +55,14 @@
     },
     "box above and below its limits": {
         "model": "box",
-        "size": { "width": 10001, "depth": 9, "height": 5000 },
+        "size": { "width": 20001, "depth": 0, "height": 5000 },
         "outside": ["width", "depth"],
-        "held": { "width": 10000, "depth": 10, "height": 5000 }
+        "held": { "width": 20000, "depth": 1, "height": 5000 }
+    },
+    "box as large as any product can be": {
+        "model": "box",
+        "size": { "width": 20000, "depth": 1, "height": 20000 },
+        "outside": [],
+        "held": { "width": 20000, "depth": 1, "height": 20000 }
     }
 }

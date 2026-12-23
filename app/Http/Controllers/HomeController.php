@@ -11,6 +11,7 @@ use App\Http\Requests\Homes\SavePlanRequest;
 use App\Http\Requests\Homes\SaveSettingsRequest;
 use App\Models\Home;
 use App\Models\LibraryModel;
+use App\Models\Product;
 use App\Models\Variant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -68,6 +69,9 @@ class HomeController extends Controller
             'openVariantId' => $home->openVariant()->id,
             'library' => LibraryModel::query()->orderBy('position')->get()
                 ->map(fn (LibraryModel $model): array => $model->forEditor()),
+            // The owner is the signed-in user, see HomePolicy.
+            'products' => $request->user()->products()->latest('id')->get()
+                ->map(fn (Product $product): array => $product->forEditor()),
             'walkSettings' => $request->user()->walkSettings(),
         ]);
     }

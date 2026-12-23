@@ -4,6 +4,7 @@ import type { Item } from '@/editor/model/items';
 import type { OutlinedModels } from '@/editor/model/outline';
 import type { Measurement, Plan } from '@/editor/model/plan';
 import type { PlanImage } from '@/editor/model/planImage';
+import type { ItemLooks } from '@/editor/model/productItem';
 import { roomsOf } from '@/editor/model/rooms';
 import type { RoomReach } from '@/editor/model/reach';
 import type { Size, View } from '@/editor/model/viewport';
@@ -26,8 +27,8 @@ const {
     plan,
     items,
     image,
-    nameOf,
     models,
+    looks,
     view,
     size,
     measurements,
@@ -39,9 +40,10 @@ const {
     items: readonly Item[];
     /** The image under the plan, when it is shown. */
     image?: PlanImage;
-    nameOf: (item: Item) => string;
     /** The shapes of the items. */
     models: OutlinedModels;
+    /** The names, colours and photos of the items. */
+    looks: ItemLooks;
     view: View;
     size: Size;
     /** Apart from the plan, so that a new one does not draw the walls again. */
@@ -65,7 +67,7 @@ defineSlots<{
 }>();
 
 const rooms = computed(() => roomsOf(plan));
-const taken = computed(() => takenByItems(items, nameOf, view));
+const taken = computed(() => takenByItems(items, looks.nameOf, view));
 const labels = computed(() => roomLabels(rooms.value, view, taken.value));
 /** What the lengths on the plan stay off. */
 const avoid = computed(() => [
@@ -85,7 +87,7 @@ const avoid = computed(() => [
     <PlanGrid :view="view" :size="size" />
     <RoomFloors :rooms="rooms" :view="view" />
     <ReachLayer v-if="reach" :rooms="reach" :view="view" />
-    <ItemLayer :items="items" :name-of="nameOf" :models="models" :view="view" />
+    <ItemLayer :items="items" :models="models" :looks="looks" :view="view" />
     <WallLayer
         :plan="plan"
         :view="view"

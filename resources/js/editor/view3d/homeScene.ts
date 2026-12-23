@@ -17,6 +17,7 @@ import type { Point } from '../model/geometry.ts';
 import { footprintOf } from '../model/footprint.ts';
 import { boundsOf } from '../model/geometry.ts';
 import type { Item } from '../model/items.ts';
+import type { ItemLooks } from '../model/productItem.ts';
 import type { DrawnModel } from '../model/library.ts';
 import { hasSameShape, sunOf } from '../model/sun.ts';
 import { metresToMillimetres, millimetresToMetres } from '../model/units.ts';
@@ -35,6 +36,7 @@ import { createMerged } from './merged.ts';
 import { createModelFiles } from './modelFiles.ts';
 import { createOpeningLayer } from './openingLayer.ts';
 import { createOrbitCamera } from './orbitCamera.ts';
+import { createPhotoFiles } from './photoFiles.ts';
 import { createRoofLayer } from './roofLayer.ts';
 import type { WalkAnswer, WalkCamera } from './walkCamera.ts';
 import { createWalkCamera } from './walkCamera.ts';
@@ -78,6 +80,8 @@ export type HomeScene = {
         select: (ids: ReadonlySet<string>) => void;
         /** An item from the library that has not been dropped yet. */
         showNew: (item?: Item) => void;
+        /** Products were changed or deleted, so other photos may be shown. */
+        showProducts: () => void;
         /** While something is dragged, the camera stays where it is. */
         holdCamera: (held: boolean) => void;
     };
@@ -107,12 +111,15 @@ export function createHomeScene(
     {
         read,
         library,
+        looks,
         onWalkEnd,
         onModelProblem,
         link,
     }: {
         read: () => HomeDocuments;
         library: readonly DrawnModel[];
+        /** Only the colours and the photos are used. */
+        looks: Pick<ItemLooks, 'tintOf' | 'photoOf'>;
         onWalkEnd: () => void;
         onModelProblem: () => void;
         link?: CameraLink;
@@ -128,15 +135,24 @@ export function createHomeScene(
         frames.request();
     };
     const planLayers = PLAN_LAYERS.map((create) => create(materials, redraw));
+    const onLoad = () => {
+        itemLayer.showLoaded();
+        redraw();
+    };
     const files = createModelFiles({
         library,
-        onLoad() {
-            itemLayer.showLoaded();
-            redraw();
-        },
+        onLoad,
         onFail: onModelProblem,
     });
-    const itemLayer = createItemLayer(materials, files, library);
+    const photos = createPhotoFiles({ onLoad });
+    const itemLayer = createItemLayer(materials, files, library, {
+        tintOf: looks.tintOf,
+        photoFor(item) {
+            const url = looks.photoOf(item);
+
+            return url === undefined ? undefined : photos.get(url);
+        },
+    });
     const layers = [...planLayers, itemLayer];
     const building = createMerged(
         layers.filter(({ isMerged }) => isMerged).map(({ object }) => object),
@@ -460,6 +476,7 @@ export function createHomeScene(
                 areMarksOld = true;
                 frames.request();
             },
+            showProducts: onLoad,
             showNew(item) {
                 newItem = item;
                 areMarksOld = true;
@@ -500,6 +517,7 @@ export function createHomeScene(
             orbit.dispose();
             layers.forEach((layer) => layer.dispose());
             files.dispose();
+            photos.dispose();
             marks.dispose();
             building.dispose();
             daylight.dispose();

@@ -9,8 +9,6 @@ import type { Point } from '../model/geometry.ts';
 import { add, roundPoint, roundTo, subtract } from '../model/geometry.ts';
 import { ceilingAt, highestCeiling } from '../model/itemHeight.ts';
 import type { Item } from '../model/items.ts';
-import { newItem } from '../model/items.ts';
-import type { LibraryModel } from '../model/library.ts';
 import type { Selected } from '../model/selection.ts';
 import { idsOf, isSame } from '../model/selection.ts';
 import type { LayeredModels, SnappedItem } from '../model/snapItem.ts';
@@ -65,7 +63,7 @@ export type ItemTool = {
     keyDown: (event: KeyboardEvent) => boolean;
     /** The item a model from the library becomes when it is let go here. */
     itemUnder: (
-        model: LibraryModel,
+        carried: Item,
         at: Omit<ViewPointer, 'shift'>,
     ) => Item | undefined;
     /** The drag from the library is over, so the next one starts afresh. */
@@ -114,7 +112,7 @@ export function createItemTool(
     const problem = shallowRef<string>();
     let last: ViewPointer | undefined;
     /** Where a model from the library went last in this drag. */
-    let lastDrop: { model: LibraryModel; place: SnappedItem } | undefined;
+    let lastDrop: { carried: Item; place: SnappedItem } | undefined;
 
     /** Without snapping it is as if Alt is always held. */
     const isFree = (alt: boolean) => alt || !store.snaps.value;
@@ -390,9 +388,8 @@ export function createItemTool(
 
             return true;
         },
-        itemUnder(model, { x, y, alt }) {
+        itemUnder(item, { x, y, alt }) {
             const plan = store.plan.value;
-            const item = newItem(model, 'new');
             // A lamp is held by its middle, below the ceiling.
             const heldAt = (ceiling: number) => ceiling - item.height / 2;
             const isLamp = item.mount === 'ceiling';
@@ -424,14 +421,14 @@ export function createItemTool(
 
             const snapped = snapItem({
                 item: wanted,
-                before: lastDrop?.model === model ? lastDrop.place : undefined,
+                before: lastDrop?.carried === item ? lastDrop.place : undefined,
                 others: { plan, items: store.items.value },
                 models,
                 tolerance: SNAP_PIXELS * place.pixel,
             });
             const { x: snappedX, y: snappedY, rotation } = snapped;
 
-            lastDrop = { model, place: snapped };
+            lastDrop = { carried: item, place: snapped };
 
             return { ...wanted, x: snappedX, y: snappedY, rotation };
         },

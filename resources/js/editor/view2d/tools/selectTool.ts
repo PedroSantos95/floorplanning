@@ -29,12 +29,8 @@ import {
 } from '../../model/measurements.ts';
 import { snapMeasure } from '../../model/measureSnap.ts';
 import type { ItemAxis } from '../../model/itemSize.ts';
-import {
-    isSameSize,
-    resized,
-    sizedModelOf,
-    sizeOf,
-} from '../../model/itemSize.ts';
+import { isSameSize, resized, sizedModelOf } from '../../model/itemSize.ts';
+import type { LibraryModel } from '../../model/library.ts';
 import {
     parseCentimetres,
     parseDegrees,
@@ -57,6 +53,14 @@ import {
 } from '../../model/openings.ts';
 import type { OutlinedModels } from '../../model/outline.ts';
 import type { Measurement, Opening, Plan, Wall } from '../../model/plan.ts';
+import type { Product } from '../../model/product.ts';
+import {
+    changeModel,
+    hasOwnSize,
+    itemNameOf,
+    productOf,
+    resetSizes,
+} from '../../model/productItem.ts';
 import type { ItemSide } from '../../model/resizeSide.ts';
 import {
     axisOf,
@@ -149,9 +153,15 @@ export type SelectTool = Tool & {
     /** Whether the selected items keep their proportions. */
     keepsProportions: ComputedRef<boolean | 'indeterminate'>;
     keepProportions: (keeps: boolean) => void;
-    /** All selected items have the default size of their model. */
-    hasDefaultSize: ComputedRef<boolean>;
+    /** All selected items have the size of their product or their model. */
+    hasOwnSize: ComputedRef<boolean>;
     resetSize: () => void;
+    /** Give the selected item another model at the same size. */
+    changeModel: (modelId: string) => void;
+    /** What the user can choose from, in the order of the library. */
+    choices: readonly LibraryModel[];
+    /** The product of an item, unless it was deleted. */
+    productOf: (item: Item) => Product | undefined;
     /** The centre line of the wall, when only one is selected. */
     segment: ComputedRef<Segment | undefined>;
     /** The end that moves when the user types another length. */
@@ -258,8 +268,9 @@ export function createSelectTool({
         items: store.items.value,
     });
 
-    const nameOf = ({ libraryModelId: id }: Item) =>
-        library.get(id)?.name ?? id;
+    const { byId: products } = store.products;
+
+    const nameOf = (item: Item) => itemNameOf(item, library, products.value);
 
     const items = computed(() => {
         const ids = idsOf(selection.value, 'item');
@@ -1005,23 +1016,32 @@ export function createSelectTool({
                 keeps,
             );
         },
-        hasDefaultSize: computed(() =>
+        hasOwnSize: computed(() =>
             items.value.every((item) =>
-                isSameSize(item, sizedModelOf(item, library)),
+                hasOwnSize(item, library, products.value),
             ),
         ),
         resetSize() {
-            applyToItems(
-                resizeItems(
+            applyToItems({
+                items: resetSizes(
                     store.items.value,
-                    new Map(
-                        items.value.map((item) => [
-                            item.id,
-                            sizeOf(sizedModelOf(item, library)),
-                        ]),
-                    ),
+                    idsOf(selection.value, 'item'),
+                    library,
+                    products.value,
                 ),
-            );
+            });
+        },
+        choices: [...library.values()],
+        productOf: (item) => productOf(item, products.value),
+        changeModel(modelId) {
+            const [item] = items.value;
+            const model = library.get(modelId);
+
+            if (item && model) {
+                applyToItems({
+                    items: changeModel(store.items.value, item.id, model),
+                });
+            }
         },
         setItemSize(axis, text) {
             const length = parseCentimetres(text);

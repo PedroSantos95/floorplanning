@@ -16,6 +16,8 @@ import {
     bottomOf,
     ceilingAt,
 } from '../../resources/js/editor/model/itemHeight.ts';
+import { newItem } from '../../resources/js/editor/model/items.ts';
+import { itemLooks } from '../../resources/js/editor/model/productItem.ts';
 import { createHistory } from '../../resources/js/editor/store/history.ts';
 import { createItemActions } from '../../resources/js/editor/store/itemActions.ts';
 import { createSelection } from '../../resources/js/editor/store/selection.ts';
@@ -24,6 +26,7 @@ import { createItemMarks } from '../../resources/js/editor/view3d/itemMarks.ts';
 import { createItemTool } from '../../resources/js/editor/view3d/itemTool.ts';
 import { createMaterials } from '../../resources/js/editor/view3d/materials.ts';
 import { createModelFiles } from '../../resources/js/editor/view3d/modelFiles.ts';
+import { createPhotoFiles } from '../../resources/js/editor/view3d/photoFiles.ts';
 import { EMPTY, freeze, itemOf, planOf, ROOM } from './plans.mjs';
 
 const modelOf = (id, change = {}) => ({
@@ -36,7 +39,12 @@ const modelOf = (id, change = {}) => ({
     modelUrl: `/library/${id}.glb`,
     ...change,
 });
-const LIBRARY = [modelOf('sofa'), modelOf('lamp', { mount: 'ceiling' })];
+const LIBRARY = [
+    modelOf('sofa', { tintable: true }),
+    modelOf('lamp', { mount: 'ceiling' }),
+];
+/** What a drag out of the library carries. */
+const [SOFA, LAMP] = LIBRARY.map((model) => newItem(model, 'new'));
 
 /** A file of the default size with a mark at the front, 100 mm deep. */
 function shapeOf(change = {}) {
@@ -153,13 +161,14 @@ await test('leaving releases every shape, also one that arrives later', async ()
     assert.equal(calls.failed, 0);
 });
 
-function setUpLayer() {
+function setUpLayer(photoFor = () => undefined) {
     const shapes = new Map();
     const materials = createMaterials();
     const layer = createItemLayer(
         materials,
         { get: (id) => shapes.get(id) },
         LIBRARY,
+        { tintOf: itemLooks(LIBRARY).tintOf, photoFor },
     );
 
     return { layer, materials, shapes };
@@ -230,6 +239,158 @@ await test('items share shapes and only what changed is touched', () => {
     assert.deepEqual(layer.object.children, stands.slice(0, 2));
     assert.equal(stands[1].children[0], bodies[1]);
     near(stands[1].position, 9, 0, 0);
+});
+
+await test('a colour stays with its item and is released with it', () => {
+    const { layer, shapes } = setUpLayer();
+    const main = new MeshStandardMaterial({ name: 'main', color: '#888888' });
+    const wood = new MeshStandardMaterial({ name: 'wood', color: '#553311' });
+    const part = (material) => new Mesh(new BoxGeometry(), material);
+    const released = [];
+
+    for (const id of ['sofa', 'lamp']) {
+        shapes.set(id, new Group().add(part(main), part(main), part(wood)));
+    }
+
+    const one = (id, change = {}) =>
+        itemOf({ id, libraryModelId: 'sofa', ...change });
+    const blue = one('blue', { colour: '#1f4e8c' });
+    const materialsOf = (at) =>
+        layer.object.children[at].children[0].children.map(
+            ({ material }) => material,
+        );
+    const show = (...items) => layer.update({ plan: EMPTY, items });
+
+    show(
+        blue,
+        one('red', { colour: '#aa2211' }),
+        one('plain'),
+        // The library says that this model takes no colour.
+        one('lamp', { libraryModelId: 'lamp', colour: '#1f4e8c' }),
+    );
+
+    const [tinted] = materialsOf(0);
+
+    assert.equal(tinted.color.getHexString(), '1f4e8c');
+    assert.equal(materialsOf(0)[1], tinted);
+    assert.equal(materialsOf(0)[2], wood);
+    assert.equal(materialsOf(1)[0].color.getHexString(), 'aa2211');
+    assert.deepEqual(materialsOf(2), [main, main, wood]);
+    assert.deepEqual(materialsOf(3), [main, main, wood]);
+    assert.equal(main.color.getHexString(), '888888');
+
+    for (const material of [main, wood]) {
+        material.addEventListener('dispose', () => assert.fail('is shared'));
+    }
+
+    // A move keeps the material, another colour or a removal releases it.
+    tinted.addEventListener('dispose', () => released.push('blue'));
+    show({ ...blue, x: 500 });
+    assert.equal(materialsOf(0)[0], tinted);
+    assert.deepEqual(released, []);
+    show({ ...blue, colour: '#00ff00' });
+    assert.deepEqual(released, ['blue']);
+    materialsOf(0)[0].addEventListener('dispose', () => released.push('gone'));
+    show();
+    assert.deepEqual(released, ['blue', 'gone']);
+
+    show(blue);
+    materialsOf(0)[0].addEventListener('dispose', () => released.push('all'));
+    layer.dispose();
+    assert.deepEqual(released, ['blue', 'gone', 'all']);
+});
+
+await test('a box shows a photo on its front and top, cut to each', () => {
+    const photo = new Texture({ width: 200, height: 100 });
+    let current;
+    const { layer, materials } = setUpLayer(() => current);
+    const item = itemOf({
+        libraryModelId: 'box',
+        width: 1000,
+        depth: 1000,
+        height: 1000,
+    });
+    const show = (one) => layer.update({ plan: EMPTY, items: [one] });
+    const mesh = () => layer.object.children[0].children[0];
+    const cut = ({ map }) => [...map.repeat, ...map.offset];
+
+    show(item);
+    assert.equal(mesh().material, materials.placeholder);
+
+    // The photo has arrived.
+    current = photo;
+    layer.showLoaded();
+
+    const [right, left, top, bottom, front, back] = mesh().material;
+
+    assert.ok(top.map.source === photo.source && top.map !== photo);
+    assert.equal(front.map.source, photo.source);
+    assert.ok([right, left, bottom, back].every(({ map }) => map === null));
+    // The middle half of a photo that is twice as wide as the face.
+    assert.deepEqual(cut(front), [0.5, 1, 0.25, 0]);
+
+    show({ ...item, height: 250 });
+    assert.equal(mesh().material[4], front);
+    assert.deepEqual(cut(front), [1, 0.5, 0, 0.25]);
+    assert.deepEqual(cut(top), [0.5, 1, 0.25, 0]);
+
+    const released = [];
+
+    [front, front.map, top, top.map, right].forEach((part, at) =>
+        part.addEventListener('dispose', () => released.push(at)),
+    );
+    photo.addEventListener('dispose', () => assert.fail('is shared'));
+    // The product was deleted, and its size stays.
+    current = undefined;
+    layer.showLoaded();
+    assert.deepEqual(new Set(released), new Set([0, 1, 2, 3, 4]));
+    assert.equal(mesh().material, materials.placeholder);
+    assert.equal(mesh().scale.x, 1);
+});
+
+await test('a photo is fetched once and released, and may fail', async () => {
+    const asked = [];
+    let loaded = 0;
+    const photos = createPhotoFiles({
+        onLoad: () => loaded++,
+        load: (url) =>
+            new Promise((resolve, reject) =>
+                asked.push({ url, resolve, reject }),
+            ),
+    });
+    const released = [];
+    const textureOf = (name) => {
+        const texture = new Texture();
+
+        texture.addEventListener('dispose', () => released.push(name));
+
+        return texture;
+    };
+
+    photos.get('/a');
+    photos.get('/a');
+    photos.get('/b');
+    photos.get('/late');
+    assert.deepEqual(
+        asked.map(({ url }) => url),
+        ['/a', '/b', '/late'],
+    );
+
+    const early = textureOf('early');
+
+    await quietly(async () => {
+        asked[0].resolve(early);
+        asked[1].reject(new Error('404'));
+        await settle();
+    });
+    assert.equal(photos.get('/a'), early);
+    assert.equal(photos.get('/b'), undefined);
+    assert.deepEqual([asked.length, loaded], [3, 1]);
+
+    photos.dispose();
+    asked[2].resolve(textureOf('late'));
+    await settle();
+    assert.deepEqual([released, loaded], [['early', 'late'], 1]);
 });
 
 /** Two rooms beside each other, the right one with higher walls. */
@@ -558,21 +719,18 @@ await test('keys work on the selected items only', () => {
 
 await test('a model from the library stands on the floor or hangs', () => {
     const { tool, state } = setUpTool();
-    const sofa = tool.itemUnder(LIBRARY[0], { x: 100.4, y: 50, alt: false });
+    const sofa = tool.itemUnder(SOFA, { x: 100.4, y: 50, alt: false });
 
     assert.deepEqual([sofa.x, sofa.y, sofa.elevation], [1000, 500, 0]);
     assert.deepEqual(state.levels, [0]);
 
     state.levels.length = 0;
-    tool.itemUnder(LIBRARY[1], { x: 100, y: 50, alt: true });
+    tool.itemUnder(LAMP, { x: 100, y: 50, alt: true });
     // By its middle: 800 high below a ceiling at 2500.
     assert.deepEqual(state.levels, [2100, 2100]);
 
     state.sky = true;
-    assert.equal(
-        tool.itemUnder(LIBRARY[0], { x: 1, y: 1, alt: false }),
-        undefined,
-    );
+    assert.equal(tool.itemUnder(SOFA, { x: 1, y: 1, alt: false }), undefined);
 });
 
 /** The faces of the room are 50 mm inside its corners. */
@@ -615,7 +773,7 @@ await test('without the magnet nothing snaps, as with Alt', () => {
     move(55.13, 170);
     assert.deepEqual(place('sofa'), [551, 1700, 0]);
 
-    const { x, y, rotation } = tool.itemUnder(LIBRARY[0], {
+    const { x, y, rotation } = tool.itemUnder(SOFA, {
         x: 100.13,
         y: 35,
         alt: false,
@@ -642,7 +800,7 @@ await test('a group snaps by the item that was grabbed and is not turned', () =>
 
 await test('a model from the library turns its back to a wall', () => {
     const { tool } = setUpTool();
-    const { x, rotation } = tool.itemUnder(LIBRARY[0], {
+    const { x, rotation } = tool.itemUnder(SOFA, {
         x: 33,
         y: 170,
         alt: false,

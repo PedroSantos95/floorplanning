@@ -21,6 +21,9 @@ export const LIBRARY_CATEGORIES = [
     'other',
 ] as const;
 
+/** The model that takes any size. It can show the photo of a product. */
+export const BOX_ID = 'box';
+
 export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
 
 /**
@@ -73,7 +76,7 @@ export type LibraryModel = {
 /** What the 3D view needs to draw items of a model. */
 export type DrawnModel = Pick<
     LibraryModel,
-    'id' | 'width' | 'depth' | 'height' | 'modelUrl'
+    'id' | 'width' | 'depth' | 'height' | 'modelUrl' | 'tintable'
 >;
 
 /** Lower case and without accents. */
@@ -84,13 +87,13 @@ function plain(text: string): string {
         .toLowerCase();
 }
 
-/** The models that have every word of the query in their name or category. */
+/** What has every word of the query in its name or category, also products. */
 export function searchLibrary<
-    Model extends Pick<LibraryModel, 'name' | 'category'>,
+    Model extends { name: string; category: string | null },
 >(
-    models: Model[],
+    models: readonly Model[],
     query: string,
-    labelOf: (category: LibraryCategory) => string,
+    labelOf: (category: Model['category']) => string,
 ): Model[] {
     const words = plain(query).split(/\s+/).filter(Boolean);
 

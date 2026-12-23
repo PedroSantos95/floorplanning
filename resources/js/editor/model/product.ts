@@ -1,5 +1,6 @@
 import currencies from './currencies.json' with { type: 'json' };
 import { parseCentimetres } from './length.ts';
+import type { LibraryCategory } from './library.ts';
 import limits from './limits.json' with { type: 'json' };
 
 /** The known currencies with their number of decimals. */
@@ -37,6 +38,8 @@ export type Product = ProductValues &
         name: string;
         /** Empty for a product without a page. */
         url: string | null;
+        /** What the AI has called it, when it was asked for the size. */
+        aiCategory: LibraryCategory | null;
         /** Empty when the page was never read. */
         readAt: string | null;
     };
@@ -113,6 +116,18 @@ export function parsePrice(text: string, currency: string): number | undefined {
     return fraction.length <= decimals && price > 0 && price <= 99_999_999_999
         ? price
         : undefined;
+}
+
+/** A price to read, such as `€1,299.90`. */
+export function formatPrice(price: number, currency: string): string {
+    const decimals = DECIMALS[currency] ?? 2;
+
+    return new Intl.NumberFormat('en', {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+    }).format(Number(priceText(price, currency)));
 }
 
 /** A price as the text of its field, such as `1299.90`. */
