@@ -1,0 +1,7 @@
+This image is a floor plan, {width} x {height} pixels. Origin top left, x to the right, y down. Return its walls, doors and windows in pixels of this image.
+
+walls: the centre line of each wall from end to end, and its thickness. A straight wall is one segment: it runs on through its doors and windows and past walls that meet it. Walls that meet share the same corner point. Give angled walls their true angle.
+
+openings: each door and window, with the index of its wall in the list (from 0), its centre x, y on that wall and its width along the wall.
+
+Leave out furniture, fittings, stairs, railings, dimension lines and text. Return only what is drawn, never a guess.
