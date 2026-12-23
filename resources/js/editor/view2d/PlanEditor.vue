@@ -1,0 +1,377 @@
+<script setup lang="ts">
+import { Maximize, Redo2, Undo2 } from '@lucide/vue';
+import {
+    computed,
+    onBeforeUnmount,
+    onMounted,
+    shallowRef,
+    useTemplateRef,
+    watch,
+} from 'vue';
+import { isForeignKey } from '@/editor/keyboard';
+import type { Point } from '@/editor/model/geometry';
+import { boundsOf, subtract } from '@/editor/model/geometry';
+import type { HomeSettings } from '@/editor/model/plan';
+import { toPlan } from '@/editor/model/viewport';
+import type { HomeStore } from '@/editor/store/homeStore';
+import ToolbarButton from '@/editor/ToolbarButton.vue';
+import PlanGrid from '@/editor/view2d/PlanGrid.vue';
+import ScaleBar from '@/editor/view2d/ScaleBar.vue';
+import { HAND_TOOL, TOOLS, WALL_TOOL } from '@/editor/view2d/tools';
+import type { PlanPointer, ToolDefinition } from '@/editor/view2d/tools/tool';
+import { useViewport } from '@/editor/view2d/useViewport';
+import WallLayer from '@/editor/view2d/WallLayer.vue';
+import { t } from '@/lib/i18n';
+
+const { store, settings } = defineProps<{
+    store: HomeStore;
+    settings: HomeSettings;
+}>();
+
+const surface = useTemplateRef<SVGSVGElement>('surface');
+const { plan, canUndo, canRedo } = store;
+
+const planBounds = () => boundsOf(plan.value.vertices);
+const { view, target, size, pan, zoom, fit, glide } = useViewport(
+    surface,
+    planBounds,
+);
+
+/** The active tool, made anew every time the user picks one. */
+const active = shallowRef(
+    start(plan.value.walls.length === 0 ? WALL_TOOL : HAND_TOOL),
+);
+
+function start(definition: ToolDefinition) {
+    return {
+        definition,
+        tool: definition.create({ store, settings, view: target, glide }),
+    };
+}
+
+function pick(definition: ToolDefinition) {
+    if (definition !== active.value.definition) {
+        active.value = start(definition);
+        resendPointer();
+    }
+
+    focusPlan();
+}
+
+/** Keys such as Space and Enter then work on the plan and not on a button. */
+function focusPlan() {
+    surface.value?.focus({ preventScroll: true });
+}
+
+function undo() {
+    if (!active.value.tool.undo?.()) {
+        store.undo();
+    }
+}
+
+function redo() {
+    if (!active.value.tool.redo?.()) {
+        store.redo();
+    }
+}
+
+const hint = computed(
+    () => active.value.tool.hint?.value ?? { text: t('editor.hand_hint') },
+);
+
+// Pointer
+
+const isSpaceHeld = shallowRef(false);
+const pannedFrom = shallowRef<{ pointerId: number; screen: Point }>();
+
+/** The last place of the pointer over the plan. */
+let last: { screen: Point; alt: boolean; time: number } | undefined;
+let toolPointerId: number | undefined;
+
+const cursor = computed(() =>
+    pannedFrom.value
+        ? 'grabbing'
+        : isSpaceHeld.value
+          ? 'grab'
+          : active.value.definition.cursor,
+);
+
+function readPointer(event: PointerEvent): PlanPointer {
+    const box = surface.value!.getBoundingClientRect();
+
+    last = {
+        screen: { x: event.clientX - box.left, y: event.clientY - box.top },
+        alt: event.altKey,
+        time: event.timeStamp,
+    };
+
+    return { ...last, plan: toPlan(target.value, last.screen) };
+}
+
+/** Tell the tool where the pointer is when only the plan or Alt has moved. */
+function resendPointer() {
+    if (last && !pannedFrom.value) {
+        active.value.tool.pointerMove?.({
+            ...last,
+            plan: toPlan(target.value, last.screen),
+        });
+    }
+}
+
+watch(target, resendPointer, { flush: 'sync' });
+
+function onPointerDown(event: PointerEvent) {
+    const pointer = readPointer(event);
+    const pans =
+        event.button === 1 ||
+        (event.button === 0 &&
+            (isSpaceHeld.value || active.value.definition.pans));
+
+    focusPlan();
+
+    if (pannedFrom.value || toolPointerId !== undefined) {
+        return;
+    }
+
+    if (pans) {
+        surface.value?.setPointerCapture(event.pointerId);
+        pannedFrom.value = {
+            pointerId: event.pointerId,
+            screen: pointer.screen,
+        };
+    } else if (event.button === 0) {
+        surface.value?.setPointerCapture(event.pointerId);
+        toolPointerId = event.pointerId;
+        active.value.tool.pointerDown?.(pointer);
+    }
+}
+
+function onPointerMove(event: PointerEvent) {
+    const pointer = readPointer(event);
+
+    if (pannedFrom.value) {
+        pan(subtract(pointer.screen, pannedFrom.value.screen));
+        pannedFrom.value = { ...pannedFrom.value, screen: pointer.screen };
+    } else {
+        active.value.tool.pointerMove?.(pointer);
+    }
+}
+
+function onPointerUp(event: PointerEvent) {
+    const pointer = readPointer(event);
+
+    if (pannedFrom.value?.pointerId === event.pointerId) {
+        pannedFrom.value = undefined;
+        resendPointer();
+    } else if (toolPointerId === event.pointerId) {
+        toolPointerId = undefined;
+        active.value.tool.pointerUp?.(pointer);
+    }
+}
+
+function onPointerLeave() {
+    last = undefined;
+    active.value.tool.pointerLeave?.();
+}
+
+const PIXELS_PER_LINE = 16;
+
+function onWheel(event: WheelEvent) {
+    const box = surface.value!.getBoundingClientRect();
+    const pixels = event.deltaY * (event.deltaMode === 0 ? 1 : PIXELS_PER_LINE);
+    // A pinch on a trackpad arrives as small steps with Ctrl.
+    const speed = event.ctrlKey ? 0.01 : 0.0015;
+
+    zoom(
+        { x: event.clientX - box.left, y: event.clientY - box.top },
+        Math.exp(-Math.max(-300, Math.min(300, pixels)) * speed),
+    );
+}
+
+// Keyboard
+
+function onKeyDown(event: KeyboardEvent) {
+    if (isForeignKey(event)) {
+        return;
+    }
+
+    if (useKey(event)) {
+        event.preventDefault();
+    }
+}
+
+/** Returns true when the editor used the key. */
+function useKey(event: KeyboardEvent): boolean {
+    const key = event.key.toLowerCase();
+
+    if (event.ctrlKey || event.metaKey) {
+        if (event.altKey || !['z', 'y'].includes(key)) {
+            return false;
+        }
+
+        if (key === 'y' || event.shiftKey) {
+            redo();
+        } else {
+            undo();
+        }
+
+        return true;
+    }
+
+    if (key === 'alt') {
+        // Without this, Windows moves the focus to the browser's menu.
+        return setAlt(true);
+    }
+
+    if (key === ' ') {
+        isSpaceHeld.value = true;
+
+        return true;
+    }
+
+    if (active.value.tool.keyDown?.(event)) {
+        return true;
+    }
+
+    if (key === 'escape') {
+        pick(HAND_TOOL);
+
+        return true;
+    }
+
+    const definition = TOOLS.find(({ shortcut }) => shortcut === key);
+
+    if (definition && !event.altKey) {
+        pick(definition);
+
+        return true;
+    }
+
+    return false;
+}
+
+function onKeyUp(event: KeyboardEvent) {
+    if (event.key === ' ') {
+        isSpaceHeld.value = false;
+    } else if (event.key === 'Alt' && setAlt(false)) {
+        event.preventDefault();
+    }
+}
+
+/** Returns true when the pointer is over the plan. */
+function setAlt(alt: boolean): boolean {
+    if (!last) {
+        return false;
+    }
+
+    last = { ...last, alt };
+    resendPointer();
+
+    return true;
+}
+
+/** The keys are let go somewhere else after switching windows. */
+function onBlur() {
+    isSpaceHeld.value = false;
+    setAlt(false);
+}
+
+onMounted(() => {
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', onBlur);
+});
+</script>
+
+<template>
+    <div
+        class="relative min-h-96 flex-1 overflow-hidden rounded-xl border bg-background"
+    >
+        <svg
+            ref="surface"
+            data-test="plan"
+            tabindex="0"
+            :aria-label="t('editor.plan')"
+            class="absolute inset-0 size-full touch-none outline-none select-none"
+            :style="{ cursor }"
+            @pointerdown="onPointerDown"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+            @pointercancel="onPointerUp"
+            @pointerleave="onPointerLeave"
+            @mousedown.middle.prevent
+            @wheel.prevent="onWheel"
+        >
+            <template v-if="size.width">
+                <PlanGrid :view="view" :size="size" />
+                <WallLayer :plan="plan" :view="view" :size="size" />
+                <component
+                    :is="active.definition.overlay"
+                    v-if="active.definition.overlay"
+                    :key="active.definition.id"
+                    :tool="active.tool"
+                    :view="view"
+                />
+            </template>
+        </svg>
+
+        <div
+            role="toolbar"
+            :aria-label="t('editor.toolbar')"
+            class="absolute top-3 left-3 flex items-center gap-1 rounded-lg border bg-background p-1 shadow-sm"
+        >
+            <ToolbarButton
+                v-for="definition in TOOLS"
+                :key="definition.id"
+                :icon="definition.icon"
+                :name="definition.name"
+                :shortcut="definition.shortcut.toUpperCase()"
+                labelled
+                :aria-pressed="definition === active.definition"
+                :data-test="`tool-${definition.id}`"
+                @click="pick(definition)"
+            />
+            <span class="mx-1 h-5 border-l" />
+            <ToolbarButton
+                :icon="Undo2"
+                :name="t('editor.undo')"
+                :shortcut="t('editor.undo_keys')"
+                :disabled="!canUndo"
+                data-test="undo"
+                @click="(undo(), focusPlan())"
+            />
+            <ToolbarButton
+                :icon="Redo2"
+                :name="t('editor.redo')"
+                :shortcut="t('editor.redo_keys')"
+                :disabled="!canRedo"
+                data-test="redo"
+                @click="(redo(), focusPlan())"
+            />
+            <span class="mx-1 h-5 border-l" />
+            <ToolbarButton
+                :icon="Maximize"
+                :name="t('editor.fit')"
+                data-test="fit"
+                @click="(fit(planBounds()), focusPlan())"
+            />
+        </div>
+
+        <p
+            :role="hint.isProblem ? 'alert' : 'status'"
+            data-test="hint"
+            class="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[60%] -translate-x-1/2 rounded-md border bg-background px-3 py-1.5 text-center text-sm shadow-sm"
+            :class="hint.isProblem ? 'border-destructive text-destructive' : ''"
+        >
+            {{ hint.text }}
+        </p>
+
+        <ScaleBar :scale="view.scale" class="absolute right-3 bottom-3" />
+    </div>
+</template>

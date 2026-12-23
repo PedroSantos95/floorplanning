@@ -5,18 +5,31 @@ import type { Item, Variant } from '@/editor/model/items';
 import type { Home, Plan } from '@/editor/model/plan';
 import type { Autosave, SaveState } from '@/editor/store/autosave';
 import { combineSaveStates, createAutosave } from '@/editor/store/autosave';
+import type { Command, HistoryState } from '@/editor/store/history';
+import { createHistory } from '@/editor/store/history';
 import { sendDocument } from '@/editor/store/sendDocument';
 import { save as savePlan } from '@/routes/homes/plan';
 import { save as saveItems } from '@/routes/homes/variants/items';
+
+/** What the user edits. Both are replaced on every change. */
+export type HomeDocuments = { plan: Plan; items: Item[] };
 
 export type HomeStore = {
     plan: Readonly<ShallowRef<Plan>>;
     items: Readonly<ShallowRef<Item[]>>;
     saveState: ComputedRef<SaveState>;
-    /** Replace the plan and save it shortly after. Never change it in place. */
-    setPlan: (plan: Plan) => void;
-    /** Replace the items and save them shortly after. */
-    setItems: (items: Item[]) => void;
+    canUndo: ComputedRef<boolean>;
+    canRedo: ComputedRef<boolean>;
+    /**
+     * The only way to change the home. The change is one step in undo and redo
+     * and is saved shortly after. Give all commands of one drag the same
+     * `group` to make them one step.
+     */
+    run: (command: Command<HomeDocuments>, group?: symbol) => boolean;
+    undo: () => boolean;
+    redo: () => boolean;
+    /** Take back an unfinished drag. */
+    cancel: (group: symbol) => boolean;
     dispose: () => void;
 };
 
@@ -57,20 +70,38 @@ export function createHomeStore(home: Home, variant: Variant): HomeStore {
             }),
     });
 
+    const historyState = shallowRef<HistoryState>({
+        canUndo: false,
+        canRedo: false,
+    });
+
+    // Undo and redo arrive here too, so they are saved like any other change.
+    const history = createHistory<HomeDocuments>(
+        { plan: plan.value, items: items.value },
+        (current, state) => {
+            historyState.value = state;
+
+            if (current.plan !== plan.value) {
+                plan.value = current.plan;
+                planAutosave.change(current.plan);
+            }
+
+            if (current.items !== items.value) {
+                items.value = current.items;
+                itemsAutosave.change(current.items);
+            }
+        },
+    );
+
     return {
+        ...history,
+        canUndo: computed(() => historyState.value.canUndo),
+        canRedo: computed(() => historyState.value.canRedo),
         plan: shallowReadonly(plan),
         items: shallowReadonly(items),
         saveState: computed(() =>
             combineSaveStates([planState.value, itemsState.value]),
         ),
-        setPlan(value) {
-            plan.value = value;
-            planAutosave.change(value);
-        },
-        setItems(value) {
-            items.value = value;
-            itemsAutosave.change(value);
-        },
         dispose() {
             planAutosave.dispose();
             itemsAutosave.dispose();

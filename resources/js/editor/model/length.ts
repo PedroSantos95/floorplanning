@@ -1,0 +1,25 @@
+/** Whole numbers from here on are millimetres, below it they are metres. */
+const FIRST_MILLIMETRES = 100;
+
+const FACTORS = { mm: 1, cm: 10, m: 1000 };
+
+/**
+ * Read a length the user typed, in whole millimetres. `4.2`, `4,20`, `4.2m`,
+ * `420cm` and `4200` are the same length. Without a unit, a number with a
+ * decimal sign or below 100 is in metres and any other is in millimetres.
+ */
+export function parseLength(text: string): number | undefined {
+    const [, digits, unit] =
+        /^\s*(\d+[.,]?\d*|[.,]\d+)\s*(mm|cm|m)?\s*$/i.exec(text) ?? [];
+
+    if (!digits) {
+        return undefined;
+    }
+
+    const value = Number(digits.replace(',', '.'));
+    const guess = /[.,]/.test(digits) || value < FIRST_MILLIMETRES ? 'm' : 'mm';
+    const factor =
+        FACTORS[(unit?.toLowerCase() ?? guess) as keyof typeof FACTORS];
+
+    return Math.round(value * factor) || undefined;
+}

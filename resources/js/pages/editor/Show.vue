@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
 import { onBeforeUnmount, onMounted } from 'vue';
-import type { Variant } from '@/editor/model/items';
-import type { Home } from '@/editor/model/plan';
+import type { Item, Variant } from '@/editor/model/items';
+import type { Home, Plan } from '@/editor/model/plan';
 import SaveIndicator from '@/editor/SaveIndicator.vue';
 import SaveProblemAlert from '@/editor/SaveProblemAlert.vue';
 import { createHomeStore } from '@/editor/store/homeStore';
+import PlanEditor from '@/editor/view2d/PlanEditor.vue';
 import { t } from '@/lib/i18n';
 import { guardLeaving } from '@/lib/leaveGuard';
 import { dashboard } from '@/routes';
@@ -23,7 +24,7 @@ defineOptions({
 });
 
 const store = createHomeStore(props.home, props.variant);
-const { plan, items, saveState } = store;
+const { saveState } = store;
 
 let removeGuard: (() => void) | undefined;
 
@@ -36,7 +37,13 @@ onMounted(() => {
     // With `npm run dev` the browser console can change the home:
     // homeStore.setPlan({ ...homeStore.plan.value, walls: [] })
     if (import.meta.env.DEV) {
-        Object.assign(window, { homeStore: store });
+        Object.assign(window, {
+            homeStore: {
+                ...store,
+                setPlan: (plan: Plan) => store.run(() => ({ plan })),
+                setItems: (items: Item[]) => store.run(() => ({ items })),
+            },
+        });
     }
 });
 
@@ -72,19 +79,6 @@ function reload() {
             @reload="reload"
         />
 
-        <!-- The 2D plan and the 3D view go here. -->
-        <div
-            data-test="editor-contents"
-            class="grid min-h-80 flex-1 place-items-center rounded-xl border border-sidebar-border/70 bg-muted/40 p-6 text-sm text-muted-foreground dark:border-sidebar-border"
-        >
-            {{
-                plan.walls.length || items.length
-                    ? t('editor.contents', {
-                          walls: plan.walls.length,
-                          items: items.length,
-                      })
-                    : t('editor.empty')
-            }}
-        </div>
+        <PlanEditor :store="store" :settings="home.settings" />
     </div>
 </template>

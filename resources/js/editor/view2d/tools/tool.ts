@@ -1,0 +1,61 @@
+import type { Component, ComputedRef } from 'vue';
+import type { Point } from '../../model/geometry.ts';
+import type { HomeSettings } from '../../model/plan.ts';
+import type { View } from '../../model/viewport.ts';
+import type { HomeStore } from '../../store/homeStore.ts';
+
+/** The pointer over the plan. */
+export type PlanPointer = {
+    /** Pixels from the top left corner of the plan view. */
+    screen: Point;
+    /** The same place in millimetres, without snapping or rounding. */
+    plan: Point;
+    /** Alt is held, which turns snapping off. */
+    alt: boolean;
+    /** Milliseconds, to recognise a double click. */
+    time: number;
+};
+
+/** What a tool may use. */
+export type ToolContext = {
+    store: Pick<HomeStore, 'plan' | 'items' | 'run' | 'undo' | 'redo'>;
+    settings: HomeSettings;
+    view: { readonly value: View };
+    /** Move the plan until a point of it is at a point of the screen. */
+    glide: (plan: Point, screen: Point) => void;
+};
+
+/** The line of help under the plan. */
+export type ToolHint = { text: string; isProblem?: boolean };
+
+/**
+ * A tool while it is active. It is made when the user picks it and thrown away
+ * when they pick another one. Only the left mouse button reaches a tool.
+ */
+export type Tool = {
+    hint?: ComputedRef<ToolHint>;
+    pointerDown?: (pointer: PlanPointer) => void;
+    pointerMove?: (pointer: PlanPointer) => void;
+    pointerUp?: (pointer: PlanPointer) => void;
+    pointerLeave?: () => void;
+    /** Return true when the tool used the key. */
+    keyDown?: (event: KeyboardEvent) => boolean;
+    /** Return true to replace the usual undo and redo. */
+    undo?: () => boolean;
+    redo?: () => boolean;
+};
+
+/** A tool as the toolbar and the plan view know it. */
+export type ToolDefinition = {
+    id: string;
+    name: string;
+    icon: Component;
+    /** One lower-case letter. */
+    shortcut: string;
+    cursor: string;
+    create: (context: ToolContext) => Tool;
+    /** Draws inside the SVG, on top of the plan. Gets `tool` and `view`. */
+    overlay?: Component;
+    /** Dragging with the left button moves the plan. */
+    pans?: boolean;
+};
