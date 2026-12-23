@@ -1,9 +1,20 @@
 <script setup lang="ts">
-import { FlipHorizontal2, FlipVertical2, Trash2 } from '@lucide/vue';
+import {
+    Copy,
+    FlipHorizontal2,
+    FlipVertical2,
+    RotateCw,
+    Trash2,
+} from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { formatExactLength, formatRoundLength } from '@/editor/format';
+import {
+    formatDegrees,
+    formatExactLength,
+    formatRoundLength,
+    formatSize,
+} from '@/editor/format';
 import MeasureField from '@/editor/MeasureField.vue';
 import { distance } from '@/editor/model/geometry';
 import limits from '@/editor/model/limits.json';
@@ -77,6 +88,42 @@ const areDoors = computed(() =>
     openings.value.every(({ type }) => type === 'door'),
 );
 
+const items = computed(() => tool.items.value);
+
+const itemsTitle = computed(() =>
+    items.value.length === 1
+        ? tool.nameOf(items.value[0])
+        : t('editor.selected_items', { count: items.value.length }),
+);
+
+/** The place is typed for one item only. */
+const placementFields = computed(() => {
+    const [item] = items.value;
+
+    return items.value.length === 1
+        ? [
+              {
+                  field: 'x',
+                  name: t('editor.item_x'),
+                  hint: t('editor.item_x_hint'),
+                  value: formatExactLength(item.x),
+              } as const,
+              {
+                  field: 'y',
+                  name: t('editor.item_y'),
+                  hint: t('editor.item_y_hint'),
+                  value: formatExactLength(item.y),
+              } as const,
+              {
+                  field: 'rotation',
+                  name: t('editor.item_rotation'),
+                  hint: t('editor.item_rotation_hint'),
+                  value: formatDegrees(item.rotation),
+              } as const,
+          ]
+        : [];
+});
+
 const typingAt = computed(() => {
     const at = tool.typingAt.value && toScreen(view, tool.typingAt.value);
 
@@ -85,9 +132,11 @@ const typingAt = computed(() => {
 
 const naming = computed(() => {
     const room = tool.namedRoom.value;
-    const at = room && toScreen(view, room.label);
+    // The label can stand aside from its usual place.
+    const at = tool.namingAt.value && toScreen(view, tool.namingAt.value);
 
     return (
+        room &&
         at && {
             name: room.details?.name ?? '',
             style: { left: `${at.x}px`, top: `${at.y}px` },
@@ -102,6 +151,11 @@ function stopTyping() {
 
 function flip(what: 'hinge' | 'swing') {
     tool.flipDoors(what);
+    emit('done');
+}
+
+function change(action: 'turn' | 'duplicate') {
+    tool[action]();
     emit('done');
 }
 
@@ -150,10 +204,10 @@ function remove() {
     </div>
 
     <section
-        v-if="count > 0 || openings.length > 0"
+        v-if="count > 0 || openings.length > 0 || items.length > 0"
         :aria-label="t('editor.selection')"
         data-test="selection-panel"
-        class="absolute top-3 right-3 grid w-60 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm @max-3xl:top-16 @max-3xl:left-3 @max-3xl:w-auto @md:@max-3xl:grid-cols-2"
+        class="absolute top-3 right-3 grid w-60 gap-3 rounded-lg border bg-background p-3 text-sm shadow-sm @max-[58rem]:top-16 @max-3xl:left-3 @max-3xl:w-auto @md:@max-3xl:grid-cols-2"
     >
         <template v-if="count > 0">
             <h2 class="font-medium">
@@ -243,6 +297,71 @@ function remove() {
                 >
                     <FlipVertical2 />
                     {{ t('editor.flip_swing') }}
+                </Button>
+            </div>
+        </template>
+        <template v-if="items.length > 0">
+            <h2 class="font-medium" data-test="items-title">
+                {{ itemsTitle }}
+            </h2>
+            <!-- Beside each other, to leave more of the plan. -->
+            <div
+                v-if="items.length === 1"
+                class="grid grid-cols-3 gap-2 @max-3xl:col-span-full"
+            >
+                <div
+                    v-for="{ field, name, hint, value } in placementFields"
+                    :key="field"
+                    class="grid gap-1.5"
+                >
+                    <Label :for="`item-${field}`" :title="hint">{{
+                        name
+                    }}</Label>
+                    <MeasureField
+                        :id="`item-${field}`"
+                        :key="items[0].id"
+                        :value="value"
+                        :apply="(text) => tool.setPlacement(field, text)"
+                        :title="hint"
+                        :data-test="`item-${field}`"
+                        @done="emit('done')"
+                    />
+                </div>
+            </div>
+            <div
+                v-if="items.length === 1"
+                class="grid grid-cols-[auto_1fr] items-center gap-2"
+            >
+                <span class="font-medium">{{ t('editor.item_size') }}</span>
+                <span
+                    class="text-right text-muted-foreground tabular-nums"
+                    :title="t('editor.item_size_hint')"
+                    data-test="item-size"
+                    >{{ formatSize(items[0]) }}</span
+                >
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    :title="t('editor.turn_keys')"
+                    data-test="turn-items"
+                    @click="change('turn')"
+                >
+                    <RotateCw />
+                    {{ t('editor.turn') }}
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    :title="t('editor.duplicate_keys')"
+                    data-test="duplicate-items"
+                    @click="change('duplicate')"
+                >
+                    <Copy />
+                    {{ t('editor.duplicate') }}
                 </Button>
             </div>
         </template>

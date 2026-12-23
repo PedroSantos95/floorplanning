@@ -36,6 +36,23 @@ export function formatHeight(millimetres: number): string {
     return t('editor.centimetres', { value: millimetres / 10 });
 }
 
+/** A size as in the library, such as `160 × 90 × 82 cm`. */
+export function formatSize({
+    width,
+    depth,
+    height,
+}: {
+    width: number;
+    depth: number;
+    height: number;
+}): string {
+    return t('library.size', {
+        width: width / 10,
+        depth: depth / 10,
+        height: height / 10,
+    });
+}
+
 /** A round length without empty decimals, such as `50 cm` or `2 m`. */
 export function formatRoundLength(millimetres: number): string {
     return millimetres < 1000

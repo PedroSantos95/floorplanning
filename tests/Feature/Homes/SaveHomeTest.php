@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Variant;
 use Closure;
 use Database\Factories\HomeFactory;
+use Database\Seeders\LibrarySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -28,6 +29,7 @@ class SaveHomeTest extends TestCase
     {
         parent::setUp();
 
+        $this->seed(LibrarySeeder::class);
         $user = User::factory()->create();
         $this->home = Home::factory()->for($user)->create();
         $this->variant = $this->home->variants()->sole();
@@ -434,7 +436,72 @@ class SaveHomeTest extends TestCase
             'rotation as text' => ['.rotation', ['rotation' => '90']],
             'below the floor' => ['.elevation', ['elevation' => -1]],
             'unknown key' => ['', ['script' => 'alert(1)']],
+            'unknown model' => ['.libraryModelId', ['libraryModelId' => 'sofa-that-does-not-exist']],
+            'no model' => ['.libraryModelId', ['libraryModelId' => null]],
+            'model that is not text' => ['.libraryModelId', ['libraryModelId' => ['box']]],
+            'model id that is too long' => ['.libraryModelId', ['libraryModelId' => str_repeat('a', 101)]],
+            'on a wall' => ['.mount', ['mount' => 'wall']],
+            'place outside the plan' => ['.x', ['x' => 500001]],
+            'decimal place' => ['.y', ['y' => 0.5]],
+            'too high above the floor' => ['.elevation', ['elevation' => 10001]],
+            'too wide' => ['.width', ['width' => 20001]],
+            'negative rotation' => ['.rotation', ['rotation' => -15]],
         ];
+    }
+
+    public function test_every_item_with_an_unknown_model_is_named(): void
+    {
+        $this->saveItems([
+            $this->item(),
+            $this->item(['libraryModelId' => 'gone']),
+            $this->item(['libraryModelId' => 'bed-double']),
+            $this->item(['libraryModelId' => 'gone']),
+        ], 1)->assertUnprocessable()->assertJsonCount(2, 'errors')->assertJsonValidationErrors([
+            'items.1.libraryModelId' => __('homes.invalid_library_model'),
+            'items.3.libraryModelId' => __('homes.invalid_library_model'),
+        ]);
+
+        $this->assertSame([], $this->variant->fresh()->items);
+    }
+
+    public function test_items_at_their_limit_fit_in_one_save_and_ask_for_models_once(): void
+    {
+        $items = array_map(fn (int $i): array => $this->item([
+            'x' => -400000 - $i,
+            'rotation' => 359.9,
+            'libraryModelId' => $i % 2 === 0 ? 'dining-table-rectangular' : 'ceiling-lamp-pendant',
+            'mount' => $i % 2 === 0 ? 'floor' : 'ceiling',
+        ]), range(1, Limits::count('items')));
+        DB::enableQueryLog();
+
+        $this->saveItems($items, 1)->assertOk();
+
+        $this->assertCount(1, array_filter(
+            DB::getQueryLog(),
+            fn (array $entry): bool => str_contains($entry['query'], 'library_models'),
+        ));
+        $this->assertSame($items, $this->variant->fresh()->items);
+    }
+
+    public function test_another_user_can_neither_read_nor_change_the_items(): void
+    {
+        $items = [$this->item()];
+        $this->saveItems($items, 1)->assertOk();
+
+        $other = User::factory()->create();
+        $own = Home::factory()->for($other)->create();
+        $this->actingAs($other);
+
+        $this->get(route('homes.show', $this->home))->assertNotFound();
+        $this->saveItems([], 2)->assertNotFound();
+        // Neither through a home of their own.
+        $this->putJson(
+            route('homes.variants.items.save', [$own, $this->variant]),
+            ['version' => 2, 'items' => []],
+        )->assertNotFound();
+
+        $this->assertSame($items, $this->variant->fresh()->items);
+        $this->assertSame(2, $this->variant->fresh()->items_version);
     }
 
     public function test_too_many_items_or_repeated_ids_answer_422(): void
@@ -531,6 +598,7 @@ class SaveHomeTest extends TestCase
     {
         return [
             'id' => (string) Str::uuid(),
+            'libraryModelId' => 'dining-table-rectangular',
             'x' => 1200,
             'y' => 900,
             'rotation' => 90,
@@ -538,6 +606,7 @@ class SaveHomeTest extends TestCase
             'depth' => 800,
             'height' => 750,
             'elevation' => 0,
+            'mount' => 'floor',
             ...$change,
         ];
     }

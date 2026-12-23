@@ -30,7 +30,7 @@ export function parseThickness(text: string): number | undefined {
  * read like a length. Zero is a value here.
  */
 export function parseOpeningSize(text: string): number | undefined {
-    return /^\s*0+([.,]0*)?\s*(mm|cm|m)?\s*$/i.test(text)
+    return isZero(text)
         ? 0
         : parse(text, (value, hasDecimals) =>
               hasDecimals || value < 10
@@ -50,6 +50,37 @@ export function parseHeight(text: string): number | undefined {
     return parse(text, (value) =>
         value < 10 ? 'm' : value < 1000 ? 'cm' : 'mm',
     );
+}
+
+/** Read a place on the plan: like a length, but it can be zero or below. */
+export function parsePosition(text: string): number | undefined {
+    const [, sign, size] = /^\s*([-−+]?)(.*)$/s.exec(text)!;
+
+    if (isZero(size)) {
+        return 0;
+    }
+
+    const length = parseLength(size);
+
+    return length && (sign === '-' || sign === '−' ? -length : length);
+}
+
+/** Read an angle in degrees, such as `37`, `-15` or `22,5°`. */
+export function parseDegrees(text: string): number | undefined {
+    const [, sign, digits] =
+        /^\s*([-−+]?)\s*(\d+[.,]?\d*|[.,]\d+)\s*°?\s*$/.exec(text) ?? [];
+
+    if (!digits) {
+        return undefined;
+    }
+
+    const degrees = Number(digits.replace(',', '.'));
+
+    return sign === '-' || sign === '−' ? -degrees : degrees;
+}
+
+function isZero(text: string): boolean {
+    return /^\s*0+([.,]0*)?\s*(mm|cm|m)?\s*$/i.test(text);
 }
 
 function parse(

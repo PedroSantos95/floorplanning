@@ -109,3 +109,20 @@ export function freeze(value) {
 
     return Object.freeze(value);
 }
+
+/** A box of 60 cm at the origin, facing down. */
+export function itemOf(change = {}) {
+    return {
+        id: 'i0',
+        libraryModelId: 'box',
+        x: 0,
+        y: 0,
+        rotation: 0,
+        width: 600,
+        depth: 600,
+        height: 600,
+        elevation: 0,
+        mount: 'floor',
+        ...change,
+    };
+}

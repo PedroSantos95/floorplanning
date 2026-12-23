@@ -8,6 +8,8 @@ import type { Autosave, SaveState } from '@/editor/store/autosave';
 import { combineSaveStates, createAutosave } from '@/editor/store/autosave';
 import type { Command, HistoryState } from '@/editor/store/history';
 import { createHistory } from '@/editor/store/history';
+import type { ItemActions } from '@/editor/store/itemActions';
+import { createItemActions } from '@/editor/store/itemActions';
 import type { Selection } from '@/editor/store/selection';
 import { createSelection } from '@/editor/store/selection';
 import { sendDocument } from '@/editor/store/sendDocument';
@@ -30,6 +32,8 @@ export type HomeStore = Selection & {
     redo: () => boolean;
     /** Take back an unfinished drag. */
     cancel: (group: symbol) => boolean;
+    /** Place, turn, duplicate, copy and paste items, for both views. */
+    itemActions: ItemActions;
     dispose: () => void;
 };
 
@@ -93,9 +97,16 @@ export function createHomeStore(home: Home, variant: Variant): HomeStore {
         },
     );
 
+    const selection = createSelection(plan, items);
+
     return {
         ...history,
-        ...createSelection(plan, items),
+        ...selection,
+        itemActions: createItemActions({
+            ...selection,
+            items,
+            run: history.run,
+        }),
         canUndo: computed(() => historyState.value.canUndo),
         canRedo: computed(() => historyState.value.canRedo),
         plan: shallowReadonly(plan),

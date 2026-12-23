@@ -18,6 +18,8 @@ import {
     scale,
     subtract,
 } from './geometry.ts';
+import { moveItems, removeItems } from './editItems.ts';
+import { footprintOf, itemAt } from './footprint.ts';
 import type { OpeningRefusal } from './openings.ts';
 import {
     doorSwing,
@@ -26,6 +28,7 @@ import {
     slideOpenings,
 } from './openings.ts';
 import type { Opening, Plan } from './plan.ts';
+import { snapItem } from './snapItem.ts';
 import type { Snap } from './snapping.ts';
 import { snap, snapSideways } from './snapping.ts';
 import type { NewId } from './walls.ts';
@@ -33,7 +36,7 @@ import { randomId } from './walls.ts';
 import { segmentOf, sideways, wallSegments } from './wallSegments.ts';
 
 /** What can be selected. README.md explains how to add a kind. */
-export type SelectionKind = 'corner' | 'opening' | 'wall';
+export type SelectionKind = 'item' | 'corner' | 'opening' | 'wall';
 
 export type Selected = { kind: SelectionKind; id: string };
 
@@ -57,9 +60,23 @@ type KindRules = {
 const CORNER_PIXELS = 10;
 const WALL_PIXELS = 6;
 const DOOR_LEAF_PIXELS = 5;
+const ITEM_PIXELS = 5;
 
 /** In the order in which they are found under the pointer. */
 const KINDS: Record<SelectionKind, KindRules> = {
+    item: {
+        ids: ({ items }) => items.map(({ id }) => id),
+        at: ({ items }, point, pixel) =>
+            itemAt(items, point, ITEM_PIXELS * pixel)?.id,
+        inside: ({ items }, bounds) =>
+            items
+                .filter((item) =>
+                    footprintOf(item).every((corner) =>
+                        isWithin(corner, bounds),
+                    ),
+                )
+                .map(({ id }) => id),
+    },
     corner: {
         ids: ({ plan }) => plan.vertices.map(({ id }) => id),
         at: ({ plan }, point, pixel) => {
@@ -221,6 +238,11 @@ export function onlyOpening(
     return onlyOne(selection, 'opening');
 }
 
+/** The item, when it is the only thing that is selected. */
+export function onlyItem(selection: readonly Selected[]): string | undefined {
+    return onlyOne(selection, 'item');
+}
+
 function onlyOne(selection: readonly Selected[], kind: SelectionKind) {
     return selection.length === 1 && selection[0].kind === kind
         ? selection[0].id
@@ -231,9 +253,10 @@ function onlyOne(selection: readonly Selected[], kind: SelectionKind) {
  * Move everything selected. A single wall only moves sideways. Several things
  * together move freely and keep their shape. Doors and windows follow their
  * walls. Without a wall or a corner beside them, they slide along their walls.
+ * What cannot move holds back everything else.
  */
 export function moveSelected(
-    { plan }: HomeDocuments,
+    { plan, items }: HomeDocuments,
     selection: readonly Selected[],
     by: Point,
     newId: NewId = randomId,
@@ -245,15 +268,23 @@ export function moveSelected(
         return moveWall(plan, wallId, dot(by, sideways(segment)), newId);
     }
 
+    const movedItems = moveItems(items, idsOf(selection, 'item'), by);
+
+    if ('refused' in movedItems) {
+        return movedItems;
+    }
+
     const moving = movingCorners(plan, selection);
 
     if (moving.size === 0) {
         const moved = slideOpenings(plan, idsOf(selection, 'opening'), by);
 
-        return 'refused' in moved ? { openingRefused: moved.refused } : moved;
+        return 'refused' in moved
+            ? { openingRefused: moved.refused }
+            : { ...moved, ...movedItems };
     }
 
-    return moveCorners(
+    const moved = moveCorners(
         plan,
         new Map(
             plan.vertices
@@ -262,11 +293,13 @@ export function moveSelected(
         ),
         newId,
     );
+
+    return 'refused' in moved ? moved : { ...moved, ...movedItems };
 }
 
 /** Remove everything selected. Corners go with their last wall. */
 export function removeSelected(
-    { plan }: HomeDocuments,
+    { plan, items }: HomeDocuments,
     selection: readonly Selected[],
 ): Partial<HomeDocuments> {
     return {
@@ -274,6 +307,7 @@ export function removeSelected(
             removeOpenings(plan, idsOf(selection, 'opening')),
             idsOf(selection, 'wall'),
         ),
+        items: removeItems(items, idsOf(selection, 'item')),
     };
 }
 
@@ -282,18 +316,19 @@ export function removeSelected(
  * the user took hold of it and `by` how far the pointer has moved since.
  */
 export function snapMove({
-    plan,
+    documents,
     selection,
     grabbed,
     by,
     tolerance,
 }: {
-    plan: Plan;
+    documents: HomeDocuments;
     selection: readonly Selected[];
     grabbed: Point;
     by: Point;
     tolerance: number;
 }): { by: Point; snap?: Snap } {
+    const { plan } = documents;
     const wallId = onlyWall(selection);
     const segment = wallId && segmentOf(plan, wallId);
 
@@ -318,7 +353,17 @@ export function snapMove({
         .sort((a, b) => distance(a, grabbed) - distance(b, grabbed));
 
     if (!anchor) {
-        return { by: roundPoint(by, 10) };
+        return (
+            snapGroupOfItems({
+                documents,
+                selection,
+                grabbed,
+                by,
+                tolerance,
+            }) ?? {
+                by: roundPoint(by, 10),
+            }
+        );
     }
 
     const fixed =
@@ -332,6 +377,33 @@ export function snapMove({
     });
 
     return { by: subtract(snapped.point, anchor), snap: snapped };
+}
+
+/** Without walls and corners, a group snaps by the item that was grabbed. */
+function snapGroupOfItems({
+    documents,
+    selection,
+    grabbed,
+    by,
+    tolerance,
+}: Parameters<typeof snapMove>[0]): ReturnType<typeof snapMove> | undefined {
+    const ids = idsOf(selection, 'item');
+    const items = documents.items.filter(({ id }) => ids.has(id));
+    const item =
+        itemAt(items, grabbed) ??
+        items.sort((a, b) => distance(a, grabbed) - distance(b, grabbed))[0];
+
+    if (!item) {
+        return undefined;
+    }
+
+    const { snap: shown, ...place } = snapItem({
+        item: { ...item, ...add(item, by) },
+        others: { ...documents, items: removeItems(documents.items, ids) },
+        tolerance,
+    });
+
+    return { by: subtract(place, item), snap: shown };
 }
 
 function movingCorners(plan: Plan, selection: readonly Selected[]) {

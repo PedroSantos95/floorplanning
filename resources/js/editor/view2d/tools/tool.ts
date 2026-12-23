@@ -1,5 +1,6 @@
 import type { Component, ComputedRef } from 'vue';
 import type { Point } from '../../model/geometry.ts';
+import type { LibraryModel } from '../../model/library.ts';
 import type { HomeSettings } from '../../model/plan.ts';
 import type { View } from '../../model/viewport.ts';
 import type { HomeStore } from '../../store/homeStore.ts';
@@ -36,8 +37,11 @@ export type ToolContext = {
         | 'cancel'
         | 'selection'
         | 'select'
+        | 'itemActions'
     >;
     settings: HomeSettings;
+    /** The models that items refer to, by id. */
+    library: ReadonlyMap<string, LibraryModel>;
     view: { readonly value: View };
     /** Move the plan until a point of it is at a point of the screen. */
     glide: (plan: Point, screen: Point) => void;
@@ -60,6 +64,8 @@ export type Tool = {
     pointerLeave?: () => void;
     /** Return true when the tool used the key. */
     keyDown?: (event: KeyboardEvent) => boolean;
+    /** The same for a letter pressed with Ctrl or Cmd. */
+    controlKeyDown?: (letter: string, event: KeyboardEvent) => boolean;
     /** Return true to replace the usual undo and redo. */
     undo?: () => boolean;
     redo?: () => boolean;

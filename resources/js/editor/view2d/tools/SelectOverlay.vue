@@ -1,23 +1,32 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Point } from '@/editor/model/geometry';
+import { fromBelow, itemsBounds } from '@/editor/model/footprint';
 import { direction } from '@/editor/model/geometry';
+import type { Item } from '@/editor/model/items';
 import type { Plan } from '@/editor/model/plan';
 import type { Selected } from '@/editor/model/selection';
 import { idsOf } from '@/editor/model/selection';
 import type { View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
 import { wallOutlines } from '@/editor/model/wallOutlines';
+import { visibleName } from '@/editor/view2d/itemNames';
+import { itemOutline } from '@/editor/view2d/itemOutline';
 import OpeningDistances from '@/editor/view2d/OpeningDistances.vue';
 import OpeningShapes from '@/editor/view2d/OpeningShapes.vue';
 import SnapMarker from '@/editor/view2d/SnapMarker.vue';
 import type { SelectTool } from '@/editor/view2d/tools/selectTool';
 
-const { tool, view, plan } = defineProps<{
+const { tool, view, plan, items } = defineProps<{
     tool: SelectTool;
     view: View;
     plan: Plan;
+    items: readonly Item[];
 }>();
+
+/** Pixels from the back of the item to its handle, and on to the angle. */
+const HANDLE_LINE = 26;
+const TURNING_AWAY = 28;
 
 const outlines = computed(() => wallOutlines(plan));
 
@@ -59,6 +68,60 @@ const hoveredOpenings = computed(() => {
     const ids = idsOf(hovered.value, 'opening');
 
     return plan.openings.filter(({ id }) => ids.has(id));
+});
+
+const hoveredItem = computed(() => {
+    const [id] = idsOf(hovered.value, 'item');
+
+    return id ? items.find((item) => item.id === id) : undefined;
+});
+
+/** Its name in full, below it, when there is no room for that inside. */
+const hoveredName = computed(() => {
+    const item = hoveredItem.value;
+    const bounds = item && itemsBounds([item]);
+
+    if (!item || !bounds) {
+        return undefined;
+    }
+
+    const text = tool.nameOf(item);
+    const above = fromBelow(items);
+    const shown = visibleName(
+        item,
+        above.slice(above.indexOf(item) + 1),
+        text,
+        view,
+    );
+
+    return shown?.text === text
+        ? undefined
+        : { text, at: toScreen(view, { x: item.x, y: bounds.maxY }) };
+});
+
+/** The handle behind the item that turns it. */
+const turnHandle = computed(() => {
+    const at = tool.turnHandle.value;
+    const [item] = tool.items.value;
+
+    if (!at || !item) {
+        return undefined;
+    }
+
+    const end = toScreen(view, at);
+    const towards = direction(toScreen(view, item), end) ?? { x: 0, y: -1 };
+
+    return {
+        end,
+        start: {
+            x: end.x - towards.x * HANDLE_LINE,
+            y: end.y - towards.y * HANDLE_LINE,
+        },
+        text: {
+            x: end.x + towards.x * TURNING_AWAY,
+            y: end.y + towards.y * TURNING_AWAY,
+        },
+    };
 });
 
 /** A highlighted wall would cover its own doors and windows. */
@@ -130,6 +193,34 @@ const movingEnd = computed(() => {
             class="fill-sky-600 stroke-sky-600"
             stroke-width="2"
         />
+        <path
+            v-if="hoveredItem"
+            :d="itemOutline(hoveredItem, view)"
+            data-test="hovered-item"
+            class="fill-sky-500/15 stroke-sky-500"
+            stroke-width="2"
+        />
+        <path
+            v-for="item in tool.items.value"
+            :key="item.id"
+            :d="itemOutline(item, view)"
+            data-test="selected-item"
+            :data-id="item.id"
+            class="fill-sky-500/20 stroke-sky-600"
+            stroke-width="2"
+        />
+        <text
+            v-if="hoveredName"
+            :x="hoveredName.at.x"
+            :y="hoveredName.at.y + 14"
+            text-anchor="middle"
+            dominant-baseline="central"
+            data-test="hovered-name"
+            class="fill-foreground stroke-background text-xs font-medium [paint-order:stroke]"
+            stroke-width="4"
+        >
+            {{ hoveredName.text }}
+        </text>
         <OpeningShapes :plan="plan" :openings="coveredOpenings" :view="view" />
         <OpeningShapes
             :plan="plan"
@@ -186,6 +277,33 @@ const movingEnd = computed(() => {
             data-test="moving-end"
             class="fill-orange-600 stroke-background dark:fill-orange-400"
         />
+        <g v-if="turnHandle" class="stroke-sky-600" stroke-width="2">
+            <line
+                :x1="turnHandle.start.x"
+                :y1="turnHandle.start.y"
+                :x2="turnHandle.end.x"
+                :y2="turnHandle.end.y"
+            />
+            <circle
+                :cx="turnHandle.end.x"
+                :cy="turnHandle.end.y"
+                r="7"
+                data-test="turn-handle"
+                :class="tool.turning.value ? 'fill-sky-600' : 'fill-background'"
+            />
+        </g>
+        <text
+            v-if="turnHandle && tool.turning.value"
+            :x="turnHandle.text.x"
+            :y="turnHandle.text.y"
+            text-anchor="middle"
+            dominant-baseline="central"
+            data-test="turning"
+            class="fill-foreground stroke-background text-sm font-medium tabular-nums [paint-order:stroke]"
+            stroke-width="4"
+        >
+            {{ tool.turning.value }}
+        </text>
         <rect
             v-if="box"
             v-bind="box"

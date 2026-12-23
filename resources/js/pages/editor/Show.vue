@@ -13,6 +13,7 @@ import {
     watch,
 } from 'vue';
 import { Button } from '@/components/ui/button';
+import { createLibraryDrags } from '@/editor/libraryDrag';
 import LibraryPanel from '@/editor/LibraryPanel.vue';
 import type { Item, Variant } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
@@ -85,6 +86,7 @@ watch(mode, async () => {
 });
 
 const showsLibrary = shallowRef(false);
+const libraryDrags = createLibraryDrags();
 
 function closeLibrary() {
     showsLibrary.value = false;
@@ -114,6 +116,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     removeGuard?.();
+    libraryDrags.dispose();
     store.dispose();
     walkSettings.dispose();
 });
@@ -165,6 +168,7 @@ function reload() {
             <LibraryPanel
                 v-if="showsLibrary"
                 :library="library"
+                :drags="libraryDrags"
                 class="w-72 shrink-0"
                 @close="closeLibrary"
             />
@@ -173,6 +177,8 @@ function reload() {
                 ref="planEditor"
                 :store="store"
                 :settings="home.settings"
+                :library="library"
+                :library-drags="libraryDrags"
                 :visible="shows2D"
                 class="min-w-0 flex-1"
             />

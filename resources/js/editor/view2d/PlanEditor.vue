@@ -8,16 +8,26 @@ import {
     useTemplateRef,
     watch,
 } from 'vue';
+import { toast } from 'vue-sonner';
 import { formatArea } from '@/editor/format';
 import { isForeignKey } from '@/editor/keyboard';
+import type { LibraryDrag, LibraryDrags } from '@/editor/libraryDrag';
+import { footprintOf } from '@/editor/model/footprint';
 import type { Point } from '@/editor/model/geometry';
-import { boundsOf, subtract } from '@/editor/model/geometry';
+import { boundsOf, roundPoint, subtract } from '@/editor/model/geometry';
+import type { Item } from '@/editor/model/items';
+import { newItem } from '@/editor/model/items';
+import type { LibraryModel } from '@/editor/model/library';
 import type { HomeSettings, Plan } from '@/editor/model/plan';
 import { roomsOf, totalArea } from '@/editor/model/rooms';
+import { snapItem } from '@/editor/model/snapItem';
 import { hasSameShape } from '@/editor/model/sun';
 import { toPlan } from '@/editor/model/viewport';
+import { randomId } from '@/editor/model/walls';
 import type { HomeStore } from '@/editor/store/homeStore';
 import ToolbarButton from '@/editor/ToolbarButton.vue';
+import ItemLayer from '@/editor/view2d/ItemLayer.vue';
+import { takenByItems } from '@/editor/view2d/itemNames';
 import NorthDial from '@/editor/view2d/NorthDial.vue';
 import PlanGrid from '@/editor/view2d/PlanGrid.vue';
 import RoomFloors from '@/editor/view2d/RoomFloors.vue';
@@ -25,7 +35,9 @@ import { labelBounds, roomLabels } from '@/editor/view2d/roomLabels';
 import RoomLabels from '@/editor/view2d/RoomLabels.vue';
 import ScaleBar from '@/editor/view2d/ScaleBar.vue';
 import { SELECT_TOOL, TOOLS, WALL_TOOL } from '@/editor/view2d/tools';
+import { itemRefusedText } from '@/editor/view2d/tools/itemTexts';
 import type { PlanPointer, ToolDefinition } from '@/editor/view2d/tools/tool';
+import { SNAP_PIXELS } from '@/editor/view2d/tools/wallTool';
 import { useViewport } from '@/editor/view2d/useViewport';
 import WallLayer from '@/editor/view2d/WallLayer.vue';
 import { t } from '@/lib/i18n';
@@ -33,16 +45,22 @@ import { t } from '@/lib/i18n';
 const {
     store,
     settings,
+    library,
+    libraryDrags,
     visible = true,
 } = defineProps<{
     store: HomeStore;
     settings: HomeSettings;
+    library: LibraryModel[];
+    /** Models that are dragged out of the library can be dropped here. */
+    libraryDrags: LibraryDrags;
     /** While the plan is hidden, only undo and redo work. */
     visible?: boolean;
 }>();
 
 const surface = useTemplateRef<SVGSVGElement>('surface');
-const { canUndo, canRedo } = store;
+const container = useTemplateRef<HTMLDivElement>('container');
+const { items, canUndo, canRedo } = store;
 
 /** The plan that is drawn. It stays the same while only the sun moves. */
 const plan = computed<Plan>((before) =>
@@ -51,13 +69,20 @@ const plan = computed<Plan>((before) =>
         : store.plan.value,
 );
 
+const models = new Map(library.map((model) => [model.id, model]));
+const nameOf = ({ libraryModelId: id }: Item) => models.get(id)?.name ?? id;
+
 const rooms = computed(() => roomsOf(plan.value));
 
 const { view, target, size, pan, zoom, fit, glide } = useViewport(surface, () =>
-    boundsOf(plan.value.vertices),
+    boundsOf([
+        ...plan.value.vertices,
+        ...items.value.flatMap((item) => footprintOf(item)),
+    ]),
 );
 
-const labels = computed(() => roomLabels(rooms.value, view.value));
+const taken = computed(() => takenByItems(items.value, nameOf, view.value));
+const labels = computed(() => roomLabels(rooms.value, view.value, taken.value));
 
 /** The active tool, made anew every time the user picks one. */
 const active = shallowRef(
@@ -67,7 +92,13 @@ const active = shallowRef(
 function start(definition: ToolDefinition) {
     return {
         definition,
-        tool: definition.create({ store, settings, view: target, glide }),
+        tool: definition.create({
+            store,
+            settings,
+            library: models,
+            view: target,
+            glide,
+        }),
     };
 }
 
@@ -125,7 +156,7 @@ let last: Omit<PlanPointer, 'plan'> | undefined;
 let toolPointerId: number | undefined;
 
 const cursor = computed(() =>
-    pannedFrom.value
+    pannedFrom.value || libraryDrags.current.value
         ? 'grabbing'
         : isSpaceHeld.value
           ? 'grab'
@@ -206,6 +237,11 @@ function onPointerDown(event: PointerEvent) {
 }
 
 function onPointerMove(event: PointerEvent) {
+    // The button is held for a model from the library, not for the tool.
+    if (libraryDrags.current.value) {
+        return;
+    }
+
     const pointer = readPointer(event);
 
     if (pannedFrom.value) {
@@ -247,6 +283,60 @@ function onWheel(event: WheelEvent) {
     );
 }
 
+// Items from the library
+
+const dropTarget = { element: () => container.value, drop };
+
+/** What a drop would add now, at its true size. */
+const dropping = computed(() => {
+    const drag = libraryDrags.current.value;
+
+    return drag?.over === dropTarget
+        ? { drag, item: itemUnder(drag) }
+        : undefined;
+});
+
+function itemUnder({ model, clientX, clientY, alt }: LibraryDrag): Item {
+    const box = surface.value!.getBoundingClientRect();
+    const wanted = {
+        ...newItem(model, 'new'),
+        ...toPlan(target.value, {
+            x: clientX - box.left,
+            y: clientY - box.top,
+        }),
+    };
+
+    if (alt) {
+        return { ...wanted, ...roundPoint(wanted) };
+    }
+
+    const { x, y, rotation } = snapItem({
+        item: wanted,
+        others: { plan: plan.value, items: items.value },
+        tolerance: SNAP_PIXELS / target.value.scale,
+    });
+
+    return { ...wanted, x, y, rotation };
+}
+
+function drop(drag: LibraryDrag) {
+    pick(SELECT_TOOL);
+
+    const refused = store.itemActions.place({
+        ...itemUnder(drag),
+        id: randomId(),
+    });
+
+    if (refused) {
+        toast.error(itemRefusedText(refused));
+    }
+}
+
+let stopAccepting: (() => void) | undefined;
+
+onMounted(() => (stopAccepting = libraryDrags.accept(dropTarget)));
+onBeforeUnmount(() => stopAccepting?.());
+
 // Keyboard
 
 function onKeyDown(event: KeyboardEvent) {
@@ -264,8 +354,15 @@ function useKey(event: KeyboardEvent): boolean {
     const key = event.key.toLowerCase();
 
     if (event.ctrlKey || event.metaKey) {
-        if (event.altKey || !['z', 'y'].includes(key)) {
+        if (event.altKey) {
             return false;
+        }
+
+        if (!['z', 'y'].includes(key)) {
+            return (
+                (visible && active.value.tool.controlKeyDown?.(key, event)) ||
+                false
+            );
         }
 
         if (key === 'y' || event.shiftKey) {
@@ -354,7 +451,8 @@ onBeforeUnmount(() => {
 
 <template>
     <div
-        class="@container relative overflow-hidden rounded-xl border bg-background"
+        ref="container"
+        class="@container relative overflow-hidden rounded-xl border bg-background select-none"
     >
         <svg
             ref="surface"
@@ -374,11 +472,12 @@ onBeforeUnmount(() => {
             <template v-if="size.width">
                 <PlanGrid :view="view" :size="size" />
                 <RoomFloors :rooms="rooms" :view="view" />
+                <ItemLayer :items="items" :name-of="nameOf" :view="view" />
                 <WallLayer
                     :plan="plan"
                     :view="view"
                     :size="size"
-                    :avoid="labels.map(labelBounds)"
+                    :avoid="[...labels.map(labelBounds), ...taken]"
                     :clicks-lengths="active.definition.clicksLabels"
                 />
                 <RoomLabels
@@ -387,11 +486,19 @@ onBeforeUnmount(() => {
                 />
                 <component
                     :is="active.definition.overlay"
-                    v-if="active.definition.overlay"
+                    v-if="active.definition.overlay && !dropping"
                     :key="active.definition.id"
                     :tool="active.tool"
                     :view="view"
                     :plan="plan"
+                    :items="items"
+                />
+                <ItemLayer
+                    v-if="dropping"
+                    :items="[dropping.item]"
+                    :name-of="nameOf"
+                    :view="view"
+                    is-new
                 />
             </template>
         </svg>
@@ -448,12 +555,21 @@ onBeforeUnmount(() => {
         </div>
 
         <p
+            v-if="!dropping"
             :role="hint.isProblem ? 'alert' : 'status'"
             data-test="hint"
             class="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[60%] -translate-x-1/2 rounded-md border bg-background px-3 py-1.5 text-center text-sm shadow-sm @max-3xl:bottom-14 @max-3xl:max-w-[90%]"
             :class="hint.isProblem ? 'border-destructive text-destructive' : ''"
         >
             {{ hint.text }}
+        </p>
+        <p
+            v-else
+            role="status"
+            data-test="drop-hint"
+            class="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[60%] -translate-x-1/2 rounded-md border bg-background px-3 py-1.5 text-center text-sm shadow-sm"
+        >
+            {{ t('editor.item_dropping') }}
         </p>
 
         <p

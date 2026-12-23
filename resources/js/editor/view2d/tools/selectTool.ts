@@ -1,23 +1,32 @@
 import type { ComputedRef } from 'vue';
 import { computed, shallowRef } from 'vue';
 import { t } from '../../../lib/i18n.ts';
+import { formatDegrees } from '../../format.ts';
 import type { HomeDocuments } from '../../model/documents.ts';
+import type { ItemEdit, ItemRefusal } from '../../model/editItems.ts';
+import { placeItem, removeItems } from '../../model/editItems.ts';
 import type { EditRefusal, WallEdit, WallEnd } from '../../model/editWalls.ts';
 import { setWallLength, setWallSize } from '../../model/editWalls.ts';
+import { angleBetween, isFlat, turnHandle } from '../../model/footprint.ts';
 import type { Bounds, Point, Segment } from '../../model/geometry.ts';
 import {
+    add,
     boundsOf,
     direction,
     distance,
     dot,
     middle,
     roundPoint,
+    roundTo,
     scale,
     subtract,
 } from '../../model/geometry.ts';
+import type { Item, Placement } from '../../model/items.ts';
 import {
+    parseDegrees,
     parseLength,
     parseOpeningSize,
+    parsePosition,
     parseThickness,
 } from '../../model/length.ts';
 import type {
@@ -43,19 +52,27 @@ import {
     idsOf,
     isSame,
     moveSelected,
+    onlyItem,
     onlyOpening,
     onlyWall,
     removeSelected,
     snapMove,
 } from '../../model/selection.ts';
+import { snapItem } from '../../model/snapItem.ts';
 import type { Snap } from '../../model/snapping.ts';
 import { segmentOf, sideways } from '../../model/wallSegments.ts';
+import { itemRefusedText } from './itemTexts.ts';
 import { lostText, OPENING_REACH_PIXELS, refusedText } from './openingTexts.ts';
 import type { PlanPointer, Tool, ToolContext, ToolHint } from './tool.ts';
 import { SNAP_PIXELS } from './wallTool.ts';
 
 /** A press that moves less than this is a click. */
 const DRAG_PIXELS = 4;
+
+/** From the back of an item to the handle that turns it. */
+const HANDLE_AWAY_PIXELS = 26;
+const HANDLE_PIXELS = 11;
+const TURN_STEP = 15;
 
 const NUDGE = 10;
 const LARGE_NUDGE = 100;
@@ -78,6 +95,13 @@ export type SelectTool = Tool & {
     walls: ComputedRef<Wall[]>;
     /** The selected doors and windows. */
     openings: ComputedRef<Opening[]>;
+    /** The selected items. */
+    items: ComputedRef<Item[]>;
+    nameOf: (item: Item) => string;
+    /** Where the handle is that turns the item, when only one is selected. */
+    turnHandle: ComputedRef<Point | undefined>;
+    /** The rotation as text while the handle is dragged. */
+    turning: ComputedRef<string | undefined>;
     /** The centre line of the wall, when only one is selected. */
     segment: ComputedRef<Segment | undefined>;
     /** The end that moves when the user types another length. */
@@ -89,6 +113,8 @@ export type SelectTool = Tool & {
     typingAt: Readonly<{ value: Point | undefined }>;
     /** The room whose name is being typed. */
     namedRoom: ComputedRef<Room | undefined>;
+    /** Where on the plan the name is being typed. */
+    namingAt: Readonly<{ value: Point | undefined }>;
     /** For a length and for a name. */
     stopTyping: () => void;
     setRoomName: (text: string) => boolean;
@@ -99,6 +125,11 @@ export type SelectTool = Tool & {
     /** The same for the selected doors and windows. */
     setOpening: (size: keyof OpeningSize, text: string) => boolean;
     flipDoors: (what: 'hinge' | 'swing') => void;
+    /** Type where the selected item is, or its rotation. */
+    setPlacement: (field: keyof Placement, text: string) => boolean;
+    /** Turn the selected items by 90 degrees. */
+    turn: () => void;
+    duplicate: () => void;
     remove: () => void;
 };
 
@@ -115,6 +146,8 @@ type Press = {
         selection: readonly Selected[];
         group: symbol;
     };
+    /** Set when the handle of an item was pressed. */
+    turn?: { item: Item; base: Item[]; group: symbol; isMoving: boolean };
     isBox?: boolean;
 };
 
@@ -122,8 +155,12 @@ type Press = {
  * Selects, moves and removes what is on the plan. What can be selected and how
  * it moves is in `model/selection.ts`.
  */
-export function createSelectTool({ store, view }: ToolContext): SelectTool {
-    const { selection } = store;
+export function createSelectTool({
+    store,
+    view,
+    library,
+}: ToolContext): SelectTool {
+    const { selection, itemActions } = store;
     const pointer = shallowRef<PlanPointer>();
     const press = shallowRef<Press>();
     const problem = shallowRef<string>();
@@ -140,7 +177,7 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
               base: HomeDocuments;
               selection: readonly Selected[];
               by: Point;
-              result: HomeDocuments['plan'];
+              result: HomeDocuments;
               group: symbol;
           }
         | undefined;
@@ -150,13 +187,45 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         items: store.items.value,
     });
 
+    const items = computed(() => {
+        const ids = idsOf(selection.value, 'item');
+
+        return store.items.value.filter(({ id }) => ids.has(id));
+    });
+
+    const handle = computed(() =>
+        onlyItem(selection.value) && items.value[0]
+            ? turnHandle(items.value[0], HANDLE_AWAY_PIXELS / view.value.scale)
+            : undefined,
+    );
+
+    const isOnHandle = (at: PlanPointer) =>
+        handle.value !== undefined &&
+        distance(handle.value, at.plan) * view.value.scale <= HANDLE_PIXELS;
+
+    const hitAt = (at: PlanPointer): Selected | undefined => {
+        const hit = findAt(documents(), at.plan, 1 / view.value.scale);
+
+        if (!at.label) {
+            return hit;
+        }
+
+        // A label finds a free place, or lies on a rug. Only when there is no
+        // such place is it on another item, and then the item comes first.
+        const item =
+            hit?.kind === 'item' &&
+            store.items.value.find(({ id }) => id === hit.id);
+
+        return item && !isFlat(item) ? hit : undefined;
+    };
+
     const hovered = computed(() => {
         if (press.value?.drag) {
             return press.value.hit;
         }
 
-        return pointer.value && !pointer.value.label && !press.value
-            ? findAt(documents(), pointer.value.plan, 1 / view.value.scale)
+        return pointer.value && !press.value && !isOnHandle(pointer.value)
+            ? hitAt(pointer.value)
             : undefined;
     });
 
@@ -209,6 +278,10 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
             return { text: problem.value, isProblem: true };
         }
 
+        if (press.value?.turn) {
+            return { text: t('editor.item_turning') };
+        }
+
         if (press.value?.drag) {
             return { text: t('editor.select_dragging') };
         }
@@ -224,7 +297,8 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         if (selection.value.length === 0) {
             return {
                 text:
-                    store.plan.value.walls.length === 0
+                    store.plan.value.walls.length === 0 &&
+                    store.items.value.length === 0
                         ? t('editor.select_empty')
                         : t('editor.select_start'),
             };
@@ -235,7 +309,9 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
                 ? t('editor.select_wall')
                 : onlyOpening(selection.value)
                   ? t('editor.select_opening')
-                  : t('editor.select_some'),
+                  : onlyItem(selection.value)
+                    ? t('editor.select_item')
+                    : t('editor.select_some'),
         };
     });
 
@@ -249,6 +325,23 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         problem.value = refusedText(refused);
 
         return false;
+    };
+
+    /** Say why an item was not changed. Returns whether it was. */
+    const tellItems = (refused: ItemRefusal | undefined): boolean => {
+        problem.value = refused && itemRefusedText(refused);
+
+        return !refused;
+    };
+
+    const applyToItems = (edit: ItemEdit, group?: symbol): boolean => {
+        if ('refused' in edit) {
+            return tellItems(edit.refused);
+        }
+
+        store.run(() => edit, group);
+
+        return tellItems(undefined);
     };
 
     const refuseMove = (refusal: MoveRefusal) =>
@@ -332,6 +425,44 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         store.run(() => ({ plan: moved.plan }), group);
     };
 
+    /** An item can also turn while it is dragged, when it snaps. */
+    const dragItem = (
+        id: string,
+        base: HomeDocuments,
+        by: Point,
+        alt: boolean,
+        group: symbol,
+    ) => {
+        const item = base.items.find((one) => one.id === id)!;
+        const wanted = { ...item, ...add(item, by) };
+        const { snap, ...placement }: Placement & { snap?: Snap } = alt
+            ? wanted
+            : snapItem({
+                  item: wanted,
+                  others: {
+                      ...base,
+                      items: removeItems(base.items, new Set([id])),
+                  },
+                  tolerance: SNAP_PIXELS / view.value.scale,
+              });
+        const moved = placeItem(base.items, id, placement);
+
+        snapped.value = snap;
+        applyToItems(moved, group);
+    };
+
+    const turnTo = (at: PlanPointer) => {
+        const { at: grabbed, turn } = press.value!;
+        const { item, base, group } = turn!;
+        const rotation =
+            item.rotation + angleBetween(item, grabbed.plan, at.plan);
+        const turned = placeItem(base, item.id, {
+            rotation: at.alt ? rotation : roundTo(rotation, TURN_STEP),
+        });
+
+        applyToItems(turned, group);
+    };
+
     const drag = (at: PlanPointer) => {
         const { at: grabbed, drag: current } = press.value!;
         const { base, selection: dragged, group } = current!;
@@ -344,10 +475,18 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
             return;
         }
 
+        const itemId = onlyItem(dragged);
+
+        if (itemId) {
+            dragItem(itemId, base, by, at.alt, group);
+
+            return;
+        }
+
         const move = at.alt
             ? { by: roundPoint(by), snap: undefined }
             : snapMove({
-                  plan: base.plan,
+                  documents: base,
                   selection: dragged,
                   grabbed: grabbed.plan,
                   by,
@@ -374,6 +513,20 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         const pressed = press.value;
 
         if (!pressed) {
+            return;
+        }
+
+        if (pressed.turn) {
+            const { turn } = pressed;
+
+            // A click on the handle leaves an odd rotation as it is.
+            turn.isMoving ||=
+                distance(at.screen, pressed.at.screen) >= DRAG_PIXELS;
+
+            if (turn.isMoving) {
+                turnTo(at);
+            }
+
             return;
         }
 
@@ -405,10 +558,16 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         }
     };
 
+    /** Nothing else may change the home in the middle of these. */
+    const isBusy = () =>
+        !!(press.value?.drag || press.value?.turn || press.value?.isBox);
+
     /** Take back what the pointer is doing. */
     const cancel = () => {
-        if (press.value?.drag) {
-            store.cancel(press.value.drag.group);
+        const changing = press.value?.drag ?? press.value?.turn;
+
+        if (changing) {
+            store.cancel(changing.group);
         } else if (press.value?.isBox) {
             store.select(press.value.before);
         }
@@ -450,7 +609,8 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         // Starting each time from the plan as it was keeps a corner that
         // passes over a wall from taking that wall along.
         const continues =
-            nudges?.result === plan.value &&
+            nudges?.result.plan === plan.value &&
+            nudges.result.items === store.items.value &&
             nudges.selection.length === selection.value.length &&
             union(nudges.selection, selection.value).length ===
                 selection.value.length;
@@ -477,9 +637,17 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
             base,
             selection: selection.value,
             by: total,
-            result: plan.value,
+            result: documents(),
             group,
         };
+    };
+
+    const turn = () => {
+        tellItems(itemActions.turn(90));
+    };
+
+    const duplicate = () => {
+        tellItems(itemActions.duplicate());
     };
 
     const remove = () => {
@@ -516,7 +684,18 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
     return {
         selection,
         namedRoom,
+        namingAt,
         stopTyping,
+        items,
+        nameOf: ({ libraryModelId: id }) => library.get(id)?.name ?? id,
+        turnHandle: handle,
+        turning: computed(() =>
+            press.value?.turn && items.value[0]
+                ? formatDegrees(items.value[0].rotation)
+                : undefined,
+        ),
+        turn,
+        duplicate,
         hovered,
         box,
         snapped,
@@ -529,6 +708,14 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         hint,
         remove,
         cursor: computed(() => {
+            if (press.value?.turn) {
+                return 'grabbing';
+            }
+
+            if (!press.value && pointer.value && isOnHandle(pointer.value)) {
+                return 'grab';
+            }
+
             const target = hovered.value;
 
             if (target?.kind !== 'wall') {
@@ -616,15 +803,50 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
                 ),
             });
         },
+        setPlacement(field, text) {
+            const value =
+                field === 'rotation' ? parseDegrees(text) : parsePosition(text);
+
+            if (value === undefined) {
+                return notALength(
+                    field === 'rotation'
+                        ? t('editor.item_not_an_angle')
+                        : t('editor.item_not_a_position'),
+                );
+            }
+
+            const id = onlyItem(selection.value);
+
+            if (!id) {
+                return true;
+            }
+
+            const placed = placeItem(store.items.value, id, { [field]: value });
+
+            return applyToItems(placed);
+        },
         pointerDown(at) {
             pointer.value = at;
             problem.value = undefined;
             stopTyping();
 
+            if (isOnHandle(at)) {
+                press.value = {
+                    at,
+                    before: selection.value,
+                    turn: {
+                        item: items.value[0],
+                        base: store.items.value,
+                        group: Symbol('turn'),
+                        isMoving: false,
+                    },
+                };
+
+                return;
+            }
+
             const before = selection.value;
-            const hit = at.label
-                ? undefined
-                : findAt(documents(), at.plan, 1 / view.value.scale);
+            const hit = hitAt(at);
 
             press.value = { at, hit, before };
 
@@ -642,12 +864,13 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
             press.value = undefined;
             snapped.value = undefined;
 
-            if (!pressed || pressed.drag || pressed.isBox) {
+            if (!pressed || pressed.drag || pressed.turn || pressed.isBox) {
                 return;
             }
 
             const { hit, before } = pressed;
-            const { label, shift } = pressed.at;
+            const { shift } = pressed.at;
+            const label = hit ? undefined : pressed.at.label;
 
             if (label?.of === 'wall') {
                 store.select([{ kind: 'wall', id: label.wallId }]);
@@ -671,12 +894,11 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         keyDown(event) {
             const { key } = event;
 
-            if (press.value?.drag || press.value?.isBox) {
+            if (isBusy()) {
                 if (key === 'Escape') {
                     cancel();
                 }
 
-                // Nothing else may change the plan in the middle of a drag.
                 return true;
             }
 
@@ -703,12 +925,53 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
                 return true;
             }
 
+            if (
+                key.toLowerCase() === 'r' &&
+                !event.altKey &&
+                items.value.length > 0
+            ) {
+                if (!event.repeat) {
+                    turn();
+                }
+
+                return true;
+            }
+
             return false;
+        },
+        controlKeyDown(letter, { repeat, shiftKey }) {
+            if (shiftKey || !['c', 'd', 'v'].includes(letter)) {
+                return false;
+            }
+
+            if (isBusy()) {
+                return true;
+            }
+
+            if (letter === 'c') {
+                return itemActions.copy();
+            }
+
+            if (
+                letter === 'd'
+                    ? items.value.length === 0
+                    : !itemActions.canPaste()
+            ) {
+                return false;
+            }
+
+            if (letter === 'd' && !repeat) {
+                duplicate();
+            } else if (!repeat) {
+                tellItems(itemActions.paste());
+            }
+
+            return true;
         },
         undo() {
             problem.value = undefined;
 
-            if (!press.value?.drag) {
+            if (!press.value?.drag && !press.value?.turn) {
                 return false;
             }
 
@@ -719,11 +982,10 @@ export function createSelectTool({ store, view }: ToolContext): SelectTool {
         redo() {
             problem.value = undefined;
 
-            return press.value?.drag !== undefined;
+            return (press.value?.drag ?? press.value?.turn) !== undefined;
         },
     };
 }
-
 function union(a: readonly Selected[], b: readonly Selected[]): Selected[] {
     return [...a, ...b.filter((one) => !a.some((other) => isSame(one, other)))];
 }

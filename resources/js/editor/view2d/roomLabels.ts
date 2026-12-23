@@ -1,9 +1,11 @@
 import { formatArea } from '../format.ts';
 import type { Bounds, Point } from '../model/geometry.ts';
+import { closedLine, encloses } from '../model/geometry.ts';
 import type { Room } from '../model/rooms.ts';
 import { spaceAround } from '../model/rooms.ts';
 import type { View } from '../model/viewport.ts';
-import { toScreen } from '../model/viewport.ts';
+import { toPlan, toScreen } from '../model/viewport.ts';
+import { shorten } from './shorten.ts';
 
 export const LINE_HEIGHT = 18;
 
@@ -21,8 +23,24 @@ export type RoomLabel = {
     height: number;
 };
 
-/** The labels of all rooms that have space for one at this zoom. */
-export function roomLabels(rooms: readonly Room[], view: View): RoomLabel[] {
+/** Pixels from the usual place of a label to other ones, the nearest first. */
+const STEPS_ASIDE: readonly Point[] = Array.from(
+    { length: 31 * 31 },
+    (_, i) => ({
+        x: ((i % 31) - 15) * 24,
+        y: (Math.floor(i / 31) - 15) * LINE_HEIGHT,
+    }),
+).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+
+/**
+ * The labels of all rooms that have space for one at this zoom. A label moves
+ * aside for what is in `taken`, in pixels, when its room has another place.
+ */
+export function roomLabels(
+    rooms: readonly Room[],
+    view: View,
+    taken: readonly Bounds[] = [],
+): RoomLabel[] {
     return rooms.flatMap((room) => {
         const space = spaceAround(room, room.label);
         const height = 2 * space.y * view.scale;
@@ -41,18 +59,18 @@ export function roomLabels(rooms: readonly Room[], view: View): RoomLabel[] {
                 ? shorten(fullName, letters)
                 : undefined;
 
-        return [
-            {
-                name,
-                fullName,
-                area,
-                at: toScreen(view, room.label),
-                width:
-                    Math.max(area.length, name?.length ?? 0) * LETTER_WIDTH +
-                    MARGIN,
-                height: (name ? 2 : 1) * LINE_HEIGHT + 4,
-            },
-        ];
+        const label = {
+            name,
+            fullName,
+            area,
+            at: toScreen(view, room.label),
+            width:
+                Math.max(area.length, name?.length ?? 0) * LETTER_WIDTH +
+                MARGIN,
+            height: (name ? 2 : 1) * LINE_HEIGHT + 4,
+        };
+
+        return [{ ...label, at: freePlace(label, room, view, taken) }];
     });
 }
 
@@ -65,10 +83,47 @@ export function labelBounds({ at, width, height }: RoomLabel): Bounds {
     };
 }
 
-function shorten(name: string, letters: number): string {
-    const all = Array.from(name);
+function freePlace(
+    label: RoomLabel,
+    room: Room,
+    view: View,
+    taken: readonly Bounds[],
+): Point {
+    const isFree = (at: Point) => {
+        const { minX, minY, maxX, maxY } = labelBounds({ ...label, at });
 
-    return all.length <= letters
-        ? name
-        : `${all.slice(0, letters - 1).join('')}…`;
+        return taken.every(
+            (other) =>
+                maxX <= other.minX ||
+                minX >= other.maxX ||
+                maxY <= other.minY ||
+                minY >= other.maxY,
+        );
+    };
+
+    if (isFree(label.at)) {
+        return label.at;
+    }
+
+    const lines = [room.outline, ...room.holes].flatMap(closedLine);
+
+    const place = STEPS_ASIDE.map(({ x, y }) => ({
+        x: label.at.x + x,
+        y: label.at.y + y,
+    })).find((at) => {
+        const point = toPlan(view, at);
+
+        if (!isFree(at) || !encloses(lines, point)) {
+            return false;
+        }
+
+        const space = spaceAround(room, point);
+
+        return (
+            space.x * view.scale >= label.width / 2 &&
+            space.y * view.scale >= label.height / 2
+        );
+    });
+
+    return place ?? label.at;
 }

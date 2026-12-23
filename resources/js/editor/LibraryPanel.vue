@@ -3,11 +3,22 @@ import { Search, X } from '@lucide/vue';
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { LibraryDrags } from '@/editor/libraryDrag';
 import type { LibraryCategory, LibraryModel } from '@/editor/model/library';
 import { groupByCategory, searchLibrary } from '@/editor/model/library';
 import { t } from '@/lib/i18n';
 
-const { library } = defineProps<{ library: LibraryModel[] }>();
+const { library, drags } = defineProps<{
+    library: LibraryModel[];
+    drags: LibraryDrags;
+}>();
+
+/** The picture follows the pointer until a view shows the item itself. */
+const carried = computed(() => {
+    const drag = drags.current.value;
+
+    return drag && !drag.over ? drag : undefined;
+});
 
 const emit = defineEmits<{ close: [] }>();
 
@@ -63,6 +74,10 @@ function onEscape() {
             </Button>
         </div>
 
+        <p class="px-4 pb-2 text-xs text-muted-foreground">
+            {{ t('library.drag_hint') }}
+        </p>
+
         <div class="relative border-b px-3 pb-3">
             <Search
                 class="pointer-events-none absolute top-2.5 left-6 size-4 text-muted-foreground"
@@ -105,7 +120,8 @@ function onEscape() {
                             v-for="model in models"
                             :key="model.id"
                             :data-test="`library-model-${model.id}`"
-                            class="rounded-lg border p-2 text-center"
+                            class="cursor-grab rounded-lg border p-2 text-center select-none hover:border-sky-500 active:cursor-grabbing"
+                            @pointerdown="drags.start(model, $event)"
                         >
                             <img
                                 :src="model.pictureUrl"
@@ -145,5 +161,17 @@ function onEscape() {
                 </p>
             </div>
         </div>
+
+        <img
+            v-if="carried"
+            :src="carried.model.pictureUrl"
+            alt=""
+            data-test="library-carried"
+            class="pointer-events-none fixed z-50 size-24 -translate-1/2 opacity-80"
+            :style="{
+                left: `${carried.clientX}px`,
+                top: `${carried.clientY}px`,
+            }"
+        />
     </aside>
 </template>

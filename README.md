@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. A library shows the furniture the app ships with. Placing it is not built yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, copied and deleted. The 3D view does not show it yet. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -108,15 +108,15 @@ Wherever walls close a loop there is a room, with a floor and its area in square
 
 ## Change the plan
 
-A home with walls opens with **Select** (V).
+A home with walls opens with **Select** (V). Furniture is selected, moved and deleted with the same tool, see "Furnish the home".
 
-| Action                  | Input                                                                                                                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Select                  | Click a wall, a corner, a door or a window. Shift and a click adds or takes away. Drag on an empty place to select everything completely inside the rectangle. Escape clears the selection |
-| Move                    | Drag a corner, a wall or a selection. Arrow keys move it by 10 mm, and by 100 mm with Shift. Alt turns snapping off and Escape takes the drag back                                         |
-| Set a length            | Click the length beside a wall, type it and press Enter. The right end moves, or the lower end of a wall that goes up and down. The arrow beside the field chooses the other end           |
-| Set thickness or height | In the panel, for all selected walls. A thickness without a unit is in centimetres below 100 and in millimetres from there. A height is read like a length                                 |
-| Delete                  | Delete, Backspace or the button in the panel                                                                                                                                               |
+| Action                  | Input                                                                                                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Select                  | Click an item, a wall, a corner, a door or a window. Shift and a click adds or takes away. Drag on an empty place to select everything completely inside the rectangle. Escape clears the selection |
+| Move                    | Drag a corner, a wall or a selection. Arrow keys move it by 10 mm, and by 100 mm with Shift. Alt turns snapping off and Escape takes the drag back                                                  |
+| Set a length            | Click the length beside a wall, type it and press Enter. The right end moves, or the lower end of a wall that goes up and down. The arrow beside the field chooses the other end                    |
+| Set thickness or height | In the panel, for all selected walls. A thickness without a unit is in centimetres below 100 and in millimetres from there. A height is read like a length                                          |
+| Delete                  | Delete, Backspace or the button in the panel                                                                                                                                                        |
 
 The rules are in `model/editWalls.ts`:
 
@@ -125,6 +125,23 @@ The rules are in `model/editWalls.ts`:
 - A corner that lands on a corner joins it, and one that lands on a wall splits it. Walls that cross after a move are split where they cross. Of two walls between the same corners one stays.
 - A move that would leave a wall or a piece shorter than 50 mm is refused, and a drag stays at the last possible place.
 - Deleting a wall removes corners without walls. A corner between exactly two walls in a straight line goes too, and the two become one. They stay two when their thickness or height differs.
+
+## Furnish the home
+
+Open **Library** and drag a model onto the plan. Its outline shows the true size. The item is placed where the button is let go, also on a wall or outside every room.
+
+| Action                 | Input                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Select, move, delete   | As under "Change the plan", also together with walls. Alt moves to the millimetre instead of the centimetre                                |
+| Turn                   | Drag the round handle behind a selected item. It stops every 15 degrees, and Alt turns that off. R turns the whole selection by 90 degrees |
+| Duplicate              | Ctrl+D puts copies to the right of the selected items                                                                                      |
+| Copy and paste         | Ctrl+C and Ctrl+V, within the home. Every paste goes one place further to the right                                                        |
+| Type a place, an angle | In the panel. The position is the middle of the item. It can be below zero                                                                 |
+
+- The thick line with the small triangle is the front.
+- Rugs are drawn below everything else and lamps on the ceiling above, with a dashed outline. Of two other items the smaller one is on top, so that it can be clicked. An item comes before a wall under the pointer.
+- The label of a room moves aside for furniture. When there is no free place, a click selects the item.
+- Several items turn around the middle of all of them. Walls in the selection do not turn.
 
 ## See the home in 3D
 
@@ -225,13 +242,35 @@ Put the rule, here `removeWall`, in `editor/model` as a pure function with a tes
 
 HTML such as fields goes in a `panel` component, which gets the tool and the view and emits `done` to give the keyboard back to the plan. `MeasureField` is a field for a length.
 
-**The selection.** `store.selection` is a list of `{ kind, id }` and `store.select(...)` replaces it. It holds only what still exists, and it is not part of undo. To add a kind, such as an item:
+**The selection.** `store.selection` is a list of `{ kind, id }` and `store.select(...)` replaces it. It holds only what still exists, and it is not part of undo. To add a kind:
 
 1. Add it to `SelectionKind` in `model/selection.ts` and its rules to `KINDS`: its ids, what is under the pointer and what is inside a rectangle. The order of `KINDS` is the order in which the pointer finds them.
 2. Say in `moveSelected` and `removeSelected` how it moves and how it is removed. If it snaps in its own way, add that to `snapMove`.
 3. Draw its highlight in `view2d/tools/SelectOverlay.vue` and its fields in `SelectPanel.vue`.
 
-Clicks, Shift, the rectangle, dragging, Escape, the arrow keys, Delete and undo then work for it.
+Clicks, Shift, the rectangle, dragging, Escape, the arrow keys, Delete and undo then work for it. Items, in `model/editItems.ts`, are an example.
+
+**Items.** `Item` is in `model/items.ts` and `newItem(model, id)` makes one. All sizes on the plan come from the item and never from its model. The rules are pure functions in `editor/model`:
+
+| Function                                                                         | Gives                                                                                                               |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `footprintOf(item)`                                                              | The four corners, clockwise from the back left, not rounded                                                         |
+| `frontOf(item)`                                                                  | The direction of its front                                                                                          |
+| `onPlan(item, point)`, `inItem(item, point)`                                     | A point from the item's own sides to the plan and back. `x` goes to its right and `y` to its front, from the middle |
+| `itemAt(items, point)`, `isOnItem(item, point)`                                  | The item on top at a point, and whether one is there                                                                |
+| `itemsBounds(items)`                                                             | The rectangle around the footprints                                                                                 |
+| `isFlat(item)`                                                                   | It lies under other things, such as a rug                                                                           |
+| `addItems`, `placeItem`, `moveItems`, `turnItems`, `removeItems`, `copiesBeside` | A new list, or why not. The same list when nothing changed                                                          |
+
+A larger `rotation` turns an item clockwise on the plan. At 0 its front faces down, at 90 to the left. Three.js turns the other way, so in the scene `rotation.y` is `-rotation` in radians. `model/footprint.ts` says this in one place.
+
+`store.itemActions` has what both views do: `place(item)`, `turn(degrees)`, `duplicate()`, `copy()` and `paste()` work on `store.selection`, are one undo step each and answer with the reason when nothing was changed. `itemRefusedText` in `view2d/tools/itemTexts.ts` turns it into text. Remove with `removeSelected`.
+
+**A drag from the library.** `libraryDrag.ts` follows the pointer and knows no view. A view calls `libraryDrags.accept({ element, drop })` and stops with the function it gets back. While `libraryDrags.current.value.over` is its own target, it draws `newItem(model, …)` under the pointer. `drop` places it with `store.itemActions.place`. `PlanEditor.vue` does this under "Items from the library", and `Show.vue` hands the same `libraryDrags` to every view.
+
+**Where a dragged item goes.** Every drag asks `snapItem` in `model/snapItem.ts`: one item, a group by the item that was grabbed, and a model from the library. It gets the item where the pointer wants it, the home without what is dragged, and the tolerance in millimetres. It returns the place and the rotation, and a `snap` to show. Now it only rounds to whole centimetres. It is not asked while Alt is held.
+
+**The panel of an item** is in `SelectPanel.vue`. `ToolContext.library` holds the models by id, with their limits.
 
 **Snapping.** `snap()` in `model/snapping.ts` turns a pointer position into a point. A snap source is a function that returns a point or nothing, and the first one in `SNAP_SOURCES` that finds something wins. To add a source for one tool only, pass a list of your own to `snap()`. Leave what is being dragged out of the plan you pass, or it snaps to itself.
 
@@ -385,7 +424,7 @@ A home has one plan and at least one variant. They are two JSON documents, each 
 | Plan     | `homes.plan`, `homes.plan_version`         | `PUT /homes/{home}/plan`                     | `{ "version": 1, "plan": { … } }`  |
 | Items    | `variants.items`, `variants.items_version` | `PUT /homes/{home}/variants/{variant}/items` | `{ "version": 1, "items": [ … ] }` |
 
-The plan is `{ schema, vertices, walls, openings, rooms, sun }`. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
+The plan is `{ schema, vertices, walls, openings, rooms, sun }`. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. Each refers to its model by `libraryModelId`, and the server refuses a model that is not in `library_models`. `x` and `y` are the middle of the item. An item with the `mount` `ceiling` hangs from the ceiling, wherever that is, and its `elevation` is 0. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree. `homes.settings` holds only the settings that differ from `Home::DEFAULT_SETTINGS`, and the editor receives them merged.
 
 Every save sends the whole document and the version it started from.
 
