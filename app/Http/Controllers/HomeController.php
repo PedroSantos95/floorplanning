@@ -8,6 +8,7 @@ use App\Http\Requests\Homes\HomeNameRequest;
 use App\Http\Requests\Homes\SaveItemsRequest;
 use App\Http\Requests\Homes\SavePlanRequest;
 use App\Models\Home;
+use App\Models\LibraryModel;
 use App\Models\Variant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -66,6 +67,8 @@ class HomeController extends Controller
                 'items' => $variant->items,
                 'itemsVersion' => $variant->items_version,
             ],
+            'library' => LibraryModel::query()->orderBy('position')->get()
+                ->map(fn (LibraryModel $model): array => $model->forEditor()),
             'walkSettings' => $request->user()->walkSettings(),
         ]);
     }

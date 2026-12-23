@@ -1,5 +1,8 @@
 * text=auto eol=lf
 
+*.glb binary
+*.webp binary
+
 *.blade.php diff=html
 *.css diff=css
 *.html diff=html

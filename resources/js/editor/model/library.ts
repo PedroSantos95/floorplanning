@@ -1,0 +1,84 @@
+/** The categories in the order of the panel. */
+export const LIBRARY_CATEGORIES = [
+    'sofa',
+    'armchair',
+    'chair',
+    'bed',
+    'dining-table',
+    'coffee-table',
+    'desk',
+    'wardrobe',
+    'shelf',
+    'tv-unit',
+    'floor-lamp',
+    'table-lamp',
+    'ceiling-lamp',
+    'fridge',
+    'oven',
+    'washing-machine',
+    'plant',
+    'rug',
+    'other',
+] as const;
+
+export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
+
+type Range = { min: number; max: number };
+
+/**
+ * A 3D model the app ships with, as the server sends it. In its file the
+ * front faces `+z`, which is down on the plan, and the lowest point is at 0.
+ */
+export type LibraryModel = {
+    /** The same on every computer and after every update. */
+    id: string;
+    name: string;
+    category: LibraryCategory;
+    /** The default size, which is the size of the shape in the file. */
+    width: number;
+    depth: number;
+    height: number;
+    /** The smallest and the largest size on each axis. */
+    limits: { width: Range; depth: Range; height: Range };
+    mount: 'floor' | 'ceiling';
+    emitsLight: boolean;
+    tintable: boolean;
+    keepsProportions: boolean;
+    modelUrl: string;
+    pictureUrl: string;
+};
+
+/** Lower case and without accents. */
+function plain(text: string): string {
+    return text
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase();
+}
+
+/** The models that have every word of the query in their name or category. */
+export function searchLibrary<
+    Model extends Pick<LibraryModel, 'name' | 'category'>,
+>(
+    models: Model[],
+    query: string,
+    labelOf: (category: LibraryCategory) => string,
+): Model[] {
+    const words = plain(query).split(/\s+/).filter(Boolean);
+
+    return models.filter(({ name, category }) => {
+        const text = plain(`${name} ${labelOf(category)}`);
+
+        return words.every((word) => text.includes(word));
+    });
+}
+
+/** The models by category, without the empty categories. */
+export function groupByCategory<Model extends Pick<LibraryModel, 'category'>>(
+    models: Model[],
+): { category: LibraryCategory; models: Model[] }[] {
+    return LIBRARY_CATEGORIES.map((category) => ({
+        category,
+        models: models.filter((model) => model.category === category),
+    })).filter((group) => group.models.length > 0);
+}

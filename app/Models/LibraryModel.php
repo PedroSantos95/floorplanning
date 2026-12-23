@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+
+/**
+ * A 3D model the app ships with. It is the same for every user and changes
+ * only through Database\Seeders\LibrarySeeder. The id is a readable text, such
+ * as `sofa-two-seat`, and never changes, because items of homes refer to it.
+ *
+ * @property string $id
+ * @property int $position
+ * @property string $name
+ * @property string $category
+ * @property string $source_url
+ * @property string $author
+ * @property string $licence
+ * @property Carbon $licence_checked_on
+ * @property int $width_mm
+ * @property int $min_width_mm
+ * @property int $max_width_mm
+ * @property int $depth_mm
+ * @property int $min_depth_mm
+ * @property int $max_depth_mm
+ * @property int $height_mm
+ * @property int $min_height_mm
+ * @property int $max_height_mm
+ * @property 'floor'|'ceiling' $mount
+ * @property bool $emits_light
+ * @property bool $tintable
+ * @property bool $keeps_proportions
+ */
+class LibraryModel extends Model
+{
+    public $incrementing = false;
+
+    public $timestamps = false;
+
+    protected $keyType = 'string';
+
+    /**
+     * What the editor gets. The type is in `resources/js/editor/model/library.ts`.
+     *
+     * @return array<string, mixed>
+     */
+    public function forEditor(): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'category' => $this->category,
+            'width' => $this->width_mm,
+            'depth' => $this->depth_mm,
+            'height' => $this->height_mm,
+            'limits' => [
+                'width' => ['min' => $this->min_width_mm, 'max' => $this->max_width_mm],
+                'depth' => ['min' => $this->min_depth_mm, 'max' => $this->max_depth_mm],
+                'height' => ['min' => $this->min_height_mm, 'max' => $this->max_height_mm],
+            ],
+            'mount' => $this->mount,
+            'emitsLight' => $this->emits_light,
+            'tintable' => $this->tintable,
+            'keepsProportions' => $this->keeps_proportions,
+            'modelUrl' => asset("library/{$this->id}.glb"),
+            'pictureUrl' => asset("library/{$this->id}.webp"),
+        ];
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'licence_checked_on' => 'date',
+            'emits_light' => 'boolean',
+            'tintable' => 'boolean',
+            'keeps_proportions' => 'boolean',
+        ];
+    }
+}

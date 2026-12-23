@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import {
+    catalogueProblems,
+    entryProblems,
+    MAX_MODEL_BYTES,
+    modelProblems,
+    problemsOf,
+} from '../../resources/library/check.mjs';
+import { catalogue, modelFile } from '../../resources/library/files.mjs';
+import { toGlb } from '../../resources/library/glb.mjs';
+import { createKit } from '../../resources/library/kit.mjs';
+import { licencesPage } from '../../resources/library/licences.mjs';
+import { MODELS } from '../../resources/library/models.mjs';
+import {
+    groupByCategory,
+    LIBRARY_CATEGORIES,
+    searchLibrary,
+} from '../../resources/js/editor/model/library.ts';
+
+const { models, sources } = catalogue;
+const find = (id) => models.find((model) => model.id === id);
+const read = (id) => readFileSync(modelFile(id));
+
+/** The finished parts of a model, to spoil before they are written. */
+function partsOf(id) {
+    const model = find(id);
+    const kit = createKit();
+
+    MODELS[id][0]({ w: model.width, d: model.depth, h: model.height }, kit);
+
+    return kit.finish(model);
+}
+
+function spoiled(id, change) {
+    const parts = partsOf(id);
+
+    parts.forEach(({ geometry }) => change(geometry));
+
+    return toGlb(id, parts);
+}
+
+await test('every model in the library passes the check', async () => {
+    assert.deepEqual(catalogueProblems(catalogue), []);
+
+    for (const model of models) {
+        assert.deepEqual(await problemsOf(model, sources), []);
+    }
+});
+
+await test('a wrong size in the catalogue is found on every axis', async () => {
+    const sofa = find('sofa-three-seat');
+
+    for (const axis of ['width', 'depth', 'height']) {
+        const problems = await modelProblems(
+            { ...sofa, [axis]: sofa[axis] + 20 },
+            read(sofa.id),
+        );
+
+        assert.equal(problems.length, 1);
+        assert.match(problems[0], new RegExp(`^the ${axis} is`));
+    }
+});
+
+await test('every model with a clear front is found when it is turned', async () => {
+    const withFront = models.filter(
+        ({ category }) => !/table|lamp|plant|rug|other/.test(category),
+    );
+
+    assert.equal(withFront.length, 28);
+
+    for (const model of withFront) {
+        const file = spoiled(model.id, (geometry) => geometry.rotateY(Math.PI));
+
+        assert.deepEqual(
+            await modelProblems(model, file),
+            ['the front does not face +z'],
+            model.id,
+        );
+    }
+});
+
+await test('a model that floats or stands beside its middle is found', async () => {
+    const chair = find('chair-wood');
+    const floating = spoiled(chair.id, (g) => g.translate(0, 30, 0));
+    const aside = spoiled(chair.id, (g) => g.translate(50, 0, 0));
+
+    assert.deepEqual(await modelProblems(chair, floating), [
+        'the lowest point is at 30 mm and not on the floor',
+    ]);
+    assert.deepEqual(await modelProblems(chair, aside), [
+        'it is not in the middle along x',
+    ]);
+});
+
+await test('a file that is broken, missing or too large is found', async () => {
+    const box = find('box');
+    const file = read(box.id);
+
+    assert.match(
+        (await modelProblems(box, file.subarray(0, 100)))[0],
+        /does not load/,
+    );
+    assert.deepEqual(await problemsOf({ ...box, id: 'no-such' }, sources), [
+        'no-such: the model file is missing',
+        'no-such: the picture is missing',
+    ]);
+    assert.match(
+        (
+            await modelProblems(
+                box,
+                Buffer.concat([file, Buffer.alloc(MAX_MODEL_BYTES)]),
+            )
+        )[0],
+        /bytes$/,
+    );
+});
+
+await test('the parts to tint and to light have to be there', async () => {
+    const plant = { ...find('plant-tall'), tintable: true, emitsLight: true };
+
+    assert.deepEqual(await modelProblems(plant, read(plant.id)), [
+        'it can be tinted but has no material "main"',
+        'it gives light but has no material "glow"',
+    ]);
+});
+
+await test('a model without a licence for commercial use is refused', () => {
+    const box = find('box');
+    const own = sources.own;
+
+    assert.deepEqual(entryProblems(box, sources), []);
+
+    for (const change of [{ commercialUse: false }, { changes: false }]) {
+        assert.deepEqual(entryProblems(box, { own: { ...own, ...change } }), [
+            'the licence does not allow commercial use and changes',
+        ]);
+    }
+
+    for (const change of [{ licence: '' }, { checkedOn: undefined }]) {
+        assert.deepEqual(entryProblems(box, { own: { ...own, ...change } }), [
+            'the source, author, licence or check date is missing',
+        ]);
+    }
+
+    assert.equal(entryProblems({ ...box, source: 'other' }, sources).length, 1);
+});
+
+await test('a default size outside its limits is refused', () => {
+    const box = find('box');
+
+    for (const width of [5, 10001, 600.5]) {
+        assert.deepEqual(entryProblems({ ...box, width }, sources), [
+            'the width and its limits are not whole millimetres in order',
+        ]);
+    }
+});
+
+await test('the licence page names every model', () => {
+    const page = licencesPage(catalogue);
+
+    for (const { id, name } of models) {
+        assert.ok(page.includes(`| ${name} `) && page.includes(`\`${id}\``));
+    }
+});
+
+// The panel
+
+const labels = { 'floor-lamp': 'Floor lamps', sofa: 'Sofas' };
+const labelOf = (category) => labels[category] ?? category;
+const names = (query) =>
+    searchLibrary(models, query, labelOf).map(({ name }) => name);
+
+await test('search looks at names and categories', () => {
+    assert.deepEqual(names('lamp'), [
+        'Floor lamp',
+        'Arc floor lamp',
+        'Table lamp',
+        'Desk lamp',
+        'Pendant lamp',
+        'Flat ceiling lamp',
+        'Three-light ceiling lamp',
+    ]);
+    assert.deepEqual(names('sofas'), [
+        'Two-seat sofa',
+        'Three-seat sofa',
+        'Sofa with chaise',
+    ]);
+});
+
+await test('search ignores case, accents, spaces and the order of words', () => {
+    assert.deepEqual(names('  SOFÁ two '), ['Two-seat sofa']);
+    assert.equal(names('   ').length, models.length);
+    assert.deepEqual(names('sofa fridge'), []);
+});
+
+await test('models are grouped in the order of the categories', () => {
+    const groups = groupByCategory(models);
+
+    assert.deepEqual(
+        groups.map(({ category }) => category),
+        LIBRARY_CATEGORIES,
+    );
+    assert.equal(
+        groups.reduce((sum, group) => sum + group.models.length, 0),
+        models.length,
+    );
+    assert.deepEqual(groupByCategory([]), []);
+});

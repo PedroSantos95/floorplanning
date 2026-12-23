@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
+import { Armchair } from '@lucide/vue';
 import {
     computed,
     defineAsyncComponent,
@@ -11,7 +12,10 @@ import {
     useTemplateRef,
     watch,
 } from 'vue';
+import { Button } from '@/components/ui/button';
+import LibraryPanel from '@/editor/LibraryPanel.vue';
 import type { Item, Variant } from '@/editor/model/items';
+import type { LibraryModel } from '@/editor/model/library';
 import type { Home, Plan } from '@/editor/model/plan';
 import type { WalkSettings } from '@/editor/model/walkSettings';
 import SaveIndicator from '@/editor/SaveIndicator.vue';
@@ -31,6 +35,7 @@ import { show } from '@/routes/homes';
 const props = defineProps<{
     home: Home;
     variant: Variant;
+    library: LibraryModel[];
     walkSettings: WalkSettings;
 }>();
 
@@ -79,6 +84,13 @@ watch(mode, async () => {
     focusPlan();
 });
 
+const showsLibrary = shallowRef(false);
+
+function closeLibrary() {
+    showsLibrary.value = false;
+    focusPlan();
+}
+
 let removeGuard: (() => void) | undefined;
 
 onMounted(() => {
@@ -124,7 +136,19 @@ function reload() {
             <span class="text-sm text-muted-foreground">{{
                 variant.name
             }}</span>
-            <ViewSwitch v-model="mode" class="ml-auto shrink-0" />
+            <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="ml-auto shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
+                :aria-pressed="showsLibrary"
+                data-test="library-toggle"
+                @click="showsLibrary ? closeLibrary() : (showsLibrary = true)"
+            >
+                <Armchair />
+                {{ t('library.title') }}
+            </Button>
+            <ViewSwitch v-model="mode" class="shrink-0" />
             <SaveIndicator
                 :state="saveState"
                 class="w-24 shrink-0 justify-end"
@@ -138,6 +162,12 @@ function reload() {
         />
 
         <div class="flex min-h-96 flex-1 gap-4">
+            <LibraryPanel
+                v-if="showsLibrary"
+                :library="library"
+                class="w-72 shrink-0"
+                @close="closeLibrary"
+            />
             <PlanEditor
                 v-show="shows2D"
                 ref="planEditor"

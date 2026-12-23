@@ -6,9 +6,12 @@
         "build": "vp build",
         "build:ssr": "vp build && vp build --ssr",
         "dev": "vp dev",
-        "check": "vp check && node --test \"tests/js/*.test.mjs\"",
+        "check": "vp check && node --test \"tests/js/*.test.mjs\" && npm run library:check",
         "check:fix": "vp check --fix",
-        "types:check": "vue-tsc --noEmit"
+        "types:check": "vue-tsc --noEmit",
+        "library:build": "node resources/library/build.mjs",
+        "library:check": "node resources/library/run-check.mjs",
+        "library:pictures": "node resources/library/pictures.mjs"
     },
     "dependencies": {
         "@inertiajs/vite": "^3.0.0",

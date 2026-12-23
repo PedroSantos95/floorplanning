@@ -14,6 +14,7 @@
 - Walls meet only at corners. Whatever adds or moves a wall splits the walls it touches or crosses. Round a point to whole millimetres when it is placed, not while calculating.
 - The shape of the saved data and the rules for saving are a contract. Read "How a home is saved" in README.md before you change a field, and change the TypeScript type and the check in `app/Homes` together.
 - Everything the user or the app adds can be dragged, resized and deleted, with undo and redo.
+- The furniture library is `resources/library/catalogue.json` with files in `public/library`. Never change or remove a model id. Accept a model only when its source page confirms commercial use and changes today. Read "Furniture library" in README.md first.
 - `editor/model` holds plain TypeScript. It imports neither Vue nor Three.js, and `vp check` enforces this. Use relative imports with the `.ts` extension there so `node --test` can load it.
 - Three.js objects are never reactive. Keep the renderer, scene, meshes, materials and lights in plain variables outside Vue state. If one must sit in Vue state, wrap it in `markRaw` or `shallowRef`. Never put one in `ref` or `reactive`.
 - Whoever creates a renderer, geometry, material or texture disposes it when the view leaves the page, stops its `ResizeObserver` and calls `renderer.forceContextLoss()`. `view3d/homeScene.ts` and `HomeView3D.vue` do this.

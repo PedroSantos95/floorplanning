@@ -1,0 +1,1310 @@
+{
+    "sources": {
+        "own": {
+            "url": "https://github.com/PedroSantos95/floorplanning/blob/main/resources/library/models.mjs",
+            "author": "Floor Planning project",
+            "licence": "Own work",
+            "commercialUse": true,
+            "changes": true,
+            "checkedOn": "2026-12-23"
+        }
+    },
+    "models": [
+        {
+            "id": "sofa-two-seat",
+            "name": "Two-seat sofa",
+            "category": "sofa",
+            "source": "own",
+            "width": 1600,
+            "depth": 900,
+            "height": 820,
+            "limits": {
+                "width": {
+                    "min": 1300,
+                    "max": 2000
+                },
+                "depth": {
+                    "min": 750,
+                    "max": 1100
+                },
+                "height": {
+                    "min": 650,
+                    "max": 1000
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "sofa-three-seat",
+            "name": "Three-seat sofa",
+            "category": "sofa",
+            "source": "own",
+            "width": 2200,
+            "depth": 900,
+            "height": 820,
+            "limits": {
+                "width": {
+                    "min": 1800,
+                    "max": 3000
+                },
+                "depth": {
+                    "min": 750,
+                    "max": 1100
+                },
+                "height": {
+                    "min": 650,
+                    "max": 1000
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "sofa-chaise",
+            "name": "Sofa with chaise",
+            "category": "sofa",
+            "source": "own",
+            "width": 2700,
+            "depth": 1600,
+            "height": 820,
+            "limits": {
+                "width": {
+                    "min": 2200,
+                    "max": 3400
+                },
+                "depth": {
+                    "min": 1350,
+                    "max": 1900
+                },
+                "height": {
+                    "min": 650,
+                    "max": 1000
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "armchair-club",
+            "name": "Club armchair",
+            "category": "armchair",
+            "source": "own",
+            "width": 880,
+            "depth": 860,
+            "height": 800,
+            "limits": {
+                "width": {
+                    "min": 700,
+                    "max": 1100
+                },
+                "depth": {
+                    "min": 700,
+                    "max": 1050
+                },
+                "height": {
+                    "min": 650,
+                    "max": 1000
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "armchair-wood",
+            "name": "Wooden armchair",
+            "category": "armchair",
+            "source": "own",
+            "width": 720,
+            "depth": 800,
+            "height": 820,
+            "limits": {
+                "width": {
+                    "min": 600,
+                    "max": 900
+                },
+                "depth": {
+                    "min": 650,
+                    "max": 1000
+                },
+                "height": {
+                    "min": 700,
+                    "max": 1050
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "chair-wood",
+            "name": "Wooden chair",
+            "category": "chair",
+            "source": "own",
+            "width": 450,
+            "depth": 520,
+            "height": 860,
+            "limits": {
+                "width": {
+                    "min": 380,
+                    "max": 560
+                },
+                "depth": {
+                    "min": 430,
+                    "max": 620
+                },
+                "height": {
+                    "min": 750,
+                    "max": 1050
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "chair-upholstered",
+            "name": "Upholstered chair",
+            "category": "chair",
+            "source": "own",
+            "width": 480,
+            "depth": 580,
+            "height": 880,
+            "limits": {
+                "width": {
+                    "min": 400,
+                    "max": 600
+                },
+                "depth": {
+                    "min": 480,
+                    "max": 700
+                },
+                "height": {
+                    "min": 750,
+                    "max": 1050
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "chair-office",
+            "name": "Office chair",
+            "category": "chair",
+            "source": "own",
+            "width": 660,
+            "depth": 660,
+            "height": 1080,
+            "limits": {
+                "width": {
+                    "min": 560,
+                    "max": 800
+                },
+                "depth": {
+                    "min": 560,
+                    "max": 800
+                },
+                "height": {
+                    "min": 900,
+                    "max": 1350
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "bed-single",
+            "name": "Single bed",
+            "category": "bed",
+            "source": "own",
+            "width": 960,
+            "depth": 2060,
+            "height": 950,
+            "limits": {
+                "width": {
+                    "min": 800,
+                    "max": 1300
+                },
+                "depth": {
+                    "min": 1700,
+                    "max": 2300
+                },
+                "height": {
+                    "min": 500,
+                    "max": 1400
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "bed-double",
+            "name": "Double bed",
+            "category": "bed",
+            "source": "own",
+            "width": 1460,
+            "depth": 2060,
+            "height": 950,
+            "limits": {
+                "width": {
+                    "min": 1300,
+                    "max": 1700
+                },
+                "depth": {
+                    "min": 1850,
+                    "max": 2300
+                },
+                "height": {
+                    "min": 500,
+                    "max": 1400
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "bed-king",
+            "name": "King-size bed",
+            "category": "bed",
+            "source": "own",
+            "width": 1860,
+            "depth": 2080,
+            "height": 1050,
+            "limits": {
+                "width": {
+                    "min": 1600,
+                    "max": 2200
+                },
+                "depth": {
+                    "min": 1850,
+                    "max": 2300
+                },
+                "height": {
+                    "min": 500,
+                    "max": 1400
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "dining-table-rectangular",
+            "name": "Dining table",
+            "category": "dining-table",
+            "source": "own",
+            "width": 1600,
+            "depth": 900,
+            "height": 750,
+            "limits": {
+                "width": {
+                    "min": 1000,
+                    "max": 2200
+                },
+                "depth": {
+                    "min": 700,
+                    "max": 1200
+                },
+                "height": {
+                    "min": 680,
+                    "max": 800
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "dining-table-large",
+            "name": "Large dining table",
+            "category": "dining-table",
+            "source": "own",
+            "width": 2400,
+            "depth": 1000,
+            "height": 750,
+            "limits": {
+                "width": {
+                    "min": 1800,
+                    "max": 3200
+                },
+                "depth": {
+                    "min": 800,
+                    "max": 1300
+                },
+                "height": {
+                    "min": 680,
+                    "max": 800
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "dining-table-round",
+            "name": "Round dining table",
+            "category": "dining-table",
+            "source": "own",
+            "width": 1100,
+            "depth": 1100,
+            "height": 750,
+            "limits": {
+                "width": {
+                    "min": 700,
+                    "max": 1600
+                },
+                "depth": {
+                    "min": 700,
+                    "max": 1600
+                },
+                "height": {
+                    "min": 680,
+                    "max": 800
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "coffee-table-rectangular",
+            "name": "Coffee table",
+            "category": "coffee-table",
+            "source": "own",
+            "width": 1100,
+            "depth": 600,
+            "height": 420,
+            "limits": {
+                "width": {
+                    "min": 700,
+                    "max": 1600
+                },
+                "depth": {
+                    "min": 400,
+                    "max": 900
+                },
+                "height": {
+                    "min": 300,
+                    "max": 550
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "coffee-table-round",
+            "name": "Round coffee table",
+            "category": "coffee-table",
+            "source": "own",
+            "width": 800,
+            "depth": 800,
+            "height": 400,
+            "limits": {
+                "width": {
+                    "min": 500,
+                    "max": 1200
+                },
+                "depth": {
+                    "min": 500,
+                    "max": 1200
+                },
+                "height": {
+                    "min": 300,
+                    "max": 550
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "coffee-table-side",
+            "name": "Side table",
+            "category": "coffee-table",
+            "source": "own",
+            "width": 450,
+            "depth": 450,
+            "height": 550,
+            "limits": {
+                "width": {
+                    "min": 300,
+                    "max": 650
+                },
+                "depth": {
+                    "min": 300,
+                    "max": 650
+                },
+                "height": {
+                    "min": 400,
+                    "max": 700
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "desk-simple",
+            "name": "Desk",
+            "category": "desk",
+            "source": "own",
+            "width": 1200,
+            "depth": 600,
+            "height": 740,
+            "limits": {
+                "width": {
+                    "min": 800,
+                    "max": 1800
+                },
+                "depth": {
+                    "min": 500,
+                    "max": 900
+                },
+                "height": {
+                    "min": 650,
+                    "max": 1250
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "desk-drawers",
+            "name": "Desk with drawers",
+            "category": "desk",
+            "source": "own",
+            "width": 1400,
+            "depth": 700,
+            "height": 740,
+            "limits": {
+                "width": {
+                    "min": 1100,
+                    "max": 2000
+                },
+                "depth": {
+                    "min": 550,
+                    "max": 900
+                },
+                "height": {
+                    "min": 680,
+                    "max": 800
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "wardrobe-two-door",
+            "name": "Two-door wardrobe",
+            "category": "wardrobe",
+            "source": "own",
+            "width": 1000,
+            "depth": 600,
+            "height": 2000,
+            "limits": {
+                "width": {
+                    "min": 700,
+                    "max": 1300
+                },
+                "depth": {
+                    "min": 400,
+                    "max": 750
+                },
+                "height": {
+                    "min": 1600,
+                    "max": 2600
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "wardrobe-three-door",
+            "name": "Three-door wardrobe",
+            "category": "wardrobe",
+            "source": "own",
+            "width": 1500,
+            "depth": 600,
+            "height": 2100,
+            "limits": {
+                "width": {
+                    "min": 1200,
+                    "max": 2200
+                },
+                "depth": {
+                    "min": 400,
+                    "max": 750
+                },
+                "height": {
+                    "min": 1600,
+                    "max": 2600
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "wardrobe-sliding",
+            "name": "Sliding-door wardrobe",
+            "category": "wardrobe",
+            "source": "own",
+            "width": 2000,
+            "depth": 650,
+            "height": 2200,
+            "limits": {
+                "width": {
+                    "min": 1400,
+                    "max": 3200
+                },
+                "depth": {
+                    "min": 450,
+                    "max": 800
+                },
+                "height": {
+                    "min": 1800,
+                    "max": 2700
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "shelf-tall",
+            "name": "Tall bookcase",
+            "category": "shelf",
+            "source": "own",
+            "width": 800,
+            "depth": 300,
+            "height": 2000,
+            "limits": {
+                "width": {
+                    "min": 400,
+                    "max": 1200
+                },
+                "depth": {
+                    "min": 200,
+                    "max": 450
+                },
+                "height": {
+                    "min": 1500,
+                    "max": 2600
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "shelf-low",
+            "name": "Low bookcase",
+            "category": "shelf",
+            "source": "own",
+            "width": 1000,
+            "depth": 320,
+            "height": 900,
+            "limits": {
+                "width": {
+                    "min": 600,
+                    "max": 1600
+                },
+                "depth": {
+                    "min": 200,
+                    "max": 450
+                },
+                "height": {
+                    "min": 600,
+                    "max": 1400
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "shelf-cube",
+            "name": "Cube shelf",
+            "category": "shelf",
+            "source": "own",
+            "width": 1470,
+            "depth": 390,
+            "height": 1470,
+            "limits": {
+                "width": {
+                    "min": 1100,
+                    "max": 1900
+                },
+                "depth": {
+                    "min": 280,
+                    "max": 500
+                },
+                "height": {
+                    "min": 1100,
+                    "max": 1900
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "tv-unit-low",
+            "name": "Low TV unit",
+            "category": "tv-unit",
+            "source": "own",
+            "width": 1800,
+            "depth": 400,
+            "height": 450,
+            "limits": {
+                "width": {
+                    "min": 1200,
+                    "max": 2600
+                },
+                "depth": {
+                    "min": 300,
+                    "max": 550
+                },
+                "height": {
+                    "min": 300,
+                    "max": 650
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "tv-unit-legs",
+            "name": "TV unit on legs",
+            "category": "tv-unit",
+            "source": "own",
+            "width": 1400,
+            "depth": 400,
+            "height": 550,
+            "limits": {
+                "width": {
+                    "min": 900,
+                    "max": 2000
+                },
+                "depth": {
+                    "min": 300,
+                    "max": 550
+                },
+                "height": {
+                    "min": 400,
+                    "max": 750
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "floor-lamp-shade",
+            "name": "Floor lamp",
+            "category": "floor-lamp",
+            "source": "own",
+            "width": 420,
+            "depth": 420,
+            "height": 1600,
+            "limits": {
+                "width": {
+                    "min": 300,
+                    "max": 600
+                },
+                "depth": {
+                    "min": 300,
+                    "max": 600
+                },
+                "height": {
+                    "min": 1200,
+                    "max": 2000
+                }
+            },
+            "mount": "floor",
+            "emitsLight": true,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "floor-lamp-arc",
+            "name": "Arc floor lamp",
+            "category": "floor-lamp",
+            "source": "own",
+            "width": 380,
+            "depth": 1200,
+            "height": 1900,
+            "limits": {
+                "width": {
+                    "min": 300,
+                    "max": 500
+                },
+                "depth": {
+                    "min": 850,
+                    "max": 1700
+                },
+                "height": {
+                    "min": 1500,
+                    "max": 2300
+                }
+            },
+            "mount": "floor",
+            "emitsLight": true,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "table-lamp-shade",
+            "name": "Table lamp",
+            "category": "table-lamp",
+            "source": "own",
+            "width": 300,
+            "depth": 300,
+            "height": 480,
+            "limits": {
+                "width": {
+                    "min": 180,
+                    "max": 450
+                },
+                "depth": {
+                    "min": 180,
+                    "max": 450
+                },
+                "height": {
+                    "min": 300,
+                    "max": 750
+                }
+            },
+            "mount": "floor",
+            "emitsLight": true,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "table-lamp-desk",
+            "name": "Desk lamp",
+            "category": "table-lamp",
+            "source": "own",
+            "width": 180,
+            "depth": 420,
+            "height": 450,
+            "limits": {
+                "width": {
+                    "min": 130,
+                    "max": 260
+                },
+                "depth": {
+                    "min": 300,
+                    "max": 600
+                },
+                "height": {
+                    "min": 320,
+                    "max": 650
+                }
+            },
+            "mount": "floor",
+            "emitsLight": true,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "ceiling-lamp-pendant",
+            "name": "Pendant lamp",
+            "category": "ceiling-lamp",
+            "source": "own",
+            "width": 420,
+            "depth": 420,
+            "height": 900,
+            "limits": {
+                "width": {
+                    "min": 200,
+                    "max": 800
+                },
+                "depth": {
+                    "min": 200,
+                    "max": 800
+                },
+                "height": {
+                    "min": 400,
+                    "max": 1800
+                }
+            },
+            "mount": "ceiling",
+            "emitsLight": true,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "ceiling-lamp-flat",
+            "name": "Flat ceiling lamp",
+            "category": "ceiling-lamp",
+            "source": "own",
+            "width": 450,
+            "depth": 450,
+            "height": 110,
+            "limits": {
+                "width": {
+                    "min": 250,
+                    "max": 800
+                },
+                "depth": {
+                    "min": 250,
+                    "max": 800
+                },
+                "height": {
+                    "min": 60,
+                    "max": 200
+                }
+            },
+            "mount": "ceiling",
+            "emitsLight": true,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "ceiling-lamp-bar",
+            "name": "Three-light ceiling lamp",
+            "category": "ceiling-lamp",
+            "source": "own",
+            "width": 1000,
+            "depth": 180,
+            "height": 850,
+            "limits": {
+                "width": {
+                    "min": 700,
+                    "max": 1600
+                },
+                "depth": {
+                    "min": 120,
+                    "max": 300
+                },
+                "height": {
+                    "min": 400,
+                    "max": 1600
+                }
+            },
+            "mount": "ceiling",
+            "emitsLight": true,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "fridge-freezer",
+            "name": "Fridge-freezer",
+            "category": "fridge",
+            "source": "own",
+            "width": 600,
+            "depth": 660,
+            "height": 1860,
+            "limits": {
+                "width": {
+                    "min": 540,
+                    "max": 760
+                },
+                "depth": {
+                    "min": 550,
+                    "max": 780
+                },
+                "height": {
+                    "min": 1400,
+                    "max": 2100
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "fridge-small",
+            "name": "Small fridge",
+            "category": "fridge",
+            "source": "own",
+            "width": 550,
+            "depth": 580,
+            "height": 850,
+            "limits": {
+                "width": {
+                    "min": 440,
+                    "max": 620
+                },
+                "depth": {
+                    "min": 440,
+                    "max": 680
+                },
+                "height": {
+                    "min": 480,
+                    "max": 1300
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "fridge-side-by-side",
+            "name": "Side-by-side fridge",
+            "category": "fridge",
+            "source": "own",
+            "width": 910,
+            "depth": 740,
+            "height": 1780,
+            "limits": {
+                "width": {
+                    "min": 800,
+                    "max": 1050
+                },
+                "depth": {
+                    "min": 600,
+                    "max": 900
+                },
+                "height": {
+                    "min": 1650,
+                    "max": 1950
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "oven-cooker",
+            "name": "Cooker with oven",
+            "category": "oven",
+            "source": "own",
+            "width": 600,
+            "depth": 620,
+            "height": 900,
+            "limits": {
+                "width": {
+                    "min": 500,
+                    "max": 760
+                },
+                "depth": {
+                    "min": 500,
+                    "max": 700
+                },
+                "height": {
+                    "min": 820,
+                    "max": 960
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "oven-range",
+            "name": "Wide range cooker",
+            "category": "oven",
+            "source": "own",
+            "width": 900,
+            "depth": 640,
+            "height": 900,
+            "limits": {
+                "width": {
+                    "min": 800,
+                    "max": 1200
+                },
+                "depth": {
+                    "min": 550,
+                    "max": 720
+                },
+                "height": {
+                    "min": 820,
+                    "max": 960
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "washing-machine",
+            "name": "Washing machine",
+            "category": "washing-machine",
+            "source": "own",
+            "width": 600,
+            "depth": 600,
+            "height": 850,
+            "limits": {
+                "width": {
+                    "min": 540,
+                    "max": 700
+                },
+                "depth": {
+                    "min": 480,
+                    "max": 700
+                },
+                "height": {
+                    "min": 800,
+                    "max": 900
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "washing-machine-slim",
+            "name": "Slim washing machine",
+            "category": "washing-machine",
+            "source": "own",
+            "width": 600,
+            "depth": 450,
+            "height": 850,
+            "limits": {
+                "width": {
+                    "min": 500,
+                    "max": 650
+                },
+                "depth": {
+                    "min": 380,
+                    "max": 520
+                },
+                "height": {
+                    "min": 800,
+                    "max": 900
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "plant-tall",
+            "name": "Tall plant",
+            "category": "plant",
+            "source": "own",
+            "width": 760,
+            "depth": 720,
+            "height": 1600,
+            "limits": {
+                "width": {
+                    "min": 400,
+                    "max": 1200
+                },
+                "depth": {
+                    "min": 400,
+                    "max": 1200
+                },
+                "height": {
+                    "min": 900,
+                    "max": 2300
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": false,
+            "keepsProportions": true
+        },
+        {
+            "id": "plant-snake",
+            "name": "Snake plant",
+            "category": "plant",
+            "source": "own",
+            "width": 370,
+            "depth": 350,
+            "height": 900,
+            "limits": {
+                "width": {
+                    "min": 220,
+                    "max": 550
+                },
+                "depth": {
+                    "min": 220,
+                    "max": 550
+                },
+                "height": {
+                    "min": 500,
+                    "max": 1300
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": false,
+            "keepsProportions": true
+        },
+        {
+            "id": "plant-small",
+            "name": "Small plant",
+            "category": "plant",
+            "source": "own",
+            "width": 320,
+            "depth": 320,
+            "height": 360,
+            "limits": {
+                "width": {
+                    "min": 150,
+                    "max": 500
+                },
+                "depth": {
+                    "min": 150,
+                    "max": 500
+                },
+                "height": {
+                    "min": 180,
+                    "max": 600
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": false,
+            "keepsProportions": true
+        },
+        {
+            "id": "rug-rectangular",
+            "name": "Rug",
+            "category": "rug",
+            "source": "own",
+            "width": 2000,
+            "depth": 1400,
+            "height": 10,
+            "limits": {
+                "width": {
+                    "min": 600,
+                    "max": 5000
+                },
+                "depth": {
+                    "min": 400,
+                    "max": 4000
+                },
+                "height": {
+                    "min": 3,
+                    "max": 40
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "rug-round",
+            "name": "Round rug",
+            "category": "rug",
+            "source": "own",
+            "width": 1600,
+            "depth": 1600,
+            "height": 10,
+            "limits": {
+                "width": {
+                    "min": 600,
+                    "max": 4000
+                },
+                "depth": {
+                    "min": 600,
+                    "max": 4000
+                },
+                "height": {
+                    "min": 3,
+                    "max": 40
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": true
+        },
+        {
+            "id": "rug-runner",
+            "name": "Runner rug",
+            "category": "rug",
+            "source": "own",
+            "width": 2500,
+            "depth": 800,
+            "height": 10,
+            "limits": {
+                "width": {
+                    "min": 1200,
+                    "max": 6000
+                },
+                "depth": {
+                    "min": 400,
+                    "max": 1200
+                },
+                "height": {
+                    "min": 3,
+                    "max": 40
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        },
+        {
+            "id": "box",
+            "name": "Box",
+            "category": "other",
+            "source": "own",
+            "width": 600,
+            "depth": 600,
+            "height": 600,
+            "limits": {
+                "width": {
+                    "min": 10,
+                    "max": 10000
+                },
+                "depth": {
+                    "min": 10,
+                    "max": 10000
+                },
+                "height": {
+                    "min": 10,
+                    "max": 5000
+                }
+            },
+            "mount": "floor",
+            "emitsLight": false,
+            "tintable": true,
+            "keepsProportions": false
+        }
+    ]
+}
