@@ -21,6 +21,7 @@ import { toast } from 'vue-sonner';
 import EyeHeightPanel from '@/editor/EyeHeightPanel.vue';
 import { isForeignKey } from '@/editor/keyboard';
 import type { LibraryDrag, LibraryDrags } from '@/editor/libraryDrag';
+import { withCustomModels } from '@/editor/model/customModel';
 import type { LibraryModel } from '@/editor/model/library';
 import type { ItemLooks } from '@/editor/model/productItem';
 import { randomId } from '@/editor/model/walls';
@@ -160,7 +161,7 @@ const tool = createItemTool(
         placeAt: (x, y, level) => scene?.items.placeAt(x, y, level),
         surfaceAt: (x, y) => scene?.items.surfaceAt(x, y),
     },
-    new Map(library.map((model) => [model.id, model])),
+    withCustomModels(library, looks.customOf),
 );
 
 const { isBusy, hovered } = tool;

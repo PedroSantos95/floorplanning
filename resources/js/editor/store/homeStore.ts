@@ -2,6 +2,8 @@ import { router } from '@inertiajs/vue3';
 import { useLocalStorage } from '@vueuse/core';
 import type { ComputedRef, Ref, ShallowRef } from 'vue';
 import { computed, shallowReadonly, shallowRef, toRaw } from 'vue';
+import { withCustomModels } from '@/editor/model/customModel';
+import { customModelOf } from '@/editor/model/productItem';
 import type { StoredDocuments } from '@/editor/model/documents';
 import type { Point } from '@/editor/model/geometry';
 import type { Item, Variant } from '@/editor/model/items';
@@ -100,7 +102,9 @@ export function createHomeStore(
     library: readonly LibraryModel[],
     products: ProductList,
 ): HomeStore {
-    const models = new Map(library.map((model) => [model.id, model]));
+    const models = withCustomModels(library, (item) =>
+        customModelOf(item, products.byId.value),
+    );
     const plan = shallowRef(toRaw(home.plan));
     const planShape = computed<Plan>((before) =>
         before && hasSameShape(before, plan.value) ? before : plan.value,

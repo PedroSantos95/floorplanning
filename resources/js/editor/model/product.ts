@@ -1,4 +1,5 @@
 import currencies from './currencies.json' with { type: 'json' };
+import type { CustomModel } from './customModel.ts';
 import { parseCentimetres } from './length.ts';
 import type { LibraryCategory } from './library.ts';
 import limits from './limits.json' with { type: 'json' };
@@ -42,6 +43,8 @@ export type Product = ProductValues &
         aiCategory: LibraryCategory | null;
         /** Empty when the page was never read. */
         readAt: string | null;
+        /** Built from its photo, or from an earlier photo. */
+        customModel: (CustomModel & { isOfPhoto: boolean }) | null;
     };
 
 /** Sizes on a page that does not say which is which. */

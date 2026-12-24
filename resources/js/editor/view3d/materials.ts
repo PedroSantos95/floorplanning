@@ -45,6 +45,14 @@ export function createMaterials() {
             color: 0x59626c,
             roughness: 0.6,
         }),
+        // Custom models carry their colours themselves. Some of their shapes are
+        // open, such as a bowl, and are seen from the inside too.
+        custom: new MeshStandardMaterial({
+            ...THROWS_SHADOW,
+            vertexColors: true,
+            side: DoubleSide,
+            roughness: 0.8,
+        }),
         // Stands in for furniture whose model is not there.
         placeholder: new MeshStandardMaterial({
             ...THROWS_SHADOW,

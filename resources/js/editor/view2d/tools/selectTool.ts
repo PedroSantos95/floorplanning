@@ -56,6 +56,7 @@ import type { Measurement, Opening, Plan, Wall } from '../../model/plan.ts';
 import type { Product } from '../../model/product.ts';
 import {
     changeModel,
+    showCustomModel,
     hasOwnSize,
     itemNameOf,
     productOf,
@@ -92,6 +93,7 @@ import { snapItem } from '../../model/snapItem.ts';
 import type { Snap } from '../../model/snapping.ts';
 import { snapSide } from '../../model/snapSide.ts';
 import { segmentOf, sideways } from '../../model/wallSegments.ts';
+import type { CustomModels } from '../../store/customModels.ts';
 import type { HeldSize } from './itemTexts.ts';
 import { heldSizeText, itemRefusedText } from './itemTexts.ts';
 import { lostText, OPENING_REACH_PIXELS, refusedText } from './openingTexts.ts';
@@ -159,6 +161,9 @@ export type SelectTool = Tool & {
     resetSize: () => void;
     /** Give the selected item another model at the same size. */
     changeModel: (modelId: string) => void;
+    /** Let the selected item show the custom model of its product. */
+    showCustomModel: () => void;
+    customModels: CustomModels;
     /** What the user can choose from, in the order of the library. */
     choices: readonly LibraryModel[];
     /** The product of an item, unless it was deleted. */
@@ -238,6 +243,7 @@ export function createSelectTool({
     store,
     view,
     library,
+    customModels,
 }: ToolContext): SelectTool {
     const { selection, itemActions } = store;
     const pointer = shallowRef<PlanPointer>();
@@ -1050,6 +1056,16 @@ export function createSelectTool({
         },
         choices: [...library.values()],
         productOf: (item) => productOf(item, products.value),
+        customModels,
+        showCustomModel() {
+            const [item] = items.value;
+
+            if (item) {
+                applyToItems({
+                    items: showCustomModel(store.items.value, item.id),
+                });
+            }
+        },
         changeModel(modelId) {
             const [item] = items.value;
             const model = library.get(modelId);

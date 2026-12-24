@@ -1,8 +1,10 @@
 import type { Component, ComputedRef } from 'vue';
 import type { Point } from '../../model/geometry.ts';
 import type { LibraryModel } from '../../model/library.ts';
+import type { OutlinedModels } from '../../model/outline.ts';
 import type { HomeSettings } from '../../model/plan.ts';
 import type { View } from '../../model/viewport.ts';
+import type { CustomModels } from '../../store/customModels.ts';
 import type { PlanDetection } from '../../store/detection.ts';
 import type { HomeStore } from '../../store/homeStore.ts';
 
@@ -49,8 +51,10 @@ export type ToolContext = {
     settings: HomeSettings;
     /** Reads the plan image with the AI. It goes on when the tool is left. */
     detection: PlanDetection;
+    /** Builds models with the AI. It goes on when something else is selected. */
+    customModels: CustomModels;
     /** The models that items refer to, by id. */
-    library: ReadonlyMap<string, LibraryModel>;
+    library: ReadonlyMap<string, LibraryModel> & OutlinedModels;
     view: { readonly value: View };
     /** Move the plan until a point of it is at a point of the screen. */
     glide: (plan: Point, screen: Point) => void;

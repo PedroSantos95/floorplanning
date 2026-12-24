@@ -1,3 +1,4 @@
+import type { CustomModel } from './customModel.ts';
 import type { HomeDocuments } from './documents.ts';
 import { isFlat } from './footprint.ts';
 import type { Bounds, Point } from './geometry.ts';
@@ -41,6 +42,8 @@ type Solid = {
 export type Overlaps = {
     warnings: readonly Warning[];
     checked: HomeDocuments;
+    /** The custom models that the items had. A product can get another one. */
+    customs: readonly (CustomModel | undefined)[];
 };
 
 /**
@@ -54,9 +57,13 @@ export function findOverlaps(
     before?: Overlaps,
 ): Overlaps {
     const checked = { plan, items };
+    const customs = items.map((item) => models.customOf?.(item));
     const known = new Set(
         before && hasSameShape(before.checked.plan, plan)
-            ? before.checked.items
+            ? before.checked.items.filter(
+                  (item, index) =>
+                      before.customs[index] === models.customOf?.(item),
+              )
             : [],
     );
     const order = new Map(items.map(({ id }, index) => [id, index]));
@@ -67,9 +74,9 @@ export function findOverlaps(
     if (
         before &&
         unchanged.size === items.length &&
-        known.size === items.length
+        before.checked.items.length === items.length
     ) {
-        return { warnings: before.warnings, checked };
+        return { warnings: before.warnings, checked, customs };
     }
 
     const warnings = (before?.warnings ?? []).filter(({ about }) =>
@@ -132,7 +139,7 @@ export function findOverlaps(
         (a, b) => place(a, 0) - place(b, 0) || place(a, 1) - place(b, 1),
     );
 
-    return { warnings, checked };
+    return { warnings, checked, customs };
 }
 
 /**

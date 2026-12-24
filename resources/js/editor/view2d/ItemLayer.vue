@@ -54,6 +54,11 @@ const shapes = computed(() =>
             ),
             tint: looks.tintOf(item),
             photo: looks.photoOf(item),
+            top: models.customOf?.(item)?.top.map(({ color, points }) => ({
+                color,
+                points: points.join(' '),
+            })),
+            toItem: `scale(${width.toFixed(2)} ${(2 * front).toFixed(2)}) translate(-0.5 -0.5)`,
             // Only a box has a photo, and it is as large as the item.
             box: {
                 x: -width / 2,
@@ -87,6 +92,8 @@ const shapes = computed(() =>
                 look,
                 tint,
                 photo,
+                top,
+                toItem,
                 box,
             } in shapes"
             :key="item.id"
@@ -120,6 +127,22 @@ const shapes = computed(() =>
                     preserveAspectRatio="xMidYMid slice"
                     data-test="item-photo"
                 />
+                <!-- The parts of a custom model, the highest on top. -->
+                <g
+                    v-if="top"
+                    :transform="toItem"
+                    data-test="item-custom"
+                    class="stroke-neutral-700/60"
+                >
+                    <polygon
+                        v-for="(part, index) in top"
+                        :key="index"
+                        :points="part.points"
+                        :fill="part.color"
+                        stroke-width="0.75"
+                        vector-effect="non-scaling-stroke"
+                    />
+                </g>
                 <path :d="frontLine" fill="none" stroke-width="3" />
                 <path
                     :d="frontMark"
@@ -139,8 +162,10 @@ const shapes = computed(() =>
                 dominant-baseline="central"
                 data-test="item-name"
                 class="fill-foreground text-xs"
-                :class="{ 'stroke-background [paint-order:stroke]': photo }"
-                :stroke-width="photo ? 4 : undefined"
+                :class="{
+                    'stroke-background [paint-order:stroke]': photo || top,
+                }"
+                :stroke-width="photo || top ? 4 : undefined"
                 stroke-linejoin="round"
             >
                 {{ name.text }}

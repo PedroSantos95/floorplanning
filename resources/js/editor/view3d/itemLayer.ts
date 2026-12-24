@@ -1,4 +1,4 @@
-import type { Object3D, Raycaster, Texture } from 'three';
+import type { BufferGeometry, Object3D, Raycaster, Texture } from 'three';
 import { Box3, BoxGeometry, Group, MathUtils, Matrix4, Vector3 } from 'three';
 import type { HomeDocuments } from '../model/documents.ts';
 import { bottomOf } from '../model/itemHeight.ts';
@@ -33,6 +33,8 @@ export type ItemDress = {
     tintOf: (item: Item) => string | undefined;
     /** The photo for a box, once that is loaded. */
     photoFor: (item: Item) => Texture | undefined;
+    /** Its custom model, one metre wide, high and deep. */
+    customFor?: (item: Item) => BufferGeometry | undefined;
 };
 
 const PLAIN: ItemDress = {
@@ -68,7 +70,7 @@ export function createItemLayer(
     materials: Materials,
     files: Pick<ModelFiles, 'get'>,
     library: readonly DrawnModel[],
-    { tintOf, photoFor }: ItemDress = PLAIN,
+    { tintOf, photoFor, customFor }: ItemDress = PLAIN,
 ): ItemLayer {
     const object = new Group();
     const box = new BoxGeometry().translate(0, 0.5, 0);
@@ -77,8 +79,11 @@ export function createItemLayer(
     let last: HomeDocuments | undefined;
 
     const show = (item: Item, bottom: number, before?: Shown): Shown => {
+        const custom = customFor?.(item);
         const parts: BodyParts = {
-            shape: files.get(item.libraryModelId),
+            custom,
+            // Its file is not needed as long as nobody sees it.
+            shape: custom ? undefined : files.get(item.libraryModelId),
             tint: tintOf(item),
             photo: photoFor(item),
         };
@@ -180,7 +185,12 @@ export function createItemLayer(
 }
 
 function hasSameParts(a: BodyParts, b: BodyParts): boolean {
-    return a.shape === b.shape && a.tint === b.tint && a.photo === b.photo;
+    return (
+        a.custom === b.custom &&
+        a.shape === b.shape &&
+        a.tint === b.tint &&
+        a.photo === b.photo
+    );
 }
 
 function pickSize({ width, depth, height }: DrawnModel) {

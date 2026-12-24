@@ -207,9 +207,9 @@ await test('a building is drawn as one mesh for every material', () => {
         ),
     );
 
-    // The other two are for the ground and for items.
+    // The others are for the ground and for items.
     const names = Object.keys(materials).filter(
-        (name) => !['ground', 'placeholder'].includes(name),
+        (name) => !['ground', 'placeholder', 'custom'].includes(name),
     );
 
     assert.equal(merged.object.children.length, names.length);

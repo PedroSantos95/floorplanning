@@ -6,16 +6,19 @@ use App\Homes\ItemsDocument;
 use App\Homes\PlanDocument;
 use App\Homes\SettingsDocument;
 use App\Models\Home;
+use App\Models\PartsList;
 use App\Models\Product;
 use App\Models\ShareLink;
 use App\Models\User;
 use App\Models\Variant;
+use App\Products\Parts\CheckedParts;
 use Database\Factories\HomeFactory;
 use Database\Seeders\LibrarySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\DevTools\DevTools;
@@ -95,7 +98,8 @@ class SharedHomeTest extends TestCase
         $this->assertSame([], $page['flash'] ?? []);
 
         $home = $page['props']['home'];
-        $this->assertKeys(['plan', 'settings', 'items', 'library'], $home);
+        $this->assertKeys(['plan', 'settings', 'items', 'library', 'customModels'], $home);
+        $this->assertSame([], $home['customModels']);
         $this->assertKeys(self::PLAN, $home['plan']);
         $this->assertKeys(self::SUN, $home['plan']['sun']);
         $this->assertEachHasKeys(self::VERTEX, $home['plan']['vertices'], 4);
@@ -165,6 +169,36 @@ class SharedHomeTest extends TestCase
         }
     }
 
+    public function test_a_custom_model_is_shared_as_shapes_and_colours_alone(): void
+    {
+        $product = $this->productWithCustomModel($this->home->user, ['name' => 'Secret sofa', 'url' => 'https://shop.example/secret-sofa']);
+        $second = $this->productWithCustomModel($this->home->user);
+        $foreign = $this->productWithCustomModel(User::factory()->create());
+        $of = fn (Product|int $product): array => [
+            ...$this->item(), 'id' => (string) Str::uuid(), 'productId' => is_int($product) ? $product : $product->id, 'modelSource' => 'custom',
+        ];
+        $library = [...$of($product), 'modelSource' => null];
+        unset($library['modelSource']);
+        $items = [$of($second), $of($product), $of($second), $library, $of($foreign), $of(987654)];
+        $this->variant->forceFill(['items' => $items])->save();
+
+        $answer = $this->visit()->assertOk();
+        $home = $answer->inertiaPage()['props']['home'];
+
+        // An item names its model by the place in the list. The last three show
+        // the model of the library.
+        $this->assertSame([1, 0, 1, null, null, null], array_map(fn (array $item): ?int => $item['customModel'] ?? null, $home['items']));
+        $this->assertKeys([...self::ITEM, 'customModel'], $home['items'][0]);
+        $this->assertKeys(self::ITEM, $home['items'][3]);
+        $this->assertEachHasKeys(['parts', 'outline', 'top'], $home['customModels'], 2);
+        $this->assertEachHasKeys(['shape', 'size', 'position', 'rotation', 'color', 'radius', 'points'], $home['customModels'][0]['parts'], 34);
+        $this->assertKeys(['color', 'points'], $home['customModels'][0]['top'][0]);
+
+        foreach (['productId', 'modelSource', 'Secret sofa', 'shop.example', 'secret-sofa', 'photo', 'cushion', '987654'] as $private) {
+            $this->assertStringNotContainsString($private, (string) $answer->getContent());
+        }
+    }
+
     /**
      * When this fails, a document has a new field. Decide whether someone with a
      * share link may see it. If so, add it to SharedHome and to the list above.
@@ -192,7 +226,8 @@ class SharedHomeTest extends TestCase
         $this->assertEqualsCanonicalizing(self::DOOR, $keysIn($lists['plan.openings']['']));
         $this->assertEqualsCanonicalizing(self::ROOM, $keysIn($lists['plan.rooms']['']));
         // Which product an item is belongs to the owner, so it is not shared.
-        $this->assertEqualsCanonicalizing([...self::ITEM, 'productId'], $keysIn(ItemsDocument::entryRules()['items']['']));
+        // Its custom model is, as `customModel` in place of `modelSource`.
+        $this->assertEqualsCanonicalizing([...self::ITEM, 'productId', 'modelSource'], $keysIn(ItemsDocument::entryRules()['items']['']));
         $this->assertEqualsCanonicalizing([...self::SETTINGS, 'wallThickness', 'wallHeight', 'walkwayWidth'], $keysIn(SettingsDocument::rules()['settings']));
     }
 
@@ -383,6 +418,18 @@ class SharedHomeTest extends TestCase
         foreach ($entries as $entry) {
             $this->assertKeys($keys, $entry);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    private function productWithCustomModel(User $owner, array $values = []): Product
+    {
+        $product = Product::factory()->for($owner)->create(['width_mm' => 1880, 'depth_mm' => 1030, 'height_mm' => 820, ...$values]);
+        $answer = File::json(base_path('tests/fixtures/ai/parts-list.json'));
+        PartsList::store($product, CheckedParts::from($answer, 1880, 1030, 820), 'products/photo.webp');
+
+        return $product;
     }
 
     /**

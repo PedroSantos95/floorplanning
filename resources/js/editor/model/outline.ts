@@ -1,3 +1,4 @@
+import type { CustomOf } from './customModel.ts';
 import { footprintOf, fromBelow, inItem, onPlan } from './footprint.ts';
 import type { Point } from './geometry.ts';
 import { closedLine, cross, cutAlong, subtract } from './geometry.ts';
@@ -13,11 +14,14 @@ import type { LibraryModel } from './library.ts';
  * corners of the box beside a round table count as free, so that is asked here.
  */
 
-/** The models by id, with the shape the library gives for each. */
+/**
+ * The models by id, with the shape the library gives for each. Make the map with
+ * `withCustomModels`, so that items with a custom model have the shape of that.
+ */
 export type OutlinedModels = ReadonlyMap<
     string,
     Partial<Pick<LibraryModel, 'outline'>>
->;
+> & { customOf?: CustomOf };
 
 /**
  * An oval is a line with this many corners, all on the real curve. It is a
@@ -39,7 +43,10 @@ const shapes = new WeakMap<Item, Shape>();
 
 /** A model that is not in the library is a rectangle. */
 function outlineIn(item: Item, models: OutlinedModels) {
-    return models.get(item.libraryModelId)?.outline ?? 'rectangle';
+    return (
+        (models.customOf?.(item) ?? models.get(item.libraryModelId))?.outline ??
+        'rectangle'
+    );
 }
 
 export function isOval(item: Item, models: OutlinedModels): boolean {

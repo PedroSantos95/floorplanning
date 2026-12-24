@@ -10,6 +10,7 @@ import {
     useTemplateRef,
 } from 'vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import { withCustomModels } from '@/editor/model/customModel';
 import { footprintOf } from '@/editor/model/footprint';
 import { boundsOf } from '@/editor/model/geometry';
 import { itemLooks } from '@/editor/model/productItem';
@@ -53,12 +54,28 @@ const viewport = useViewport(frame, () =>
     ]),
 );
 
-const models = computed(
-    () => new Map(props.home.library.map((model) => [model.id, model])),
+/** An item names its custom model by the place in the list. */
+const customModels = computed(
+    () =>
+        new Map(
+            props.home.items.flatMap(({ id, customModel }) =>
+                customModel === undefined
+                    ? []
+                    : [[id, props.home.customModels[customModel]] as const],
+            ),
+        ),
 );
 
 /** No products are sent here, so there are no photos and names of products. */
-const looks = computed(() => itemLooks(props.home.library));
+const looks = computed(() =>
+    itemLooks(props.home.library, undefined, ({ id }) =>
+        customModels.value.get(id),
+    ),
+);
+
+const models = computed(() =>
+    withCustomModels(props.home.library, looks.value.customOf),
+);
 </script>
 
 <template>

@@ -202,6 +202,14 @@ await test('an item has the exact size of its product, also as a box', () => {
         !('colour' in newProductItem(product, LIBRARY, undefined, 'new')),
     );
     assert.equal(newProductItem(product, [], undefined, 'new'), undefined);
+    assert.ok(!('modelSource' in item));
+
+    // A product that has its custom model shows it everywhere at once.
+    const built = { ...product, customModel: { parts: [], top: [] } };
+    assert.deepEqual(newProductItem(built, LIBRARY, '#1f4e8c', 'new'), {
+        ...item,
+        modelSource: 'custom',
+    });
 
     const lamp = productOf('Ceiling lamp', [6000, 3000, 2500]);
 

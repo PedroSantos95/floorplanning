@@ -105,11 +105,12 @@ class VariantsTest extends TestCase
         // Larger than every model, so it is a box that shows the photo.
         $box = $this->item(['width' => 6001, 'depth' => 777, 'height' => 3003, 'productId' => $product->id, 'colour' => '#1f4e8c']);
         $sofa = $this->item(['libraryModelId' => 'sofa-two-seat', 'width' => 1583, 'depth' => 901, 'height' => 821, 'productId' => $product->id, 'colour' => '#1f4e8c']);
-        $this->main->forceFill(['items' => [$box, $sofa]])->save();
+        $custom = [...$sofa, 'id' => (string) Str::uuid(), 'modelSource' => 'custom'];
+        $this->main->forceFill(['items' => [$box, $sofa, $custom]])->save();
 
         $copy = $this->postJson(route('homes.variants.duplicate', [$this->home, $this->main]))->assertCreated()->json('variant');
 
-        foreach ([$box, $sofa] as $at => $item) {
+        foreach ([$box, $sofa, $custom] as $at => $item) {
             $this->assertEquals([...$item, 'id' => $copy['items'][$at]['id']], $copy['items'][$at]);
         }
 
@@ -117,7 +118,7 @@ class VariantsTest extends TestCase
         $product->delete();
         $this->putJson(
             route('homes.variants.items.save', [$this->home, $copy['id']]),
-            ['version' => 1, 'items' => [[...$copy['items'][0], 'x' => 900], $copy['items'][1]]],
+            ['version' => 1, 'items' => [[...$copy['items'][0], 'x' => 900], $copy['items'][1], $copy['items'][2]]],
         )->assertOk();
         $this->postJson(route('homes.variants.duplicate', [$this->home, $copy['id']]))
             ->assertCreated()

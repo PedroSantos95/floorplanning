@@ -1,3 +1,4 @@
+import type { CustomModel, CustomOf, ModelSource } from './customModel.ts';
 import type { Item } from './items.ts';
 import { newItem } from './items.ts';
 import type { ItemSize, SizedModel } from './itemSize.ts';
@@ -23,6 +24,24 @@ export function productOf(
     return productId === undefined ? undefined : products.get(productId);
 }
 
+/** The custom model an item shows. Without its product it shows none. */
+export function customModelOf(
+    item: Item,
+    products: ProductsById,
+): CustomModel | undefined {
+    return item.modelSource === 'custom'
+        ? (productOf(item, products)?.customModel ?? undefined)
+        : undefined;
+}
+
+export function modelSourceOf(item: Item, products: ProductsById): ModelSource {
+    return customModelOf(item, products)
+        ? 'custom'
+        : item.libraryModelId === BOX_ID
+          ? 'box'
+          : 'library';
+}
+
 /** The name of the product, or else of the model. */
 export function itemNameOf(
     item: Item,
@@ -43,28 +62,36 @@ export type ItemLooks = {
     tintOf: (item: Item) => string | undefined;
     /** The address of the photo a box shows. */
     photoOf: (item: Item) => string | undefined;
+    /** Its custom model, which has colours of its own and no photo. */
+    customOf: CustomOf;
 };
 
 /**
  * It asks for the products every time, because they change. Without products,
  * as for someone with a share link, items keep their colour and have the names
- * of their models, and a box has no photo.
+ * of their models, and a box has no photo. That visitor gets the custom models in
+ * another way.
  */
 export function itemLooks(
     library: readonly Pick<LibraryModel, 'id' | 'name' | 'tintable'>[],
     products: () => ProductsById = () => new Map(),
+    customOf: CustomOf = (item) => customModelOf(item, products()),
 ): ItemLooks {
     const models = new Map(library.map((model) => [model.id, model]));
 
     return {
         nameOf: (item) => itemNameOf(item, models, products()),
-        tintOf: (item) => tintOf(item, models),
-        photoOf: (item) => photoOnBox(item, products()),
+        tintOf: (item) => (customOf(item) ? undefined : tintOf(item, models)),
+        photoOf: (item) =>
+            customOf(item) ? undefined : photoOnBox(item, products()),
+        customOf,
     };
 }
 
 /**
- * A new item for a product, at its exact size. It still needs its place.
+ * A new item for a product, at its exact size. It shows the custom model of the
+ * product when there is one, and has a model of the library to go back to. It
+ * still needs its place.
  * Nothing when the library has not been installed.
  */
 export function newProductItem(
@@ -87,6 +114,7 @@ export function newProductItem(
             ? { mount: 'ceiling' as const }
             : {}),
         productId: product.id,
+        ...(product.customModel ? { modelSource: 'custom' as const } : {}),
         ...(colour === undefined ? {} : { colour }),
     };
 }
@@ -115,7 +143,7 @@ export function canHaveModel(item: ItemSize, model: LibraryModel): boolean {
 }
 
 /**
- * The same item with another model. Its size, its product and its colour stay.
+ * The same item with another model of the library. Its size, its product and its colour stay.
  * The same list comes back when the model cannot have the size.
  */
 export function changeModel(
@@ -126,18 +154,38 @@ export function changeModel(
     return items.some(
         (item) =>
             item.id === id &&
-            item.libraryModelId !== model.id &&
+            (item.libraryModelId !== model.id || item.modelSource) &&
             canHaveModel(item, model),
     )
         ? items.map((item) =>
               item.id === id
                   ? {
-                        ...item,
+                        ...withoutSource(item),
                         libraryModelId: model.id,
                         // The box stands or hangs like what it takes the place of.
                         ...(model.id === BOX_ID ? {} : { mount: model.mount }),
                     }
                   : item,
+          )
+        : items;
+}
+
+function withoutSource(item: Item): Item {
+    const next = { ...item };
+
+    delete next.modelSource;
+
+    return next;
+}
+
+/**
+ * The same item with the custom model of its product. Its library model stays
+ * and gives its limits. The same list comes back when it shows it already.
+ */
+export function showCustomModel(items: Item[], id: string): Item[] {
+    return items.some((item) => item.id === id && !item.modelSource)
+        ? items.map((item) =>
+              item.id === id ? { ...item, modelSource: 'custom' } : item,
           )
         : items;
 }

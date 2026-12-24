@@ -3,6 +3,7 @@
 namespace App\Homes;
 
 use App\Models\LibraryModel;
+use App\Models\PartsList;
 use App\Models\Variant;
 
 /**
@@ -15,6 +16,10 @@ use App\Models\Variant;
  * add what belongs to the user alone, such as the name of the home, the plan
  * image, dismissed warnings, or the name, price, address, photo or id of a
  * product. Measured distances are notes of the owner and stay out too.
+ *
+ * A custom model is its shapes and colours alone, which is what a visitor sees.
+ * An item names it by its place in the list, because an id of ours would tell
+ * how many there are.
  */
 final class SharedHome
 {
@@ -41,16 +46,50 @@ final class SharedHome
     /**
      * The type is `SharedHome` in `resources/js/editor/model/sharedHome.ts`.
      *
-     * @return array{plan: array<string, mixed>, settings: array<string, mixed>, items: list<array<string, mixed>>, library: list<array<string, mixed>>}
+     * @return array{plan: array<string, mixed>, settings: array<string, mixed>, items: list<array<string, mixed>>, library: list<array<string, mixed>>, customModels: list<array<string, mixed>>}
      */
     public static function of(Variant $variant): array
     {
+        $customModels = self::customModels($variant);
+        $places = array_flip(array_keys($customModels));
+
         return [
             'plan' => self::plan($variant->home->plan),
             'settings' => self::only($variant->home->settingsWithDefaults(), self::SETTINGS),
-            'items' => self::entries($variant->items, self::ITEM),
+            'items' => array_map(function (array $item) use ($places): array {
+                $place = isset($item['modelSource']) ? $places[$item['productId'] ?? 0] ?? null : null;
+
+                return [
+                    ...self::only($item, self::ITEM),
+                    ...$place === null ? [] : ['customModel' => $place],
+                ];
+            }, $variant->items),
             'library' => self::library($variant),
+            'customModels' => array_values($customModels),
         ];
+    }
+
+    /**
+     * The custom models that the items show, by the id of their product. Only
+     * products of the owner of the home count.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private static function customModels(Variant $variant): array
+    {
+        $shown = array_filter($variant->items, fn (array $item): bool => isset($item['modelSource'], $item['productId']));
+
+        if ($shown === []) {
+            return [];
+        }
+
+        return PartsList::query()
+            ->whereIn('product_id', array_unique(array_column($shown, 'productId')))
+            ->whereRelation('product', 'user_id', $variant->home->user_id)
+            ->orderBy('id')
+            ->get()
+            ->mapWithKeys(fn (PartsList $list): array => [$list->product_id => $list->forDrawing()])
+            ->all();
     }
 
     /**

@@ -46,9 +46,12 @@ import SaveProblemAlert from '@/editor/SaveProblemAlert.vue';
 import ShareDialog from '@/editor/ShareDialog.vue';
 import ShoppingListPanel from '@/editor/ShoppingListPanel.vue';
 import { combineSaveStates } from '@/editor/store/autosave';
+import { createCustomModels } from '@/editor/store/customModels';
 import { createDetection } from '@/editor/store/detection';
 import { createHomeStore } from '@/editor/store/homeStore';
+import { createPointerRest } from '@/editor/store/pointerRest';
 import { createProductList } from '@/editor/store/productList';
+import { buildCustomModel } from '@/editor/store/products';
 import { createWalkSettings } from '@/editor/store/walkSettings';
 import VariantPicker from '@/editor/VariantPicker.vue';
 import PlanEditor from '@/editor/view2d/PlanEditor.vue';
@@ -61,6 +64,7 @@ import { guardLeaving } from '@/lib/leaveGuard';
 import { dashboard } from '@/routes';
 import { show } from '@/routes/homes';
 import { detect } from '@/routes/homes/image';
+import { ask as askParts } from '@/routes/products/parts-list';
 
 const props = defineProps<{
     home: Home;
@@ -101,6 +105,19 @@ const detection = createDetection({
         ask: (planImage, again) =>
             ask(detect({ home: props.home.id, planImage }), { again }),
     },
+});
+const pointerRest = createPointerRest(window);
+const { ask: askForParts, ...partsCall } = useAiCall();
+const customModels = createCustomModels({
+    store,
+    call: {
+        ...partsCall,
+        ask: (product, again) => askForParts(askParts({ product }), { again }),
+    },
+    save: buildCustomModel,
+    confirm: () => window.confirm(t('custom_model.again_confirm')),
+    onReady: ({ name }) => toast.success(t('custom_model.ready', { name })),
+    whenReleased: pointerRest.whenReleased,
 });
 const saveState = computed(() =>
     combineSaveStates([store.saveState.value, walkSettings.saveState.value]),
@@ -306,6 +323,7 @@ onBeforeUnmount(() => {
     isGone = true;
     removeGuard?.();
     libraryDrags.dispose();
+    pointerRest.dispose();
     store.dispose();
     walkSettings.dispose();
 });
@@ -491,6 +509,7 @@ function reload() {
                 :store="store"
                 :settings="home.settings"
                 :detection="detection"
+                :custom-models="customModels"
                 :library="library"
                 :looks="looks"
                 :library-drags="libraryDrags"

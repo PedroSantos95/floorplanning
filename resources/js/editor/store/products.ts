@@ -1,7 +1,9 @@
 import type { UrlMethodPair } from '@inertiajs/core';
 import { http } from '@inertiajs/vue3';
 import type { Product, ProductReading } from '@/editor/model/product';
+import type { BuildAnswer } from '@/editor/store/customModels';
 import { destroy, read, store, update } from '@/routes/products';
+import { build } from '@/routes/products/parts-list';
 import { update as savePrice } from '@/routes/products/price';
 
 /** Longer than the server takes for a slow page and its photo. */
@@ -78,6 +80,23 @@ export async function updatePrice(
 
 export async function deleteProduct(id: number): Promise<void> {
     await send(destroy(id));
+}
+
+/** Give a product the custom model of the answer that the server has. */
+export async function buildCustomModel(id: number): Promise<BuildAnswer> {
+    try {
+        return JSON.parse(await send(build(id))) as { product: Product };
+    } catch (error) {
+        if (statusOf(error) === 422) {
+            const { data } = (error as { response: { data: string } }).response;
+
+            return {
+                refused: (JSON.parse(data) as { message: string }).message,
+            };
+        }
+
+        throw error;
+    }
 }
 
 /** The status of the answer that made a request fail, if there was one. */

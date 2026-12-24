@@ -7,6 +7,7 @@ use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +33,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $image_path
  * @property array<string, string> $source where each value came from, by the names in App\Products\ProductValues
  * @property Carbon|null $fetched_at when the page was read
+ * @property-read PartsList|null $partsList its custom model
  */
 class Product extends Model
 {
@@ -87,6 +89,14 @@ class Product extends Model
     }
 
     /**
+     * @return HasOne<PartsList, $this>
+     */
+    public function partsList(): HasOne
+    {
+        return $this->hasOne(PartsList::class);
+    }
+
+    /**
      * What the editor gets. The type is in `resources/js/editor/model/product.ts`.
      *
      * @return array<string, mixed>
@@ -111,6 +121,11 @@ class Product extends Model
                 ? null
                 : route('products.photo', ['product' => $this, 'v' => pathinfo($this->image_path, PATHINFO_FILENAME)], false),
             'readAt' => $this->fetched_at?->toIso8601String(),
+            'customModel' => $this->partsList === null ? null : [
+                ...$this->partsList->forDrawing(),
+                // After a new photo the user can have it built again.
+                'isOfPhoto' => $this->partsList->photo === $this->image_path,
+            ],
         ];
     }
 

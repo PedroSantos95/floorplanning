@@ -59,6 +59,8 @@ export function createFitChecks(
         () => [shape.value, items.value, settings.value.walkwayWidth] as const,
         pointers,
     );
+    // A product that gets a custom model gives its items another shape, and that
+    // is asked for in `models`. It comes at once, because it is not a drag.
     const walkways = computed<Walkways | undefined>((before) => {
         const home = settled.value.value;
 

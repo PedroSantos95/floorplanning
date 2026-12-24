@@ -197,6 +197,29 @@ const resetLabel = computed(() =>
         : t('editor.reset_size'),
 );
 
+const product = computed(() =>
+    items.value.length === 1 ? tool.productOf(items.value[0]) : undefined,
+);
+
+const customModelState = computed(
+    () => product.value && tool.customModels.stateOf(product.value),
+);
+
+const showsCustomModel = computed(
+    () => tool.models.customOf?.(items.value[0]) !== undefined,
+);
+
+function buildCustomModel() {
+    if (product.value) {
+        void tool.customModels.build(items.value[0], product.value);
+    }
+}
+
+function showCustomModel() {
+    tool.showCustomModel();
+    emit('done');
+}
+
 function changeModel(modelId: string) {
     tool.changeModel(modelId);
     emit('done');
@@ -368,9 +391,13 @@ function remove() {
                 v-if="items.length === 1 && items[0].productId !== undefined"
                 :key="items[0].id"
                 :item="items[0]"
-                :product="tool.productOf(items[0])"
+                :product="product"
                 :models="tool.choices"
+                :custom="customModelState"
+                :shows-custom="showsCustomModel"
                 @change="changeModel"
+                @show-custom="showCustomModel"
+                @build="buildCustomModel"
             />
             <!-- Beside each other, to leave more of the plan. -->
             <div

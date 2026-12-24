@@ -6,6 +6,8 @@ import { THROWS_SHADOW } from './materials.ts';
 
 /** What the body of an item is made from. Another value needs a new body. */
 export type BodyParts = {
+    /** The custom model of its product, which goes before all others. */
+    custom?: BufferGeometry;
     /** The shape of its model, once that is loaded. */
     shape: Object3D | undefined;
     /** The colour of its product, when the model takes one. */
@@ -36,6 +38,10 @@ export function createItemBody(
     unitBox: BufferGeometry,
     materials: Materials,
 ): ItemBody {
+    if (parts.custom) {
+        return createPlainBody(parts, parts.custom, materials.custom);
+    }
+
     if (parts.photo) {
         return createPhotoBox(parts, parts.photo, unitBox);
     }
@@ -44,8 +50,17 @@ export function createItemBody(
         return createModelBody(parts, parts.shape);
     }
 
+    return createPlainBody(parts, unitBox, materials.placeholder);
+}
+
+/** Something of one metre whose geometry and material are shared. */
+function createPlainBody(
+    parts: BodyParts,
+    geometry: BufferGeometry,
+    material: Material,
+): ItemBody {
     return {
-        object: withShadows(new Mesh(unitBox, materials.placeholder)),
+        object: withShadows(new Mesh(geometry, material)),
         parts,
         isModel: false,
         fit: () => {},

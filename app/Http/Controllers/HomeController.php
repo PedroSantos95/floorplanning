@@ -71,7 +71,7 @@ class HomeController extends Controller
             'library' => LibraryModel::query()->orderBy('position')->get()
                 ->map(fn (LibraryModel $model): array => $model->forEditor()),
             // The owner is the signed-in user, see HomePolicy.
-            'products' => $request->user()->products()->latest('id')->get()
+            'products' => $request->user()->products()->with('partsList')->latest('id')->get()
                 ->map(fn (Product $product): array => $product->forEditor()),
             'walkSettings' => $request->user()->walkSettings(),
         ]);

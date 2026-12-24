@@ -9,6 +9,7 @@ import {
     useTemplateRef,
 } from 'vue';
 import { Button } from '@/components/ui/button';
+import { withCustomModels } from '@/editor/model/customModel';
 import { footprintOf } from '@/editor/model/footprint';
 import { boundsOf } from '@/editor/model/geometry';
 import type { LibraryModel } from '@/editor/model/library';
@@ -35,7 +36,7 @@ const { store, library, looks } = defineProps<{
     looks: ItemLooks;
 }>();
 
-const models = new Map(library.map((model) => [model.id, model]));
+const models = withCustomModels(library, looks.customOf);
 
 const section = useTemplateRef<HTMLElement>('section');
 

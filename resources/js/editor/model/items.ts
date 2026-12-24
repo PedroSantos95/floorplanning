@@ -34,6 +34,11 @@ export type Item = {
      * product is deleted, and then there is no product with it.
      */
     productId?: number;
+    /**
+     * The item shows the custom model of its product, see `customModel.ts`.
+     * Without one, as when the product was deleted, it shows its library model.
+     */
+    modelSource?: 'custom';
     /** The colour of the product, such as `#3c66a0`. */
     colour?: string;
 };

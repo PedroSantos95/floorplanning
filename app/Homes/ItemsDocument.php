@@ -27,7 +27,7 @@ final class ItemsDocument implements HomeDocument
     {
         return [
             'items' => [
-                '' => ['array:id,libraryModelId,x,y,rotation,width,depth,height,elevation,mount,productId,colour'],
+                '' => ['array:id,libraryModelId,x,y,rotation,width,depth,height,elevation,mount,productId,modelSource,colour'],
                 'id' => ['required', 'string', 'uuid'],
                 // Whether it is in the library is checked in problems().
                 'libraryModelId' => ['required', 'string', 'max:100'],
@@ -41,9 +41,12 @@ final class ItemsDocument implements HomeDocument
                 'height' => Limits::millimetres('itemSize'),
                 'elevation' => Limits::millimetres('itemElevation'),
                 'mount' => ['required', 'string', 'in:floor,ceiling'],
-                // Both are left out of an item without them. Whose product it
+                // These are left out of an item without them. Whose product it
                 // is, is checked in foreignProducts().
                 'productId' => ['integer:strict', 'min:1'],
+                // The item shows the custom model of its product, and not the
+                // model of the library. See missingCustomModels().
+                'modelSource' => ['string', 'in:custom'],
                 'colour' => ['string', 'regex:/\A#[0-9a-f]{6}\z/'],
             ],
         ];
@@ -92,6 +95,35 @@ final class ItemsDocument implements HomeDocument
         foreach ($document as $index => $item) {
             if (in_array($item['productId'] ?? null, $foreign, true)) {
                 $problems["items.{$index}.productId"] = __('homes.invalid_product');
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * An item can only show a custom model that its own product has. A product
+     * that was deleted took its custom model along. Its items may still name it,
+     * like the product itself, and show the model of the library.
+     *
+     * @param  array<mixed>  $document
+     * @return array<string, string> messages by path
+     */
+    public static function missingCustomModels(array $document, int $ownerId): array
+    {
+        $custom = array_filter($document, fn (array $item): bool => isset($item['modelSource']));
+        $ids = array_values(array_unique(array_column($custom, 'productId')));
+        $without = $ids === [] ? [] : Product::query()
+            ->where('user_id', $ownerId)
+            ->whereIn('id', $ids)
+            ->whereDoesntHave('partsList')
+            ->pluck('id')
+            ->all();
+        $problems = [];
+
+        foreach ($custom as $index => $item) {
+            if (! isset($item['productId']) || in_array($item['productId'], $without, true)) {
+                $problems["items.{$index}.modelSource"] = __('homes.invalid_custom_model');
             }
         }
 

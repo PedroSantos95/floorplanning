@@ -12,6 +12,7 @@ import { toast } from 'vue-sonner';
 import { formatArea } from '@/editor/format';
 import { isForeignKey } from '@/editor/keyboard';
 import type { LibraryDrag, LibraryDrags } from '@/editor/libraryDrag';
+import { withCustomModels } from '@/editor/model/customModel';
 import { footprintOf } from '@/editor/model/footprint';
 import type { Bounds, Point } from '@/editor/model/geometry';
 import { boundsOf, roundPoint, subtract } from '@/editor/model/geometry';
@@ -28,6 +29,7 @@ import { snapItem } from '@/editor/model/snapItem';
 import type { Snap } from '@/editor/model/snapping';
 import { toPlan } from '@/editor/model/viewport';
 import { randomId } from '@/editor/model/walls';
+import type { CustomModels } from '@/editor/store/customModels';
 import type { PlanDetection } from '@/editor/store/detection';
 import type { HomeStore } from '@/editor/store/homeStore';
 import ToolbarButton from '@/editor/ToolbarButton.vue';
@@ -56,6 +58,7 @@ const {
     store,
     settings,
     detection,
+    customModels,
     library,
     looks,
     libraryDrags,
@@ -70,6 +73,7 @@ const {
     store: HomeStore;
     settings: HomeSettings;
     detection: PlanDetection;
+    customModels: CustomModels;
     library: LibraryModel[];
     /** The names, colours and photos of the items. */
     looks: ItemLooks;
@@ -101,7 +105,7 @@ const selectedMeasurements = computed(() =>
         : undefined,
 );
 
-const models = new Map(library.map((model) => [model.id, model]));
+const models = withCustomModels(library, looks.customOf);
 
 const rooms = computed(() => roomsOf(plan.value));
 
@@ -138,6 +142,7 @@ function start(definition: ToolDefinition) {
             store,
             settings,
             detection,
+            customModels,
             library: models,
             view: target,
             glide,

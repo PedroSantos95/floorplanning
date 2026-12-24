@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ExternalLink } from '@lucide/vue';
 import { computed } from 'vue';
+import AiButton from '@/components/AiButton.vue';
 import { Label } from '@/components/ui/label';
 import { formatCentimetres } from '@/editor/format';
 import type { Item } from '@/editor/model/items';
@@ -11,18 +12,30 @@ import { matchProduct } from '@/editor/model/matchProduct';
 import type { Product } from '@/editor/model/product';
 import { formatPrice } from '@/editor/model/product';
 import { canHaveModel } from '@/editor/model/productItem';
+import type { CustomModelState } from '@/editor/store/customModels';
 import { t } from '@/lib/i18n';
 
 /** The product an item stands for, and the model that stands for the product. */
-const { item, product, models } = defineProps<{
+const { item, product, models, custom, showsCustom } = defineProps<{
     item: Item;
     /** Nothing when the product was deleted. */
     product: Product | undefined;
     /** What the user can choose from. */
     models: readonly LibraryModel[];
+    /** Building the custom model of the product. */
+    custom: CustomModelState | undefined;
+    /** The item shows that model now. */
+    showsCustom: boolean;
 }>();
 
-const emit = defineEmits<{ change: [modelId: string] }>();
+const emit = defineEmits<{
+    change: [modelId: string];
+    showCustom: [];
+    build: [];
+}>();
+
+/** The choice that is not a model of the library. */
+const CUSTOM = 'custom:model';
 
 const labelOf = (category: LibraryCategory) =>
     t(`library.category_${category}`);
@@ -79,8 +92,24 @@ const reason = computed(() => {
     ];
 });
 
+/** There is none yet, or it was built from another photo. */
+const canBuild = computed(
+    () =>
+        custom !== undefined &&
+        !(
+            product?.customModel &&
+            (product.customModel.isOfPhoto || !product.photoUrl)
+        ),
+);
+
 function change(event: Event) {
-    emit('change', (event.target as HTMLSelectElement).value);
+    const { value } = event.target as HTMLSelectElement;
+
+    if (value === CUSTOM) {
+        emit('showCustom');
+    } else {
+        emit('change', value);
+    }
 }
 </script>
 
@@ -135,9 +164,42 @@ function change(event: Event) {
                 class="mr-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900 dark:bg-amber-900/50 dark:text-amber-200"
                 >{{ t('item_product.approximate') }}</span
             >
-            <span v-if="isProductSize" data-test="item-product-exactness">{{
-                t('item_product.exact_size')
+            <span v-if="showsCustom" data-test="item-product-generated">{{
+                isProductSize
+                    ? t('item_product.generated')
+                    : t('item_product.generated_resized')
             }}</span>
+            <span
+                v-else-if="isProductSize"
+                data-test="item-product-exactness"
+                >{{ t('item_product.exact_size') }}</span
+            >
+        </div>
+
+        <div v-if="canBuild && custom" data-test="custom-model">
+            <p
+                v-if="product?.customModel"
+                class="mb-1.5 text-xs text-muted-foreground"
+                data-test="custom-model-new-photo"
+            >
+                {{ t('custom_model.new_photo') }}
+            </p>
+            <AiButton
+                size="sm"
+                :working="custom.working"
+                :problem="custom.problem"
+                :disabled-reason="custom.disabledReason"
+                @press="emit('build')"
+            >
+                {{
+                    product?.customModel
+                        ? t('custom_model.build_again')
+                        : t('custom_model.build')
+                }}
+            </AiButton>
+            <p class="text-xs text-muted-foreground">
+                {{ t('custom_model.build_help') }}
+            </p>
         </div>
 
         <p
@@ -154,11 +216,14 @@ function change(event: Event) {
             <!-- The size and the product stay, whatever is chosen. -->
             <select
                 id="item-model"
-                :value="item.libraryModelId"
+                :value="showsCustom ? CUSTOM : item.libraryModelId"
                 data-test="item-model"
                 class="h-8 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:scheme-dark"
                 @change="change"
             >
+                <option v-if="product?.customModel" :value="CUSTOM">
+                    {{ t('item_product.custom') }}
+                </option>
                 <option v-if="box" :value="box.id">
                     {{
                         product?.photoUrl
@@ -189,7 +254,11 @@ function change(event: Event) {
             </select>
         </div>
 
-        <details v-if="match" class="text-xs" data-test="match-reason">
+        <details
+            v-if="match && !showsCustom"
+            class="text-xs"
+            data-test="match-reason"
+        >
             <summary class="cursor-pointer text-muted-foreground">
                 {{
                     isBox && match.model?.id === BOX_ID

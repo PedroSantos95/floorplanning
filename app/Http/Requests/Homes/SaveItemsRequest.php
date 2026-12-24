@@ -16,10 +16,12 @@ class SaveItemsRequest extends SaveDocumentRequest
     protected function problems(): array
     {
         $home = $this->route('home');
+        $ownerId = $home instanceof Home ? $home->user_id : 0;
 
         return [
             ...parent::problems(),
-            ...ItemsDocument::foreignProducts($this->document(), $home instanceof Home ? $home->user_id : 0),
+            ...ItemsDocument::missingCustomModels($this->document(), $ownerId),
+            ...ItemsDocument::foreignProducts($this->document(), $ownerId),
         ];
     }
 }

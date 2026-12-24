@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AiCallController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\PartsListController;
 use App\Http\Controllers\PlanDetectionController;
 use App\Http\Controllers\PlanImageController;
 use App\Http\Controllers\ProductController;
@@ -56,6 +57,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('{product}', [ProductController::class, 'update'])->can('update', 'product')->name('update');
         Route::put('{product}/price', [ProductController::class, 'updatePrice'])->can('update', 'product')->name('price.update');
         Route::delete('{product}', [ProductController::class, 'destroy'])->can('delete', 'product')->name('destroy');
+        Route::post('{product}/parts-list', [PartsListController::class, 'ask'])->can('update', 'product')->name('parts-list.ask');
+        Route::put('{product}/parts-list', [PartsListController::class, 'build'])->can('update', 'product')->name('parts-list.build');
         Route::get('{product}/photo', [ProductController::class, 'photo'])->can('view', 'product')->name('photo');
     });
 });

@@ -29,6 +29,7 @@ import { createCeilingLayer } from './ceilingLayer.ts';
 import { createDaylight } from './daylight.ts';
 import { createFloorLayer } from './floorLayer.ts';
 import { createFrames } from './frames.ts';
+import { createCustomShapes } from './customShapes.ts';
 import { createItemLayer } from './itemLayer.ts';
 import { createItemMarks } from './itemMarks.ts';
 import type { ItemHit, ItemView, PlanPlace } from './itemTool.ts';
@@ -122,8 +123,8 @@ export function createHomeScene(
     }: {
         read: () => DrawnHome;
         library: readonly DrawnModel[];
-        /** Only the colours and the photos are used. */
-        looks: Pick<ItemLooks, 'tintOf' | 'photoOf'>;
+        /** The names are not used. */
+        looks: Pick<ItemLooks, 'tintOf' | 'photoOf' | 'customOf'>;
         onWalkEnd: () => void;
         onModelProblem: () => void;
         link?: CameraLink;
@@ -149,12 +150,18 @@ export function createHomeScene(
         onFail: onModelProblem,
     });
     const photos = createPhotoFiles({ onLoad });
+    const customShapes = createCustomShapes();
     const itemLayer = createItemLayer(materials, files, library, {
         tintOf: looks.tintOf,
         photoFor(item) {
             const url = looks.photoOf(item);
 
             return url === undefined ? undefined : photos.get(url);
+        },
+        customFor(item) {
+            const model = looks.customOf(item);
+
+            return model && customShapes.get(model);
         },
     });
     const layers = [...planLayers, itemLayer];
@@ -570,6 +577,7 @@ export function createHomeScene(
             layers.forEach((layer) => layer.dispose());
             files.dispose();
             photos.dispose();
+            customShapes.dispose();
             marks.dispose();
             surfaceMarks.dispose();
             building.dispose();
