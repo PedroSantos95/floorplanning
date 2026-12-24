@@ -20,11 +20,14 @@ final class SharedHome
 {
     private const array PLAN_LISTS = [
         'vertices' => ['id', 'x', 'y'],
-        'walls' => ['id', 'start', 'end', 'thickness', 'height'],
+        'walls' => ['id', 'start', 'end', 'thickness', 'height', 'leftColour', 'rightColour'],
         'openings' => ['id', 'wallId', 'type', 'offset', 'width', 'height', 'sill', 'hinge', 'swing'],
         // The plan shows the names, and the owner is told so.
-        'rooms' => ['id', 'x', 'y', 'name'],
+        'rooms' => ['id', 'x', 'y', 'name', 'wallColour', 'floorMaterial', 'floorColour', 'floorRotation'],
     ];
+
+    /** The others are for drawing and checking, which a visitor cannot do. */
+    private const array SETTINGS = ['outsideColour', 'ceilingColour'];
 
     /** The light depends on the place of the sun. The page does not name it. */
     private const array SUN = ['northDeg', 'latitude', 'longitude', 'date', 'timeMinutes'];
@@ -38,12 +41,13 @@ final class SharedHome
     /**
      * The type is `SharedHome` in `resources/js/editor/model/sharedHome.ts`.
      *
-     * @return array{plan: array<string, mixed>, items: list<array<string, mixed>>, library: list<array<string, mixed>>}
+     * @return array{plan: array<string, mixed>, settings: array<string, mixed>, items: list<array<string, mixed>>, library: list<array<string, mixed>>}
      */
     public static function of(Variant $variant): array
     {
         return [
             'plan' => self::plan($variant->home->plan),
+            'settings' => self::only($variant->home->settingsWithDefaults(), self::SETTINGS),
             'items' => self::entries($variant->items, self::ITEM),
             'library' => self::library($variant),
         ];

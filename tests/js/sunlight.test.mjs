@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Color, DirectionalLight, Mesh, Vector3 } from 'three';
 import { formatDegrees, formatTime } from '../../resources/js/editor/format.ts';
+import { DEFAULT_FLOOR_COLOUR } from '../../resources/js/editor/model/paint.ts';
 import { roofsOf, roofStepsOf } from '../../resources/js/editor/model/roofs.ts';
 import { sunOf } from '../../resources/js/editor/model/sun.ts';
 import {
@@ -13,7 +14,7 @@ import { lightingAt } from '../../resources/js/editor/view3d/lighting.ts';
 import { createMaterials } from '../../resources/js/editor/view3d/materials.ts';
 import { createOpeningLayer } from '../../resources/js/editor/view3d/openingLayer.ts';
 import { sunlight } from './_rays.mjs';
-import { planOf, ROOM, withOpenings } from './plans.mjs';
+import { COLOURS, planOf, ROOM, withOpenings } from './plans.mjs';
 
 /** Two rooms beside each other and one below both. `w5` divides the first two. */
 const THREE = planOf(
@@ -175,7 +176,11 @@ await test('everything but the glass throws a shadow, and floors show it', () =>
     const materials = createMaterials();
     const openings = createOpeningLayer(materials);
     const floors = createFloorLayer(materials);
-    const documents = { plan: withOpenings(ROOM, { offset: 2100 }), items: [] };
+    const documents = {
+        plan: withOpenings(ROOM, { offset: 2100 }),
+        items: [],
+        settings: COLOURS,
+    };
 
     openings.update(documents);
     floors.update(documents);
@@ -354,12 +359,9 @@ await test('the light goes from warm to neutral and is never quite gone', () => 
 });
 
 await test('a floor stays visible at night, after the tone mapping', () => {
-    const materials = createMaterials();
-
     for (const altitude of [-60, -9, -6, -3, 0]) {
         const { fill, fillStrength } = lightingAt(altitude);
-        const lit = materials.floor.color
-            .clone()
+        const lit = new Color(DEFAULT_FLOOR_COLOUR)
             .multiply(fill)
             .multiplyScalar(fillStrength / Math.PI);
         // What NeutralToneMapping does with a dark tone.

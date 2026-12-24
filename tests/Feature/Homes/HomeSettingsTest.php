@@ -37,7 +37,7 @@ class HomeSettingsTest extends TestCase
 
         $this->get(route('homes.show', $this->home))->assertInertia(
             fn (AssertableInertia $page) => $page
-                ->where('home.settings', ['wallThickness' => 100, 'wallHeight' => 2500, 'walkwayWidth' => 900])
+                ->where('home.settings', [...Home::DEFAULT_SETTINGS, 'walkwayWidth' => 900])
                 ->where('home.settingsVersion', 2)
                 ->where('home.planVersion', 1),
         );
@@ -67,7 +67,10 @@ class HomeSettingsTest extends TestCase
 
         $this->get(route('homes.show', $this->home))->assertInertia(
             fn (AssertableInertia $page) => $page
-                ->where('home.settings', ['wallThickness' => 100, 'wallHeight' => 2700, 'walkwayWidth' => 600])
+                ->where('home.settings', [
+                    'wallThickness' => 100, 'wallHeight' => 2700, 'walkwayWidth' => 600,
+                    'outsideColour' => '#f1efea', 'ceilingColour' => '#f7f6f3',
+                ])
                 ->where('home.settingsVersion', 1),
         );
 
@@ -114,6 +117,22 @@ class HomeSettingsTest extends TestCase
         $this->saveSettings(['colour' => 'red'], 3)->assertJsonValidationErrors('settings');
         $this->putJson(route('homes.settings.save', $this->home), ['version' => 3])
             ->assertJsonValidationErrors('settings');
+    }
+
+    public function test_the_colours_of_the_whole_home_are_saved_and_checked(): void
+    {
+        $colours = ['outsideColour' => '#e3d5bd', 'ceilingColour' => '#ffffff'];
+
+        $this->saveSettings($colours, 1)->assertOk();
+        $this->assertSame($colours, $this->home->fresh()->settings);
+
+        foreach (['#FFFFFF', '#fff', 'white', '', null, 255, '#ffffff;', ['#ffffff']] as $wrong) {
+            foreach (array_keys($colours) as $key) {
+                $this->saveSettings([$key => $wrong], 2)->assertJsonValidationErrors("settings.{$key}");
+            }
+        }
+
+        $this->assertSame($colours, $this->home->fresh()->settings);
     }
 
     public function test_another_user_can_neither_read_nor_change_the_settings(): void

@@ -3,7 +3,7 @@ import { computed, shallowRef } from 'vue';
 import type { Item } from '../model/items.ts';
 import type { Plan } from '../model/plan.ts';
 import type { Selected } from '../model/selection.ts';
-import { existing, isSame } from '../model/selection.ts';
+import { existing, isSame, selectable } from '../model/selection.ts';
 
 export type Selection = {
     /** Only what still exists. It is not part of undo and is not saved. */
@@ -36,7 +36,7 @@ export function createSelection(
                 : next;
         }),
         select(selection) {
-            chosen.value = selection;
+            chosen.value = selectable(selection);
         },
     };
 }

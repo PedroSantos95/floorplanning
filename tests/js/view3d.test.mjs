@@ -12,7 +12,7 @@ import { createOrbitCamera } from '../../resources/js/editor/view3d/orbitCamera.
 import { createRoofLayer } from '../../resources/js/editor/view3d/roofLayer.ts';
 import { createWalkCamera } from '../../resources/js/editor/view3d/walkCamera.ts';
 import { createWallLayer } from '../../resources/js/editor/view3d/wallLayer.ts';
-import { EMPTY, planOf, ROOM, withOpenings } from './plans.mjs';
+import { COLOURS, EMPTY, planOf, ROOM, withOpenings } from './plans.mjs';
 
 /** Two rooms side by side, w6 between them. */
 const ROOMS = planOf(
@@ -49,7 +49,7 @@ function countDisposed(layer) {
 await test('the scene is not mirrored: y of the plan is z, height is y', () => {
     const layer = createWallLayer(createMaterials());
 
-    layer.update({ plan: ROOM, items: [] });
+    layer.update({ plan: ROOM, items: [], settings: COLOURS });
 
     const box = new Box3().setFromObject(layer.object);
     const near = (point, expected) =>
@@ -63,7 +63,7 @@ await test('only walls that look different are made again', () => {
     const layer = createWallLayer(createMaterials());
     const { disposed, listen } = countDisposed(layer);
 
-    layer.update({ plan: ROOMS, items: [] });
+    layer.update({ plan: ROOMS, items: [], settings: COLOURS });
     listen();
 
     const before = [...layer.object.children];
@@ -71,7 +71,7 @@ await test('only walls that look different are made again', () => {
     // A window changes its own wall.
     const plan = withOpenings(ROOMS, { offset: 2000 });
 
-    layer.update({ plan, items: [] });
+    layer.update({ plan, items: [], settings: COLOURS });
     assert.equal(layer.object.children.length, 7);
     assert.equal(
         before.filter((mesh) => layer.object.children.includes(mesh)).length,
@@ -81,10 +81,10 @@ await test('only walls that look different are made again', () => {
 
     // The same walls again change nothing.
     listen();
-    layer.update({ plan: { ...plan }, items: [] });
+    layer.update({ plan: { ...plan }, items: [], settings: COLOURS });
     assert.equal(disposed.size, 1);
 
-    layer.update({ plan: EMPTY, items: [] });
+    layer.update({ plan: EMPTY, items: [], settings: COLOURS });
     assert.equal(layer.object.children.length, 0);
     assert.equal(disposed.size, 8);
 });
@@ -93,7 +93,7 @@ await test('only the floor of a room that changed is made again', () => {
     const layer = createFloorLayer(createMaterials());
     const { disposed, listen } = countDisposed(layer);
 
-    layer.update({ plan: ROOMS, items: [] });
+    layer.update({ plan: ROOMS, items: [], settings: COLOURS });
     listen();
 
     const [left, right] = layer.object.children;
@@ -107,6 +107,7 @@ await test('only the floor of a room that changed is made again', () => {
             ),
         },
         items: [],
+        settings: COLOURS,
     });
     assert.equal(layer.object.children.length, 2);
     assert.equal(layer.object.children.includes(left), true);
@@ -138,7 +139,7 @@ await test('doors and windows come, change and go', () => {
         { type: 'door', wallId: 'w1', offset: 1000 },
     );
 
-    layer.update({ plan, items: [] });
+    layer.update({ plan, items: [], settings: COLOURS });
 
     const [window, door] = layer.object.children;
 
@@ -153,12 +154,13 @@ await test('doors and windows come, change and go', () => {
             openings: [{ ...plan.openings[0], sill: 500 }, plan.openings[1]],
         },
         items: [],
+        settings: COLOURS,
     });
     assert.equal(layer.object.children.length, 2);
     assert.equal(layer.object.children.includes(door), true);
     assert.equal(layer.object.children.includes(window), false);
 
-    layer.update({ plan: ROOM, items: [] });
+    layer.update({ plan: ROOM, items: [], settings: COLOURS });
     assert.equal(layer.object.children.length, 0);
 });
 
@@ -173,7 +175,9 @@ await test('a building is drawn as one mesh for every material', () => {
     ].map((create) => create(materials, () => {}));
     const merged = createMerged(layers.map(({ object }) => object));
     const show = (plan) => {
-        layers.forEach((layer) => layer.update({ plan, items: [] }));
+        layers.forEach((layer) =>
+            layer.update({ plan, items: [], settings: COLOURS }),
+        );
         merged.update();
     };
     const meshOf = (name) =>
@@ -388,7 +392,7 @@ await test('a ceiling hangs over every room and looks down', () => {
     const materials = createMaterials();
     const layer = createCeilingLayer(materials);
 
-    layer.update({ plan: ROOMS, items: [] });
+    layer.update({ plan: ROOMS, items: [], settings: COLOURS });
     assert.equal(layer.object.children.length, 2);
 
     for (const { geometry } of layer.object.children) {

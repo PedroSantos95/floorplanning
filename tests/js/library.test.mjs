@@ -4,11 +4,16 @@ import test from 'node:test';
 import {
     catalogueProblems,
     entryProblems,
+    floorProblems,
     MAX_MODEL_BYTES,
     modelProblems,
     problemsOf,
 } from '../../resources/library/check.mjs';
-import { catalogue, modelFile } from '../../resources/library/files.mjs';
+import {
+    catalogue,
+    floorMaterials,
+    modelFile,
+} from '../../resources/library/files.mjs';
 import { toGlb } from '../../resources/library/glb.mjs';
 import { createKit } from '../../resources/library/kit.mjs';
 import { licencesPage } from '../../resources/library/licences.mjs';
@@ -153,6 +158,32 @@ await test('a model without a licence for commercial use is refused', () => {
     assert.equal(entryProblems({ ...box, source: 'other' }, sources).length, 1);
 });
 
+await test('every floor passes the check, and a bad one is refused', () => {
+    for (const material of floorMaterials) {
+        assert.deepEqual(floorProblems(material, sources), []);
+    }
+
+    const oak = floorMaterials.find(({ id }) => id === 'oak-parquet');
+    const problemsWith = (change, from = sources) =>
+        floorProblems({ ...oak, ...change }, from).join('\n');
+
+    assert.match(problemsWith({ id: 'lava' }), /colour picture is missing/);
+    assert.match(problemsWith({ id: 'plain' }), /id is not a new one/);
+    assert.match(problemsWith({ colour: 'brown' }), /colour is not like/);
+    assert.match(problemsWith({ width: 20 }), /width or depth/);
+    assert.notEqual(problemsWith({ source: 'nobody' }), '');
+    assert.notEqual(
+        problemsWith(
+            {},
+            {
+                ...sources,
+                [oak.source]: { ...sources[oak.source], commercialUse: false },
+            },
+        ),
+        '',
+    );
+});
+
 await test('rugs lie under other things and ceiling lamps above them', () => {
     for (const [id, layer] of [
         ['rug-round', 'under'],
@@ -221,10 +252,14 @@ await test('a default size outside its limits is refused', () => {
 });
 
 await test('the licence page names every model', () => {
-    const page = licencesPage(catalogue);
+    const page = licencesPage(catalogue, floorMaterials);
 
     for (const { id, name } of models) {
         assert.ok(page.includes(`| ${name} `) && page.includes(`\`${id}\``));
+    }
+
+    for (const { id, asset } of floorMaterials) {
+        assert.ok(page.includes(`\`${id}\``) && page.includes(asset), id);
     }
 });
 

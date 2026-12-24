@@ -1,14 +1,15 @@
-# Licences of the library models
+# Licences of the library
 
-Every 3D model in the furniture library, with where it comes from. `npm run library:build` writes this file from `resources/library/catalogue.json`, so change that file and not this one. `npm run library:check` fails when the two differ or when a licence does not allow commercial use and changes.
+Every 3D model in the furniture library and every floor texture, with where it comes from. `npm run library:build` writes this file from `resources/library/catalogue.json` and `resources/js/editor/model/floorMaterials.json`, so change those and not this one. `npm run library:check` fails when the two differ or when a licence does not allow commercial use and changes.
 
 "Own work" means that the shape was made for this project by the script at the source address, without files, textures or measurements from anyone else. No third party has rights in it, so the project may sell, change and share it.
 
 ## Sources
 
-| Source | Address                                                                                 | Author                 | Licence  | Commercial use | Changes | Checked on |
-| ------ | --------------------------------------------------------------------------------------- | ---------------------- | -------- | -------------- | ------- | ---------- |
-| own    | <https://github.com/PedroSantos95/floorplanning/blob/main/resources/library/models.mjs> | Floor Planning project | Own work | Yes            | Yes     | 2026-12-23 |
+| Source    | Address                                                                                 | Author                 | Licence  | Commercial use | Changes | Checked on |
+| --------- | --------------------------------------------------------------------------------------- | ---------------------- | -------- | -------------- | ------- | ---------- |
+| own       | <https://github.com/PedroSantos95/floorplanning/blob/main/resources/library/models.mjs> | Floor Planning project | Own work | Yes            | Yes     | 2026-12-23 |
+| ambientcg | <https://docs.ambientcg.com/license/>                                                   | ambientCG              | CC0 1.0  | Yes            | Yes     | 2026-12-24 |
 
 ## Models
 
@@ -62,3 +63,19 @@ Every 3D model in the furniture library, with where it comes from. `npm run libr
 | Round rug                | `rug-round`                | [own](https://github.com/PedroSantos95/floorplanning/blob/main/resources/library/models.mjs) | Floor Planning project | Own work |
 | Runner rug               | `rug-runner`               | [own](https://github.com/PedroSantos95/floorplanning/blob/main/resources/library/models.mjs) | Floor Planning project | Own work |
 | Box                      | `box`                      | [own](https://github.com/PedroSantos95/floorplanning/blob/main/resources/library/models.mjs) | Floor Planning project | Own work |
+
+## Floor textures
+
+Made smaller with `resources/library/textures.mjs` and otherwise as they were downloaded. The plain colour has no texture.
+
+| Id                | Original                                                   | Source                                           | Author    | Licence |
+| ----------------- | ---------------------------------------------------------- | ------------------------------------------------ | --------- | ------- |
+| `pine-planks`     | [WoodFloor040](https://ambientcg.com/view?id=WoodFloor040) | [ambientcg](https://docs.ambientcg.com/license/) | ambientCG | CC0 1.0 |
+| `dark-planks`     | [WoodFloor041](https://ambientcg.com/view?id=WoodFloor041) | [ambientcg](https://docs.ambientcg.com/license/) | ambientCG | CC0 1.0 |
+| `oak-parquet`     | [WoodFloor051](https://ambientcg.com/view?id=WoodFloor051) | [ambientcg](https://docs.ambientcg.com/license/) | ambientCG | CC0 1.0 |
+| `oak-chevron`     | [WoodFloor052](https://ambientcg.com/view?id=WoodFloor052) | [ambientcg](https://docs.ambientcg.com/license/) | ambientCG | CC0 1.0 |
+| `white-tiles`     | [Tiles107](https://ambientcg.com/view?id=Tiles107)         | [ambientcg](https://docs.ambientcg.com/license/) | ambientCG | CC0 1.0 |
+| `stone-tiles`     | [Tiles141](https://ambientcg.com/view?id=Tiles141)         | [ambientcg](https://docs.ambientcg.com/license/) | ambientCG | CC0 1.0 |
+| `checkered-tiles` | [Tiles074](https://ambientcg.com/view?id=Tiles074)         | [ambientcg](https://docs.ambientcg.com/license/) | ambientCG | CC0 1.0 |
+| `concrete`        | [Concrete034](https://ambientcg.com/view?id=Concrete034)   | [ambientcg](https://docs.ambientcg.com/license/) | ambientCG | CC0 1.0 |
+| `carpet`          | [Carpet016](https://ambientcg.com/view?id=Carpet016)       | [ambientcg](https://docs.ambientcg.com/license/) | ambientCG | CC0 1.0 |

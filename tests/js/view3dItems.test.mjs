@@ -18,6 +18,7 @@ import {
 } from '../../resources/js/editor/model/itemHeight.ts';
 import { newItem } from '../../resources/js/editor/model/items.ts';
 import { itemLooks } from '../../resources/js/editor/model/productItem.ts';
+import { roomSelection } from '../../resources/js/editor/model/selection.ts';
 import { createHistory } from '../../resources/js/editor/store/history.ts';
 import { createItemActions } from '../../resources/js/editor/store/itemActions.ts';
 import { createSelection } from '../../resources/js/editor/store/selection.ts';
@@ -27,6 +28,7 @@ import { createItemTool } from '../../resources/js/editor/view3d/itemTool.ts';
 import { createMaterials } from '../../resources/js/editor/view3d/materials.ts';
 import { createModelFiles } from '../../resources/js/editor/view3d/modelFiles.ts';
 import { createPhotoFiles } from '../../resources/js/editor/view3d/photoFiles.ts';
+import { t } from '../../resources/js/lib/i18n.ts';
 import { EMPTY, freeze, itemOf, planOf, ROOM } from './plans.mjs';
 
 const modelOf = (id, change = {}) => ({
@@ -536,6 +538,7 @@ function setUpTool() {
                     ? undefined
                     : { point: { x: x * 10, y: y * 10 }, pixel: 10 };
             },
+            surfaceAt: () => state.surface,
         },
         new Map(LIBRARY.map((model) => [model.id, model])),
     );
@@ -590,6 +593,39 @@ await test('a click selects, Shift adds and a click beside clears', () => {
     up(200, 201);
     assert.deepEqual(ids(), []);
     assert.equal(items.value, ITEMS);
+    assert.equal(history.undo(), false);
+});
+
+await test('a click on a floor or a wall selects it to be painted', () => {
+    const { tool, down, up, key, state, ids, selection, history } = setUpTool();
+    const click = (...args) => {
+        down(...args);
+        up(...args);
+    };
+
+    for (const surface of [
+        roomSelection(ROOM, { x: 2000, y: 2000 })[0],
+        { kind: 'face', id: 'w1:right' },
+    ]) {
+        state.surface = surface;
+        click(200, 200);
+        assert.deepEqual(selection.value, [surface]);
+        assert.equal(tool.hint.value.text, t(`editor.view3d_${surface.kind}`));
+
+        // It cannot be deleted, and Escape lets go of it.
+        assert.equal(key('Delete'), false);
+        assert.equal(key('Escape'), true);
+        assert.deepEqual(ids(), []);
+        assert.equal(key('Escape'), false);
+    }
+
+    // It is only ever selected alone.
+    click(200, 200);
+    down(200, 200);
+    up(260, 200);
+    assert.deepEqual(ids(), ['w1:right']);
+    click(100, 100, { shift: true });
+    assert.deepEqual(ids(), ['sofa']);
     assert.equal(history.undo(), false);
 });
 

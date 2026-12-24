@@ -1,0 +1,74 @@
+[
+    {
+        "id": "pine-planks",
+        "colour": "#b68755",
+        "width": 1900,
+        "depth": 1900,
+        "source": "ambientcg",
+        "asset": "WoodFloor040"
+    },
+    {
+        "id": "dark-planks",
+        "colour": "#5c4b39",
+        "width": 1900,
+        "depth": 1900,
+        "source": "ambientcg",
+        "asset": "WoodFloor041"
+    },
+    {
+        "id": "oak-parquet",
+        "colour": "#9b7b5d",
+        "width": 1800,
+        "depth": 1800,
+        "source": "ambientcg",
+        "asset": "WoodFloor051"
+    },
+    {
+        "id": "oak-chevron",
+        "colour": "#99795c",
+        "width": 1800,
+        "depth": 1800,
+        "source": "ambientcg",
+        "asset": "WoodFloor052"
+    },
+    {
+        "id": "white-tiles",
+        "colour": "#f8f8f7",
+        "width": 1000,
+        "depth": 1000,
+        "source": "ambientcg",
+        "asset": "Tiles107"
+    },
+    {
+        "id": "stone-tiles",
+        "colour": "#d3cac2",
+        "width": 2000,
+        "depth": 2000,
+        "source": "ambientcg",
+        "asset": "Tiles141"
+    },
+    {
+        "id": "checkered-tiles",
+        "colour": "#554b43",
+        "width": 2100,
+        "depth": 2100,
+        "source": "ambientcg",
+        "asset": "Tiles074"
+    },
+    {
+        "id": "concrete",
+        "colour": "#b8b8b8",
+        "width": 1100,
+        "depth": 550,
+        "source": "ambientcg",
+        "asset": "Concrete034"
+    },
+    {
+        "id": "carpet",
+        "colour": "#bcb093",
+        "width": 1700,
+        "depth": 1700,
+        "source": "ambientcg",
+        "asset": "Carpet016"
+    }
+]

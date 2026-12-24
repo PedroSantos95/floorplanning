@@ -4,6 +4,7 @@ import { createMaterials } from '../../resources/js/editor/view3d/materials.ts';
 import { createOpeningLayer } from '../../resources/js/editor/view3d/openingLayer.ts';
 import { createRoofLayer } from '../../resources/js/editor/view3d/roofLayer.ts';
 import { createWallLayer } from '../../resources/js/editor/view3d/wallLayer.ts';
+import { COLOURS } from './plans.mjs';
 
 /**
  * Whether the sun reaches a point in a home, by the shapes that throw a shadow
@@ -26,7 +27,7 @@ export function sunlight(plan) {
     ]) {
         const layer = create(materials, () => {});
 
-        layer.update({ plan, items: [] });
+        layer.update({ plan, items: [], settings: COLOURS });
         content.add(layer.object);
     }
 

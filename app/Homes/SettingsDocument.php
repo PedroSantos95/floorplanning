@@ -23,6 +23,8 @@ final class SettingsDocument implements HomeDocument
             'settings.wallThickness' => Limits::millimetres('wallThickness'),
             'settings.wallHeight' => Limits::millimetres('wallHeight'),
             'settings.walkwayWidth' => Limits::millimetres('walkwayWidth'),
+            'settings.outsideColour' => ['required', 'string', Paint::COLOUR],
+            'settings.ceilingColour' => ['required', 'string', Paint::COLOUR],
         ];
     }
 

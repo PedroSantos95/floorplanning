@@ -161,7 +161,7 @@ await test('a door is selected by its gap, leaf or arc', () => {
     ]) {
         click(x, y);
         assert.deepEqual(kinds(), ['openingo0'], `${x},${y}`);
-        click(300, 300);
+        click(20, 20);
         assert.deepEqual(kinds(), []);
     }
 

@@ -453,6 +453,7 @@ function reload() {
                 :paused="isComparing"
                 :shows-warnings="showsWarnings"
                 :shows-reach="showsReach"
+                :shows-paint="!shows3D"
                 class="min-w-0 flex-1"
             />
             <div

@@ -3,7 +3,13 @@
  * `catalogue.json` and `models.mjs`. Run it with `npm run library:build`.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { catalogue, LICENCES, modelFile, root } from './files.mjs';
+import {
+    catalogue,
+    floorMaterials,
+    LICENCES,
+    modelFile,
+    root,
+} from './files.mjs';
 import { toGlb } from './glb.mjs';
 import { createKit } from './kit.mjs';
 import { licencesPage } from './licences.mjs';
@@ -36,5 +42,5 @@ for (const model of catalogue.models) {
     built++;
 }
 
-writeFileSync(LICENCES, licencesPage(catalogue));
+writeFileSync(LICENCES, licencesPage(catalogue, floorMaterials));
 console.log(`Built ${built} models and docs/library-licences.md.`);

@@ -7,6 +7,14 @@
             "commercialUse": true,
             "changes": true,
             "checkedOn": "2026-12-23"
+        },
+        "ambientcg": {
+            "url": "https://docs.ambientcg.com/license/",
+            "author": "ambientCG",
+            "licence": "CC0 1.0",
+            "commercialUse": true,
+            "changes": true,
+            "checkedOn": "2026-12-24"
         }
     },
     "models": [

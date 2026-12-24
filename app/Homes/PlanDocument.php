@@ -61,12 +61,15 @@ final class PlanDocument implements HomeDocument
                 'y' => Limits::millimetres('coordinate'),
             ],
             'plan.walls' => [
-                '' => ['array:id,start,end,thickness,height'],
+                '' => ['array:id,start,end,thickness,height,leftColour,rightColour'],
                 'id' => ['required', 'string', 'uuid'],
                 'start' => ['required', 'string', 'uuid'],
                 'end' => ['required', 'string', 'uuid'],
                 'thickness' => Limits::millimetres('wallThickness'),
                 'height' => Limits::millimetres('wallHeight'),
+                // Only a face with a colour of its own has it.
+                'leftColour' => ['sometimes', 'required', 'string', Paint::COLOUR],
+                'rightColour' => ['sometimes', 'required', 'string', Paint::COLOUR],
             ],
             'plan.openings' => [
                 '' => ['array:id,wallId,type,offset,width,height,sill,hinge,swing'],
@@ -83,11 +86,16 @@ final class PlanDocument implements HomeDocument
                 'swing' => ['sometimes', 'string', 'in:left,right'],
             ],
             'plan.rooms' => [
-                '' => ['array:id,x,y,name'],
+                '' => ['array:id,x,y,name,wallColour,floorMaterial,floorColour,floorRotation'],
                 'id' => ['required', 'string', 'uuid'],
                 'x' => Limits::millimetres('coordinate'),
                 'y' => Limits::millimetres('coordinate'),
-                'name' => ['required', 'string', 'max:'.Limits::count('roomName')],
+                // Holds only what the user has chosen.
+                'name' => ['sometimes', 'required', 'string', 'max:'.Limits::count('roomName')],
+                'wallColour' => ['sometimes', 'required', 'string', Paint::COLOUR],
+                'floorMaterial' => ['sometimes', 'required', 'string', 'in:'.implode(',', Paint::floors())],
+                'floorColour' => ['sometimes', 'required', 'string', Paint::COLOUR],
+                'floorRotation' => ['sometimes', 'required', 'integer:strict', 'in:0,90,180,270'],
             ],
             'plan.measurements' => [
                 '' => ['array:id,start,end'],

@@ -11,7 +11,7 @@ import {
 } from 'vue';
 import { toast } from 'vue-sonner';
 import EyeHeightPanel from '@/editor/EyeHeightPanel.vue';
-import type { HomeDocuments } from '@/editor/model/documents';
+import type { DrawnHome } from '@/editor/model/documents';
 import type { DrawnModel } from '@/editor/model/library';
 import type { ItemLooks } from '@/editor/model/productItem';
 import type { WalkHeights } from '@/editor/store/walkHeights';
@@ -33,7 +33,7 @@ const {
     heights,
     visible = true,
 } = defineProps<{
-    home: HomeDocuments;
+    home: DrawnHome;
     /** Where the models of the items come from. */
     library: readonly DrawnModel[];
     /** The names, colours and photos of the items. */
@@ -103,7 +103,7 @@ onMounted(() => {
 });
 
 watch(
-    () => [home.plan, home.items],
+    () => [home.plan, home.items, home.settings],
     () => scene?.refresh(),
 );
 watch(showsShadows, (shown) => scene?.setShadows(shown));

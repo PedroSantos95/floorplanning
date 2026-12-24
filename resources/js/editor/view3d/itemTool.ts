@@ -36,6 +36,8 @@ export type ItemView = {
     pick: (x: number, y: number) => ItemHit | undefined;
     /** Where the pointer is at a height. Nothing towards the sky. */
     placeAt: (x: number, y: number, level: number) => PlanPlace | undefined;
+    /** The room of a floor or the face of a wall, to paint it. */
+    surfaceAt: (x: number, y: number) => Selected | undefined;
 };
 
 export type ViewPointer = {
@@ -232,6 +234,12 @@ export function createItemTool(
                 };
             }
 
+            const [first] = store.selection.value;
+
+            if (first?.kind === 'room' || first?.kind === 'face') {
+                return { text: t(`editor.view3d_${first.kind}`) };
+            }
+
             return selectedItems.value.length === 0
                 ? undefined
                 : {
@@ -299,7 +307,9 @@ export function createItemTool(
             if (!hit) {
                 // A drag has turned the camera.
                 if (!shift && !isFar(pressed.at, at)) {
-                    store.select([]);
+                    const surface = view.surfaceAt(at.x, at.y);
+
+                    store.select(surface ? [surface] : []);
                 }
             } else if (hit.part === 'item') {
                 const clicked: Selected = { kind: 'item', id: hit.id };
@@ -367,10 +377,13 @@ export function createItemTool(
             }
 
             if (selectedItems.value.length === 0) {
-                return false;
-            }
+                if (key !== 'Escape' || store.selection.value.length === 0) {
+                    return false;
+                }
 
-            if (key === 'Escape') {
+                // A room or the face of a wall.
+                store.select([]);
+            } else if (key === 'Escape') {
                 problem.value = undefined;
                 store.select([]);
             } else if (key === 'Delete' || key === 'Backspace') {

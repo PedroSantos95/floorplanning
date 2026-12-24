@@ -128,6 +128,7 @@ export function moveCorners(
         plan: roomsFollowWalls(
             plan,
             reportWallsMeet(result, new Set(met.map(({ id }) => id))),
+            newId,
         ),
     };
 }

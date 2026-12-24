@@ -3,6 +3,9 @@ export const SIZE = { thickness: 100, height: 2500 };
 
 export const EMPTY = { schema: 1, vertices: [], walls: [], openings: [] };
 
+/** The settings of a home that the 3D view draws. */
+export const COLOURS = { outsideColour: '#aa0000', ceilingColour: '#f7f6f3' };
+
 /** Corners as `[x, y]`, walls as the positions of their corners. */
 export function planOf(corners, walls, size = SIZE) {
     return {

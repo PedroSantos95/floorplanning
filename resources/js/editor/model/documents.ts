@@ -6,6 +6,11 @@ import type { Dismissal } from './warnings.ts';
 /** What the user edits. Both are replaced on every change. */
 export type HomeDocuments = { plan: Plan; items: Item[] };
 
+/** A home as the 3D view draws it, also for someone with a share link. */
+export type DrawnHome = HomeDocuments & {
+    settings: Pick<HomeSettings, 'outsideColour' | 'ceilingColour'>;
+};
+
 /**
  * Everything undo and redo cover: what the user edits, the settings of the home,
  * the warnings they have dismissed and the image below the plan.

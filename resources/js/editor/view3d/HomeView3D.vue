@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { DoorOpen, Footprints, Maximize, Ruler, Sun, X } from '@lucide/vue';
+import {
+    DoorOpen,
+    Footprints,
+    Maximize,
+    Palette,
+    Ruler,
+    Sun,
+    X,
+} from '@lucide/vue';
 import { useLocalStorage } from '@vueuse/core';
 import {
     computed,
@@ -15,8 +23,9 @@ import { isForeignKey } from '@/editor/keyboard';
 import type { LibraryDrag, LibraryDrags } from '@/editor/libraryDrag';
 import type { LibraryModel } from '@/editor/model/library';
 import type { ItemLooks } from '@/editor/model/productItem';
-import { idsOf } from '@/editor/model/selection';
 import { randomId } from '@/editor/model/walls';
+import HomeColoursPanel from '@/editor/HomeColoursPanel.vue';
+import PaintPanel from '@/editor/PaintPanel.vue';
 import type { HomeStore } from '@/editor/store/homeStore';
 import type { WalkSettingsStore } from '@/editor/store/walkSettings';
 import { itemRefusedText } from '@/editor/view2d/tools/itemTexts';
@@ -64,12 +73,14 @@ const eyeHeights = useTemplateRef('eyeHeights');
 const hasFailed = shallowRef(false);
 
 /** The settings that are open beside the view. */
-const panel = shallowRef<'eyeHeights' | 'sun'>();
+type PanelName = 'eyeHeights' | 'sun' | 'colours';
+
+const panel = shallowRef<PanelName>();
 
 /** Belongs to this computer and not to the home, so undo leaves it alone. */
 const showsShadows = useLocalStorage('editor.shadows', true);
 
-function toggle(next: 'eyeHeights' | 'sun') {
+function toggle(next: PanelName) {
     panel.value = panel.value === next ? undefined : next;
 }
 
@@ -89,7 +100,11 @@ const { phase, problem, isHintShown, choose, start, leave, giveKeysBack } =
 onMounted(() => {
     try {
         scene = createHomeScene(canvas.value!, {
-            read: () => ({ plan: store.plan.value, items: store.items.value }),
+            read: () => ({
+                plan: store.plan.value,
+                items: store.items.value,
+                settings: store.settings.value,
+            }),
             library,
             looks,
             onWalkEnd: walk.onWalkEnd,
@@ -97,7 +112,7 @@ onMounted(() => {
         });
         walk.setEyeHeight();
         scene.setShadows(showsShadows.value);
-        scene.items.select(selectedIds.value);
+        scene.items.select(store.selection.value);
         scene.setVisible(visible);
         stopAccepting = libraryDrags.accept(dropTarget);
     } catch (error) {
@@ -111,7 +126,9 @@ onMounted(() => {
     window.addEventListener('blur', onBlur);
 });
 
-watch([store.plan, store.items], () => scene?.refresh(), { flush: 'sync' });
+watch([store.plan, store.items, store.settings], () => scene?.refresh(), {
+    flush: 'sync',
+});
 watch(store.products.byId, () => scene?.items.showProducts());
 watch(showsShadows, (shown) => scene?.setShadows(shown));
 watch(
@@ -141,6 +158,7 @@ const tool = createItemTool(
     {
         pick: (x, y) => scene?.items.pick(x, y),
         placeAt: (x, y, level) => scene?.items.placeAt(x, y, level),
+        surfaceAt: (x, y) => scene?.items.surfaceAt(x, y),
     },
     new Map(library.map((model) => [model.id, model])),
 );
@@ -150,9 +168,14 @@ const { isBusy, hovered } = tool;
 // A copy can be ready, and is opened then, in the middle of a drag.
 watch(() => store.variants.current.value.id, tool.cancel);
 
-const selectedIds = computed(() => idsOf(store.selection.value, 'item'));
+watch(store.selection, (selection) => {
+    scene?.items.select(selection);
 
-watch(selectedIds, (ids) => scene?.items.select(ids));
+    // The panel for its paint takes the place of the one that is open.
+    if (selection.some(({ kind }) => kind === 'room' || kind === 'face')) {
+        panel.value = undefined;
+    }
+});
 watch(isBusy, (held) => scene?.items.holdCamera(held), { flush: 'sync' });
 
 const dropTarget = {
@@ -223,7 +246,17 @@ function onPointerMove(event: PointerEvent) {
 
 function onPointerUp(event: PointerEvent) {
     if (phase.value === 'orbit' && event.button === 0) {
+        const before = store.selection.value;
+
         tool.pointerUp(readPointer(event));
+
+        // A room or the face of a wall is selected when the button is let go.
+        if (
+            store.selection.value !== before &&
+            store.selection.value.length > 0
+        ) {
+            emit('select');
+        }
     }
 }
 
@@ -340,11 +373,15 @@ function onBlur() {
 </script>
 
 <template>
-    <ViewMessage
-        v-if="hasFailed"
-        :text="t('editor.view3d_unavailable')"
-        is-problem
-    />
+    <template v-if="hasFailed">
+        <ViewMessage :text="t('editor.view3d_unavailable')" is-problem />
+        <!-- The plan beside it can still select a room. -->
+        <PaintPanel
+            :store="store"
+            class="absolute top-3 right-3 w-60 rounded-lg border bg-background p-3 shadow-sm"
+            @done="emit('done')"
+        />
+    </template>
     <template v-else>
         <canvas
             ref="canvas"
@@ -403,6 +440,13 @@ function onBlur() {
                         @click="toggle('sun')"
                     />
                     <ToolbarButton
+                        :icon="Palette"
+                        :name="t('paint.home')"
+                        :aria-pressed="panel === 'colours'"
+                        data-test="colours"
+                        @click="toggle('colours')"
+                    />
+                    <ToolbarButton
                         :icon="Ruler"
                         :name="t('walk.settings')"
                         :aria-pressed="panel === 'eyeHeights'"
@@ -428,6 +472,18 @@ function onBlur() {
             <SunPanel
                 v-else-if="panel === 'sun'"
                 v-model:shadows="showsShadows"
+                :store="store"
+                class="w-60 rounded-lg border bg-background p-3 shadow-sm"
+                @done="emit('done')"
+            />
+            <HomeColoursPanel
+                v-else-if="panel === 'colours'"
+                :store="store"
+                class="w-60 rounded-lg border bg-background p-3 shadow-sm"
+                @done="emit('done')"
+            />
+            <PaintPanel
+                v-else
                 :store="store"
                 class="w-60 rounded-lg border bg-background p-3 shadow-sm"
                 @done="emit('done')"

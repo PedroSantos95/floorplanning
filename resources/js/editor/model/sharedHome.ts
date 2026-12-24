@@ -1,4 +1,4 @@
-import type { HomeDocuments } from './documents.ts';
+import type { DrawnHome } from './documents.ts';
 import type { DrawnModel, LibraryModel } from './library.ts';
 
 /**
@@ -6,7 +6,7 @@ import type { DrawnModel, LibraryModel } from './library.ts';
  * every field in `app/Homes/SharedHome.php`. What is not named there is missing
  * here, so a new field has to be optional or be added there too.
  */
-export type SharedHome = HomeDocuments & {
+export type SharedHome = DrawnHome & {
     /** Only the models that the items use. */
     library: (DrawnModel & Pick<LibraryModel, 'name' | 'outline'>)[];
 };

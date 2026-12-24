@@ -12,13 +12,15 @@ import {
     Vector3,
     WebGLRenderer,
 } from 'three';
-import type { HomeDocuments } from '../model/documents.ts';
+import type { DrawnHome, HomeDocuments } from '../model/documents.ts';
 import type { Point } from '../model/geometry.ts';
 import { footprintOf } from '../model/footprint.ts';
 import { boundsOf } from '../model/geometry.ts';
 import type { Item } from '../model/items.ts';
 import type { ItemLooks } from '../model/productItem.ts';
 import type { DrawnModel } from '../model/library.ts';
+import type { Selected } from '../model/selection.ts';
+import { faceId, idsOf, roomSelection } from '../model/selection.ts';
 import { hasSameShape, sunOf } from '../model/sun.ts';
 import { metresToMillimetres, millimetresToMetres } from '../model/units.ts';
 import { defaultStart } from '../model/walking.ts';
@@ -38,8 +40,10 @@ import { createOpeningLayer } from './openingLayer.ts';
 import { createOrbitCamera } from './orbitCamera.ts';
 import { createPhotoFiles } from './photoFiles.ts';
 import { createRoofLayer } from './roofLayer.ts';
+import { createSurfaceMarks } from './surfaceMarks.ts';
 import type { WalkAnswer, WalkCamera } from './walkCamera.ts';
 import { createWalkCamera } from './walkCamera.ts';
+import type { WallMeshData } from './wallLayer.ts';
 import { createWallLayer } from './wallLayer.ts';
 
 /**
@@ -76,8 +80,8 @@ export type HomeScene = {
     setVisible: (visible: boolean) => void;
     /** What the pointer is over and where, to select and drag items. */
     items: ItemView & {
-        /** Mark these items as selected. */
-        select: (ids: ReadonlySet<string>) => void;
+        /** Mark the items, the room or the wall face that is selected. */
+        select: (selection: readonly Selected[]) => void;
         /** An item from the library that has not been dropped yet. */
         showNew: (item?: Item) => void;
         /** Products were changed or deleted, so other photos may be shown. */
@@ -116,7 +120,7 @@ export function createHomeScene(
         onModelProblem,
         link,
     }: {
-        read: () => HomeDocuments;
+        read: () => DrawnHome;
         library: readonly DrawnModel[];
         /** Only the colours and the photos are used. */
         looks: Pick<ItemLooks, 'tintOf' | 'photoOf'>;
@@ -165,6 +169,7 @@ export function createHomeScene(
     );
     // Beside the content, because it neither throws a shadow nor takes one.
     const marks = createItemMarks();
+    const surfaceMarks = createSurfaceMarks();
 
     const ground = new Mesh(
         new CircleGeometry(1, 64).rotateX(-Math.PI / 2),
@@ -177,9 +182,16 @@ export function createHomeScene(
     const fog = new Fog(0);
     scene.background = daylight.sky;
     scene.fog = fog;
-    scene.add(ground, daylight.object, content, marks.object);
+    scene.add(
+        ground,
+        daylight.object,
+        content,
+        surfaceMarks.object,
+        marks.object,
+    );
 
-    let shown: HomeDocuments | undefined;
+    let shown: DrawnHome | undefined;
+    let surfaces: readonly Selected[] = [];
     let isVisible = true;
     let isContentNew = false;
     let isHeld = false;
@@ -210,7 +222,14 @@ export function createHomeScene(
     const draw = () => {
         const home = read();
         const documents = { ...home, items: itemsToShow(home.items) };
-        const isPlanNew = !shown || !hasSameShape(documents.plan, shown.plan);
+        const { outsideColour, ceilingColour } = home.settings;
+        // Paint is part of the plan, so a new colour alone comes here too.
+        const isPlanNew =
+            !shown ||
+            !hasSameShape(documents.plan, shown.plan) ||
+            outsideColour !== shown.settings.outsideColour;
+
+        materials.ceiling.color.set(ceilingColour);
 
         // The sun is not for the layers, and it changes often during a drag.
         // The camera leaves items alone, or it would move while one is dragged.
@@ -236,6 +255,7 @@ export function createHomeScene(
                     : documents.items.filter(({ id }) => selected.has(id)),
                 documents.plan,
             );
+            surfaceMarks.show(documents.plan, surfaces);
         }
 
         if (!shown || documents.plan.sun !== shown.plan.sun) {
@@ -267,6 +287,7 @@ export function createHomeScene(
 
         daylight.follow(camera, orbit.camera.far * 0.9);
         marks.object.visible = !isWalking;
+        surfaceMarks.object.visible = !isWalking;
         marks.follow(camera, pixelAt);
 
         if (daylight.prepareShadows()) {
@@ -405,13 +426,9 @@ export function createHomeScene(
 
         const hit = ray
             .intersectObjects<Mesh>(planLayers.map(({ object }) => object))
-            .find(({ object: { material } }) =>
-                [materials.floor, materials.wall].some(
-                    (known) => known === material,
-                ),
-            );
+            .find(({ object: { name } }) => ['floor', 'wall'].includes(name));
 
-        if (hit && hit.object.material !== materials.floor) {
+        if (hit && hit.object.name !== 'floor') {
             return undefined;
         }
 
@@ -427,6 +444,39 @@ export function createHomeScene(
                   y: metresToMillimetres(point.z),
               }
             : undefined;
+    };
+
+    /** Glass and the ceiling, which is not drawn, are not in the way. */
+    const surfaceAt = (
+        clientX: number,
+        clientY: number,
+    ): Selected | undefined => {
+        const hit = rayAt(clientX, clientY)
+            .intersectObjects<Mesh>(planLayers.map(({ object }) => object))
+            .find(
+                ({ object: { name, material } }) =>
+                    ['floor', 'wall'].includes(name) ||
+                    material === materials.leaf ||
+                    material === materials.frame,
+            );
+
+        if (hit?.object.name === 'floor') {
+            return roomSelection(read().plan, {
+                x: metresToMillimetres(hit.point.x),
+                y: metresToMillimetres(hit.point.z),
+            })[0];
+        }
+
+        if (hit?.object.name === 'wall') {
+            const { wallId, parts } = hit.object.userData as WallMeshData;
+            const side = parts[hit.faceIndex!];
+
+            return side === 'left' || side === 'right'
+                ? { kind: 'face', id: faceId({ wallId, side }) }
+                : undefined;
+        }
+
+        return undefined;
     };
 
     const observer = new ResizeObserver(() => {
@@ -471,8 +521,10 @@ export function createHomeScene(
         items: {
             pick,
             placeAt,
-            select(ids) {
-                selected = ids;
+            surfaceAt,
+            select(selection) {
+                selected = idsOf(selection, 'item');
+                surfaces = selection;
                 areMarksOld = true;
                 frames.request();
             },
@@ -519,6 +571,7 @@ export function createHomeScene(
             files.dispose();
             photos.dispose();
             marks.dispose();
+            surfaceMarks.dispose();
             building.dispose();
             daylight.dispose();
             ground.geometry.dispose();

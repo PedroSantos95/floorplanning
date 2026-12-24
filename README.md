@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. It stands in the 3D view too and can be placed, moved, turned and deleted there. A product from a shop can be added by pasting its address. It is placed as the nearest model of the library, at the exact size and in the colour of the product. Distances can be measured on the plan. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. A home can have several variants, which are other furniture on the same walls, and two of them can be compared side by side. A link shows one variant to someone without an account, who can look at it and walk through it. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Each room can have its own wall colour and floor material. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. It stands in the 3D view too and can be placed, moved, turned and deleted there. A product from a shop can be added by pasting its address. It is placed as the nearest model of the library, at the exact size and in the colour of the product. Distances can be measured on the plan. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. A home can have several variants, which are other furniture on the same walls, and two of them can be compared side by side. A link shows one variant to someone without an account, who can look at it and walk through it. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -107,6 +107,24 @@ Wherever walls close a loop there is a room, with a floor and its area in square
 - When two named rooms become one, the larger one gives the name. The other name comes back when they are divided again, unless the room was renamed in between.
 - When a room is opened its name is kept, and it comes back when the room is closed again. The name goes with the last of the walls, or when another room takes the place.
 - A label stays clear of walls and doors, and the lengths of walls stay clear of the labels and doors. A label that does not fit at this zoom is shortened or hidden.
+
+## Paint walls and choose floors
+
+Click a floor on the plan or in 3D. A panel opens with the walls and the floor of that room.
+
+- **Walls** colours every wall face that looks into the room. A wall between two rooms has the colour of each room on its own side. Beside the ready colours there is a picker for any other one.
+- **Floor** has nine materials and a plain colour. Planks and tiles have their real size and do not stretch with the room. **Turn the floor by 90°** changes their direction.
+- To paint one wall face, click that wall in 3D. **Use room colour** takes its own colour away again.
+- The button with the palette in the 3D view has the colours that the whole home shares: the outside of the outer walls, and the ceilings, which are seen during a walk.
+- The plan shows a light version of the floor colours.
+- The floor in a doorway is that of the room the door opens away from.
+- Paint and floors belong to the home, so all its variants share them. Undo takes every choice back.
+
+They stay with their room when walls move:
+
+- When a room is divided, every part keeps the paint and the floor.
+- When rooms become one, the largest one that was painted gives the paint and the floor. The others come back when the rooms are divided again. What is painted in between is painted in all of them.
+- When a wall is split, both parts keep the own colours of its faces. When two walls become one, each face looks like the longer of the two.
 
 ## Change the plan
 
@@ -287,6 +305,7 @@ What may be shown is in "How a shared variant is sent".
 | Action                 | Input                                   |
 | ---------------------- | --------------------------------------- |
 | Turn the camera        | Drag beside the furniture               |
+| Paint                  | Click a floor or a wall                 |
 | Move the camera        | Drag with the right button              |
 | Zoom                   | Mouse wheel                             |
 | Show the whole home    | The button at the top right of the view |
@@ -299,13 +318,13 @@ What may be shown is in "How a shared variant is sent".
 
 ### Furniture in 3D
 
-| Action          | Input                                                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------- |
-| Place           | Drag a model from the library to the floor. A lamp for the ceiling hangs under the pointer                    |
-| Select          | Click an item. Shift and a click adds or takes away. A click beside every item or Escape clears the selection |
-| Move            | Drag an item. All selected items go along. Alt turns snapping off and Escape takes the drag back              |
-| Turn            | Drag the ring around a selected item. It stops every 15 degrees, and Alt turns that off. R turns by 90        |
-| Delete and copy | Delete, Ctrl+D, Ctrl+C and Ctrl+V, as on the plan                                                             |
+| Action          | Input                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| Place           | Drag a model from the library to the floor. A lamp for the ceiling hangs under the pointer             |
+| Select          | Click an item. Shift and a click adds or takes away. Escape clears the selection                       |
+| Move            | Drag an item. All selected items go along. Alt turns snapping off and Escape takes the drag back       |
+| Turn            | Drag the ring around a selected item. It stops every 15 degrees, and Alt turns that off. R turns by 90 |
+| Delete and copy | Delete, Ctrl+D, Ctrl+C and Ctrl+V, as on the plan                                                      |
 
 - Both views have the same selection. Beside the plan, all of the plan's keys work. The arrow keys work only there.
 - An item behind a wall cannot be picked. Turn the camera to see it.
@@ -386,6 +405,15 @@ Limits can be changed. When they become narrower, a home with a size outside the
 5. Run `php artisan db:seed --class=LibrarySeeder`.
 
 `npm run library:check` loads every file and compares it with the list: the size, the floor, the middle, the front, the materials, the file size, the limits and the licence. It is part of `npm run check`. It recognises the front of seats, beds, desks, cabinets and appliances. For lamps, tables, plants and rugs only the sheet shows it.
+
+### Floor textures
+
+`resources/js/editor/model/floorMaterials.json` lists the floors. `width` and `depth` are the size of the real floor on the texture, in millimetres. The files are `public/materials/<id>-colour.webp`, `-normal`, `-roughness` and `-preview`. Never change or remove an id, because homes refer to it.
+
+1. Open the page of the texture and confirm that the licence allows commercial use and changes. Add its source to `sources` in `catalogue.json` with that day as `checkedOn`, if it is not there yet.
+2. Add an entry to `floorMaterials.json`, and its name to `lang/en.json` as `paint.floor_<id>`.
+3. Run `npm run library:textures -- <folder>` with a folder that has the downloaded pictures. The comment in `resources/library/textures.mjs` says how they are named. It makes the small files in headless Chrome and writes the average colour to the list.
+4. Run `npm run library:build` for the page with licences, and `npm run library:check`.
 
 ## Products from a link
 
@@ -574,7 +602,17 @@ A larger `rotation` turns an item clockwise on the plan. At 0 its front faces do
 | `label`           | Where its label goes                                                                                                                        |
 | `details`         | What the user has said about it, such as its name                                                                                           |
 
-What the user says about a room is an entry in `plan.rooms` with a point inside the room. A room takes the first entry that lies in it. To add a value, such as a floor material, add it to `RoomDetails`, make `name` optional in TypeScript and on the server, and write it like `setRoomName` in `model/roomNames.ts`, which now removes the whole entry when the name is empty. Every rule that moves, adds or removes walls ends with `roomsFollowWalls(before, after)`, so that the entries stay in their rooms.
+What the user says about a room is an entry in `plan.rooms` with a point inside the room. A room takes the first entry that lies in it. It holds only what the user has chosen, so a room with paint need not have a name. To add a value, add it to `RoomDetails` and write it like `setRoomPaint` in `model/paint.ts`. A value of the paint also goes into `PAINT_KEYS` there. Every rule that moves, adds or removes walls ends with `roomsFollowWalls(before, after, newId)`, so that the entries stay in their rooms and the parts of a divided room get their paint.
+
+**Paint.** `model/paint.ts` holds the ready colours, the defaults and these functions.
+
+| Function                                | Gives                                                                                  |
+| --------------------------------------- | -------------------------------------------------------------------------------------- |
+| `wallColourOf(room)`, `floorLook(room)` | How a room looks, with the defaults filled in. A material that is not known is plain   |
+| `faceColours(plan, outsideColour)`      | The colour of both sides of every wall: its own, that of the room, or that of the home |
+| `setRoomPaint`, `setFaceColour`         | The plan with another choice, for `store.run`                                          |
+
+The own colours of a wall are `leftColour` and `rightColour`, with the sides as in `room.walls`. `model/followPaint.ts` keeps them when walls become one. A selected room has the kind `room` and a selected wall face the kind `face`. Both are only selected alone and can be neither dragged nor deleted. `PaintPanel.vue` shows what can be chosen. A drag in the colour picker gives all its commands one `group`.
 
 **Doors and windows.** These functions in `model/openings.ts` describe them for other parts of the editor. Points are on the plan, in millimetres and not rounded.
 
@@ -624,11 +662,16 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 
 **Materials** are made once in `view3d/materials.ts`, shared by all layers and released by the scene. Those of furniture come from its files.
 
+- **Colours of walls and plain floors are in the points of the geometry**, as `color`, and their materials are white with `vertexColors`. So all walls stay one mesh, whatever their colours. Everything that is drawn with `materials.wall` or `materials.floor` needs that attribute.
+- Each wall mesh knows its `wallId` and the `parts` of its triangles, `left`, `right`, `top` or `between`. `surfaceAt` in `homeScene.ts` reads them to tell which face was clicked.
+- **Floors with a texture** come from `view3d/floorMaterials.ts`, one material for each floor that is in the home. It loads the files when a room gets that floor, shows the average colour until then, and releases them when no room has it any more. The place on the texture (`uv`) is in metres from the origin of the plan, so planks keep their size and place when a wall moves.
+- A layer hears of a new colour because paint is part of the plan. What it draws from the settings, such as `outsideColour`, has to be compared in `draw` of `homeScene.ts` too. The colour of the ceilings is that of their material and is set there.
+
 **Items** are drawn by `view3d/itemLayer.ts`. Each has a group at its place, with the id of the item as its `name`, and in it a clone of the model at the size of the item. `bottomOf(plan, item)` in `model/itemHeight.ts` says how high it stands or hangs, for the fit checks too, and `ceilingAt(plan, point)` how high the ceiling is.
 
 - `view3d/itemBody.ts` makes what stands at that place: the model, a copy of it with its own `main` material in the colour of the product, or a box with the photo. It releases what it made for one item. Another shape for a product starts here. `view3d/photoFiles.ts` loads each photo once.
 - `view3d/modelFiles.ts` loads each file once. `get(modelId)` gives the shape or nothing, and `onLoad` tells when to ask again. A clone shares its geometry and its materials with every other item of the model. To change `main` or `glow` for one item, clone that material for it and dispose the clone.
-- `view3d/itemTool.ts` turns the pointer and the keys into commands. It knows the scene only as `pick(x, y)` and `placeAt(x, y, level)`, so it can be tested without one. An item is held at the height where it was grabbed and stays under the pointer.
+- `view3d/itemTool.ts` turns the pointer and the keys into commands. It knows the scene only as `pick(x, y)`, `placeAt(x, y, level)` and `surfaceAt(x, y)`, so it can be tested without one. An item is held at the height where it was grabbed and stays under the pointer.
 - Every drag asks `snapItem` as the plan does, see "Where a dragged item goes", with the tolerance worked out from the size of a pixel at that distance. The `snap` it returns is not drawn in 3D yet.
 - `view3d/itemMarks.ts` draws the selection as lines. They are not in the content, so they throw no shadow, and selecting draws one frame without new shadows.
 - The camera follows the plan and not the items, or it would move in the middle of a drag. **Show the whole home** counts both.
@@ -730,9 +773,9 @@ A home has one plan and at least one variant, which has its items and the warnin
 
 The dismissals are saved with `PUT /homes/{home}/variants/{variant}/dismissals` and `{ "version": 1, "dismissals": [ … ] }`, in `variants.dismissals` and `variants.dismissals_version`. Each has a `kind`, the `ids` of what the warning is about, in `places` the space each of the items took at the time, and for some kinds a `state`, a short text that stands for what else the warning depends on. The server does not look the ids up, because the items are saved apart. `app/Homes/VariantCopy.php` copies a variant. The items get new ids there, and everything in the variant that refers to an item has to get them too. A `state` is a code that cannot be changed, so no item id may go into `stateOf`.
 
-The plan is `{ schema, vertices, walls, openings, rooms, sun, measurements }`. `measurements` is missing until the user has measured something. Each has an `id` and two different points, `start` and `end`, in whole millimetres. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds the names and not the rooms, see "Extend the editor". Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. Each refers to its model by `libraryModelId`, and the server refuses a model that is not in `library_models` and a size outside the limits of the model. `productId` and `colour` are there for an item that stands for a product. The server accepts only a product of the owner of the home, also one that was deleted since. Any other id gives the same 422, whether it exists or not. `x` and `y` are the middle of the item. An item with the `mount` `ceiling` hangs from the ceiling, wherever that is, and its `elevation` is 0. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree.
+The plan is `{ schema, vertices, walls, openings, rooms, sun, measurements }`. `measurements` is missing until the user has measured something. Each has an `id` and two different points, `start` and `end`, in whole millimetres. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds what the user has chosen and not the rooms, see "Extend the editor": an `id`, a point and, as far as chosen, `name`, `wallColour`, `floorMaterial`, `floorColour` and `floorRotation`, which is 0, 90, 180 or 270. A wall has `leftColour` and `rightColour` only for a face with its own colour. Colours are written like `#4f7396`, in small letters. A floor material is `plain` or an id of `resources/js/editor/model/floorMaterials.json`, which the server reads too, and any other one is refused. Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. Each refers to its model by `libraryModelId`, and the server refuses a model that is not in `library_models` and a size outside the limits of the model. `productId` and `colour` are there for an item that stands for a product. The server accepts only a product of the owner of the home, also one that was deleted since. Any other id gives the same 422, whether it exists or not. `x` and `y` are the middle of the item. An item with the `mount` `ceiling` hangs from the ceiling, wherever that is, and its `elevation` is 0. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree.
 
-The settings of the home, such as the walkway width, are saved with `PUT /homes/{home}/settings` and `{ "version": 1, "settings": { … } }`, with their version in `homes.settings_version`. The editor receives and sends all of them. `homes.settings` holds only those that differ from `Home::DEFAULT_SETTINGS`, so a home from before a setting existed gets its default. A new setting goes into `HomeSettings`, `Home::DEFAULT_SETTINGS` and `SettingsDocument`.
+The settings of the home, such as the walkway width and the colours of the outside and the ceilings, are saved with `PUT /homes/{home}/settings` and `{ "version": 1, "settings": { … } }`, with their version in `homes.settings_version`. The editor receives and sends all of them. `homes.settings` holds only those that differ from `Home::DEFAULT_SETTINGS`, so a home from before a setting existed gets its default. A new setting goes into `HomeSettings`, `Home::DEFAULT_SETTINGS` and `SettingsDocument`.
 
 The editor gets all variants as `variants` and the open one as `openVariantId`. That is `homes.open_variant_id`, and the oldest variant when it is empty or not there any more. It has no foreign key, because SQLite would have to build the table anew for it. These requests manage the variants. They have no version, and a variant of another home or another user gives a 404.
 
@@ -807,6 +850,7 @@ To try it without a call, start the server and the queue worker with `AI_PROVIDE
 - **There is no session.** `routes/shared.php` has the middleware group `shared` and not `web`, so the page does not know who is looking and is the same for everyone. `HandleSharedInertiaRequests` shares only the name of the app. A shared page can therefore not use anything of the signed-in user.
 - **The address is a secret.** `KeepAddressPrivate` keeps it from search engines, caches and other sites. It is in no session, not in the log of Laravel, and not in the files of the Inertia developer tools. A web server writes addresses to its access log, and `php artisan serve` prints them, so turn that off for `/share/` where the app is hosted.
 - An address can ask 60 times a minute, whether its links work or not. After that the answer is 429.
+- Paint and floors are sent, and of the settings only `outsideColour` and `ceilingColour`.
 - The place of the sun is sent, because the light depends on it. That is one of the cities of the list or a latitude.
 
 The owner uses these requests. A home of another user gives a 404.

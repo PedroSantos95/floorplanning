@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
+import { findChrome } from './chrome.mjs';
 import { catalogue, pictureFile, root } from './files.mjs';
 
 const sheetAt = process.argv.indexOf('--sheet');
@@ -25,18 +26,7 @@ const TYPES = {
     '.js': 'text/javascript',
     '.glb': 'model/gltf-binary',
 };
-const chrome = [
-    process.env.CHROME,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium',
-].find((path) => path && existsSync(path));
-
-if (!chrome) {
-    throw new Error('Chrome was not found. Set CHROME to its path.');
-}
+const chrome = findChrome();
 
 if (sheet) {
     mkdirSync(sheet, { recursive: true });

@@ -84,6 +84,7 @@ import {
     onlyOpening,
     onlyWall,
     removeSelected,
+    roomSelection,
     snapMove,
 } from '../../model/selection.ts';
 import type { SnappedItem } from '../../model/snapItem.ts';
@@ -460,6 +461,12 @@ export function createSelectTool({
                         ? t('editor.select_empty')
                         : t('editor.select_start'),
             };
+        }
+
+        const [{ kind }] = selection.value;
+
+        if (kind === 'room' || kind === 'face') {
+            return { text: t(`editor.select_${kind}`) };
         }
 
         return {
@@ -951,7 +958,17 @@ export function createSelectTool({
         tellItems(itemActions.duplicate());
     };
 
+    /** A room or a wall face can be painted, and neither moved nor deleted. */
+    const isSurface = () =>
+        selection.value.some(({ kind }) => kind === 'room' || kind === 'face');
+
     const remove = () => {
+        if (isSurface()) {
+            problem.value = t('editor.select_only_surface');
+
+            return;
+        }
+
         if (selection.value.every(({ kind }) => kind === 'corner')) {
             problem.value = t('editor.select_only_corners');
 
@@ -1329,7 +1346,11 @@ export function createSelectTool({
                 store.select([]);
                 namingAt.value = label.centre;
             } else if (!hit) {
-                store.select(shift ? before : []);
+                store.select(
+                    shift
+                        ? before
+                        : roomSelection(store.plan.value, pressed.at.plan),
+                );
             } else if (!shift) {
                 store.select([hit]);
             } else if (before.some((one) => isSame(one, hit))) {
@@ -1370,7 +1391,9 @@ export function createSelectTool({
             }
 
             if (key in ARROWS && !event.altKey) {
-                nudge(ARROWS[key], event);
+                if (!isSurface()) {
+                    nudge(ARROWS[key], event);
+                }
 
                 return true;
             }

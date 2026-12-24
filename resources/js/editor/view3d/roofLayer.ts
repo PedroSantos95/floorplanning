@@ -7,10 +7,13 @@ import type { CreateLayer } from './layer.ts';
 /** Keeps the sun out of the rooms from above. It is never seen. */
 export const createRoofLayer: CreateLayer = (materials) => {
     const flats = createFlatLayer(
-        materials.roof,
         ({ plan }) =>
-            roofsOf(plan).map((flat) => ({ ...flat, facing: 'down' })),
-        { castShadow: true, receiveShadow: false },
+            roofsOf(plan).map((flat) => ({
+                ...flat,
+                facing: 'down',
+                material: materials.roof,
+            })),
+        { castShadow: true, receiveShadow: false, name: 'roof' },
     );
     const steps = new Mesh(new BufferGeometry(), materials.roof);
 

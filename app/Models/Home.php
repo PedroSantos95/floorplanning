@@ -45,6 +45,8 @@ class Home extends Model
         'wallThickness' => 100,
         'wallHeight' => 2500,
         'walkwayWidth' => 600,
+        'outsideColour' => '#f1efea',
+        'ceilingColour' => '#f7f6f3',
     ];
 
     /**

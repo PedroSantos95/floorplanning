@@ -47,6 +47,7 @@ import {
 import { itemRefusedText } from '@/editor/view2d/tools/itemTexts';
 import type { PlanPointer, ToolDefinition } from '@/editor/view2d/tools/tool';
 import { SNAP_PIXELS } from '@/editor/view2d/tools/wallTool';
+import PaintPanel from '@/editor/PaintPanel.vue';
 import { useViewport, wheelFactor } from '@/editor/view2d/useViewport';
 import WarningLayer from '@/editor/view2d/WarningLayer.vue';
 import { t } from '@/lib/i18n';
@@ -62,7 +63,10 @@ const {
     paused = false,
     showsWarnings = true,
     showsReach = false,
+    showsPaint = true,
 } = defineProps<{
+    /** Off while the 3D view beside it has the panel to paint a room. */
+    showsPaint?: boolean;
     store: HomeStore;
     settings: HomeSettings;
     detection: PlanDetection;
@@ -703,6 +707,13 @@ onBeforeUnmount(() => {
             :key="active.definition.id"
             :tool="active.tool"
             :view="view"
+            @done="focusPlan"
+        />
+
+        <PaintPanel
+            v-if="showsPaint && active.definition === SELECT_TOOL"
+            :store="store"
+            class="absolute top-3 right-3 w-64 rounded-lg border bg-background p-3 shadow-sm @max-[75rem]:top-16"
             @done="focusPlan"
         />
 

@@ -58,20 +58,10 @@ export function createItemMarks(): ItemMarks {
             ...onCircle(at + 1),
         ]).flat(),
     );
-    const line = (options: ConstructorParameters<typeof LineMaterial>[0]) =>
-        new LineMaterial({
-            color: COLOUR,
-            linewidth: OUTLINE_PIXELS,
-            transparent: true,
-            depthWrite: false,
-            fog: false,
-            toneMapped: false,
-            ...options,
-        });
     const lines = {
-        visible: line({}),
-        hidden: line({ depthTest: false, opacity: 0.35 }),
-        ring: line({ depthTest: false, linewidth: RING_PIXELS }),
+        visible: selectionLine({}),
+        hidden: selectionLine({ depthTest: false, opacity: 0.35 }),
+        ring: selectionLine({ depthTest: false, linewidth: RING_PIXELS }),
     };
     const outlines = new Group();
     const turner = new Group();
@@ -168,6 +158,21 @@ export function createItemMarks(): ItemMarks {
             Object.values(lines).forEach((material) => material.dispose());
         },
     };
+}
+
+/** The material of a line around something that is selected. */
+export function selectionLine(
+    options: ConstructorParameters<typeof LineMaterial>[0],
+): LineMaterial {
+    return new LineMaterial({
+        color: COLOUR,
+        linewidth: OUTLINE_PIXELS,
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+        ...options,
+    });
 }
 
 /** A point on a circle of one metre, starting at the back. */

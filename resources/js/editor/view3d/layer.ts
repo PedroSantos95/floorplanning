@@ -1,5 +1,5 @@
 import type { Object3D } from 'three';
-import type { HomeDocuments } from '../model/documents.ts';
+import type { DrawnHome } from '../model/documents.ts';
 import type { Materials } from './materials.ts';
 
 /**
@@ -17,7 +17,7 @@ export type SceneLayer = {
      * drawn as one mesh for every material, see `merged.ts`.
      */
     readonly isMerged?: boolean;
-    update: (documents: HomeDocuments) => void;
+    update: (home: DrawnHome) => void;
     /** Release the geometry it made. The materials belong to the scene. */
     dispose: () => void;
 };

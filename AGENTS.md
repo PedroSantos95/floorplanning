@@ -30,6 +30,7 @@
 - Three.js objects are never reactive. Keep the renderer, scene, meshes, materials and lights in plain variables outside Vue state. If one must sit in Vue state, wrap it in `markRaw` or `shallowRef`. Never put one in `ref` or `reactive`.
 - Whoever creates a renderer, geometry, material or texture disposes it when the view leaves the page, stops its `ResizeObserver` and calls `renderer.forceContextLoss()`. `view3d/homeScene.ts` and `HomeView3D.vue` do this.
 - Draw a 3D frame when something changed, not in a permanent loop. Only a walk draws all the time, and it stops when the walk ends. Ask for it with `request()` in `view3d/frames.ts`.
+- Paint and floors are part of the plan and not of a variant. A colour goes into the points of a wall or a plain floor and never into a material of its own. Never change or remove a floor id of `editor/model/floorMaterials.json`, and accept a texture only when its source page confirms commercial use and changes today. Read "Paint" and "Floor textures" in README.md first.
 - Light strengths, colours, exposure and tone mapping are in `view3d/lighting.ts` only. Every mesh says whether it throws and receives shadows. Read "Light" and "Shadows" in README.md before you add a light, a material or a mesh.
 - Import Three.js by name from `three` and only from files that the editor page loads, so other pages do not download it.
 

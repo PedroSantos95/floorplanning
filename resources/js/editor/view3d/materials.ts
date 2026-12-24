@@ -11,18 +11,17 @@ export const THROWS_SHADOW = { shadowSide: DoubleSide } as const;
 /** The materials of the scene, each made once and shared. */
 export function createMaterials() {
     return {
+        // Matt paint. The points of a wall have the colour.
         wall: new MeshStandardMaterial({
             ...THROWS_SHADOW,
-            color: 0xf1efea,
+            vertexColors: true,
             roughness: 0.95,
         }),
-        floor: new MeshStandardMaterial({ color: 0xcbb89c, roughness: 0.9 }),
-        // Seen from below only. The scene shows it while someone walks.
-        ceiling: new MeshStandardMaterial({
-            color: 0xf7f6f3,
-            roughness: 1,
-            visible: false,
-        }),
+        // A floor without a texture. `floorMaterials.ts` has the others.
+        floor: new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+        // Seen from below only. The scene shows it while someone walks and gives
+        // it the colour of the home.
+        ceiling: new MeshStandardMaterial({ roughness: 1, visible: false }),
         // Only there to throw a shadow.
         roof: new MeshBasicMaterial({
             ...THROWS_SHADOW,

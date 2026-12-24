@@ -217,6 +217,7 @@ function fit() {
                         :home="{
                             plan: store.plan.value,
                             items: variant.items,
+                            settings: store.settings.value,
                         }"
                         :library="library"
                         :looks="looks"

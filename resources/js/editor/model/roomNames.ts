@@ -1,13 +1,15 @@
 import { encloses } from './geometry.ts';
 import limits from './limits.json' with { type: 'json' };
+import { hasPaint, paintOf } from './paint.ts';
 import type { Plan } from './plan.ts';
 import type { Room } from './rooms.ts';
 import type { NewId } from './walls.ts';
 import { randomId } from './walls.ts';
 
 /**
- * Give a room a name. An empty one removes it. What was kept from other rooms
- * that are now part of this one goes, so that it cannot come up later.
+ * Give a room a name. An empty one removes it, and the paint stays. What was
+ * kept from other rooms that are now part of this one goes, so that it cannot
+ * come up later.
  */
 export function setRoomName(
     plan: Plan,
@@ -24,13 +26,19 @@ export function setRoomName(
     const others = (plan.rooms ?? []).filter(
         (entry) => !encloses(room.lines, entry),
     );
-    const id = room.details?.id ?? newId();
+    const entry = {
+        id: room.details?.id ?? newId(),
+        ...room.label,
+        ...(name && { name }),
+        ...paintOf(room.details),
+    };
 
     return {
         ...plan,
-        rooms: name
-            ? [{ id, ...room.label, name }, ...others].slice(0, limits.rooms)
-            : others,
+        rooms:
+            name || hasPaint(room.details)
+                ? [entry, ...others].slice(0, limits.rooms)
+                : others,
     };
 }
 

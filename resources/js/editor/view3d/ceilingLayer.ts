@@ -12,13 +12,13 @@ const LOWER = 20;
 /** The ceiling of every room. See `ceiling` in `materials.ts`. */
 export const createCeilingLayer: CreateLayer = ({ ceiling }) =>
     createFlatLayer(
-        ceiling,
         ({ plan }) =>
             coversOf(plan).map((flat) => ({
                 ...flat,
                 height: flat.height - LOWER,
                 facing: 'down',
+                material: ceiling,
             })),
         // `roofLayer.ts` throws the shadow.
-        { castShadow: false, receiveShadow: true },
+        { castShadow: false, receiveShadow: true, name: 'ceiling' },
     );

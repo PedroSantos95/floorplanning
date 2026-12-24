@@ -102,9 +102,38 @@ await test('clicks select, Shift adds and takes away, Escape clears', () => {
     assert.deepEqual(selected(), []);
     assert.equal(key('Escape'), false);
     click(300, 100);
-    click(300, 300);
+    click(50, 300);
     assert.deepEqual(selected(), []);
     assert.equal(canUndo(), undefined);
+});
+
+await test('a click on the floor selects the room, to paint it', () => {
+    const { tool, click, drag, key, plan, canUndo } = setUp();
+    const kinds = () => tool.selection.value.map(({ kind }) => kind);
+    const before = plan.value;
+
+    // Away from the name of the room.
+    click(200, 200);
+    assert.deepEqual(kinds(), ['room']);
+    assert.equal(tool.hint.value.text, t('editor.select_room'));
+
+    // It stays selected while keys that move or delete do nothing.
+    key('Delete');
+    key('ArrowRight');
+    assert.deepEqual(kinds(), ['room']);
+    assert.equal(tool.hint.value.text, t('editor.select_only_surface'));
+    assert.equal(plan.value, before);
+    assert.equal(canUndo(), undefined);
+
+    // With a wall it is not selected any more.
+    click(300, 100, { shift: true });
+    assert.deepEqual(kinds(), ['wall']);
+
+    drag([200, 200], [300, 300]);
+    assert.deepEqual(kinds(), []);
+    click(200, 200);
+    assert.equal(key('Escape'), true);
+    assert.deepEqual(kinds(), []);
 });
 
 await test('a rectangle selects what is completely inside', () => {

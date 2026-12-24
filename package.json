@@ -11,6 +11,7 @@
         "types:check": "vue-tsc --noEmit",
         "library:build": "node resources/library/build.mjs",
         "library:check": "node resources/library/run-check.mjs",
+        "library:textures": "node resources/library/textures.mjs",
         "library:pictures": "node resources/library/pictures.mjs"
     },
     "dependencies": {

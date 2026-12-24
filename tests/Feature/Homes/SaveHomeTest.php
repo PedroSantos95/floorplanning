@@ -3,6 +3,7 @@
 namespace Tests\Feature\Homes;
 
 use App\Homes\Limits;
+use App\Homes\Paint;
 use App\Homes\PlanDocument;
 use App\Models\Home;
 use App\Models\Product;
@@ -12,6 +13,7 @@ use Closure;
 use Database\Factories\HomeFactory;
 use Database\Seeders\LibrarySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -339,7 +341,84 @@ class SaveHomeTest extends TestCase
             'id that is not an id' => ['0.id', ['id' => 'kitchen']],
             'unknown key' => ['0', ['area' => 12]],
             'repeated id' => ['1.id', ['id' => $id], ['id' => $id]],
+            'floor that is not there' => ['0.floorMaterial', ['floorMaterial' => 'lava']],
+            'floor that is not text' => ['0.floorMaterial', ['floorMaterial' => ['carpet']]],
+            'empty floor' => ['0.floorMaterial', ['floorMaterial' => '']],
+            'colour with a name' => ['0.wallColour', ['wallColour' => 'blue']],
+            'colour that is more' => ['0.wallColour', ['wallColour' => "#ffffff;\n"]],
+            'colour in capitals' => ['0.wallColour', ['wallColour' => '#FFFFFF']],
+            'empty colour' => ['0.floorColour', ['floorColour' => '']],
+            'no colour' => ['0.floorColour', ['floorColour' => null]],
+            'direction between two quarters' => ['0.floorRotation', ['floorRotation' => 45]],
+            'whole turn' => ['0.floorRotation', ['floorRotation' => 360]],
+            'direction as text' => ['0.floorRotation', ['floorRotation' => '90']],
         ];
+    }
+
+    public function test_paint_is_stored_with_the_plan(): void
+    {
+        $plan = $this->room();
+        $plan['walls'][0]['leftColour'] = '#4f7396';
+        $plan['walls'][1] = [...$plan['walls'][1], 'leftColour' => '#ffffff', 'rightColour' => '#c98a6b'];
+        $plan['rooms'] = [
+            $this->roomDetails(['wallColour' => '#4f7396', 'floorMaterial' => 'oak-parquet', 'floorColour' => '#cbb89c', 'floorRotation' => 270]),
+            // Without a name, and a floor that is not turned.
+            Arr::except($this->roomDetails(['floorMaterial' => 'plain', 'floorRotation' => 0]), 'name'),
+        ];
+
+        $this->savePlan($plan, 1)->assertOk();
+        $this->assertStored($plan, 2);
+        $this->get(route('homes.show', $this->home))->assertInertia(
+            fn (AssertableInertia $page) => $page->where('home.plan.rooms', $plan['rooms'])->where('home.plan.walls', $plan['walls']),
+        );
+    }
+
+    public function test_every_floor_of_the_editor_can_be_stored(): void
+    {
+        $plan = $this->room();
+        $plan['rooms'] = array_map(fn (string $id): array => $this->roomDetails(['floorMaterial' => $id]), Paint::floors());
+
+        $this->assertGreaterThanOrEqual(8, count($plan['rooms']));
+        $this->savePlan($plan, 1)->assertOk();
+        $this->assertStored($plan, 2);
+    }
+
+    #[DataProvider('invalidFaces')]
+    public function test_a_wall_colour_that_fails_the_check_answers_422_and_is_not_stored(string $side, mixed $colour): void
+    {
+        $plan = $this->room();
+        $plan['walls'][0][$side] = $colour;
+
+        $this->savePlan($plan, 1)->assertUnprocessable()->assertJsonValidationErrors("plan.walls.0.{$side}");
+        $this->assertStored(PlanDocument::empty(), 1);
+    }
+
+    /**
+     * @return array<string, array{string, mixed}>
+     */
+    public static function invalidFaces(): array
+    {
+        return [
+            'a name' => ['leftColour', 'red'],
+            'three digits' => ['rightColour', '#fff'],
+            'nothing' => ['leftColour', null],
+            'empty' => ['rightColour', ''],
+            'a number' => ['leftColour', 255],
+            'a style' => ['leftColour', '#ffffff;background:url(//example.com)'],
+        ];
+    }
+
+    public function test_another_user_can_neither_read_nor_change_the_paint(): void
+    {
+        $plan = $this->room();
+        $plan['rooms'] = [$this->roomDetails(['wallColour' => '#4f7396'])];
+        $this->savePlan($plan, 1)->assertOk();
+
+        $this->actingAs(User::factory()->create());
+        $this->get(route('homes.show', $this->home))->assertNotFound();
+        $this->savePlan([...$plan, 'rooms' => [$this->roomDetails(['wallColour' => '#ffffff'])]], 2)->assertNotFound();
+
+        $this->assertStored($plan, 2);
     }
 
     public function test_measurements_are_stored_with_the_plan(): void

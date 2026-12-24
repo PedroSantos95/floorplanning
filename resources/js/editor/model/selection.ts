@@ -34,7 +34,10 @@ import {
 } from './openings.ts';
 import type { OutlinedModels } from './outline.ts';
 import { itemAt, outlineOf } from './outline.ts';
+import type { WallFace } from './paint.ts';
 import type { Opening, Plan } from './plan.ts';
+import type { Room } from './rooms.ts';
+import { roomAt, roomsOf } from './rooms.ts';
 import type { LayeredModels } from './snapItem.ts';
 import { snapItem } from './snapItem.ts';
 import type { Snap } from './snapping.ts';
@@ -49,7 +52,11 @@ export type SelectionKind =
     | 'item'
     | 'corner'
     | 'opening'
-    | 'wall';
+    | 'wall'
+    /** One side of a wall, see `faceId`. */
+    | 'face'
+    /** Rooms have no id. This is a side of one of their walls. */
+    | 'room';
 
 export type Selected = { kind: SelectionKind; id: string };
 
@@ -207,7 +214,68 @@ const KINDS: Record<SelectionKind, KindRules> = {
                 )
                 .map(({ wall }) => wall.id),
     },
+    // Only the 3D view shows the faces of a wall, so a click there finds them.
+    face: {
+        ids: ({ plan }) =>
+            plan.walls.flatMap(({ id: wallId }) => [
+                faceId({ wallId, side: 'left' }),
+                faceId({ wallId, side: 'right' }),
+            ]),
+        at: () => undefined,
+        inside: () => [],
+    },
+    // Not found under the pointer, because a drag on the floor draws the
+    // rectangle. A click selects it, see `roomSelection`.
+    room: {
+        ids: ({ plan }) =>
+            roomsOf(plan).flatMap(({ walls }) => walls.map(faceId)),
+        at: () => undefined,
+        inside: () => [],
+    },
 };
+
+/** The side of a wall as the id of something selected. */
+export function faceId({ wallId, side }: WallFace): string {
+    return `${wallId}:${side}`;
+}
+
+/** What to select for the room at a point. Nothing outside all rooms. */
+export function roomSelection(plan: Plan, point: Point): Selected[] {
+    const room = roomAt(plan, point);
+
+    return room ? [{ kind: 'room', id: faceId(room.walls[0]) }] : [];
+}
+
+/** A room and the face of a wall are only ever selected alone. */
+export function selectable(selection: readonly Selected[]): Selected[] {
+    return selection.length === 1
+        ? [...selection]
+        : selection.filter(({ kind }) => kind !== 'room' && kind !== 'face');
+}
+
+/** The room that is selected. */
+export function selectedRoom(
+    plan: Plan,
+    selection: readonly Selected[],
+): Room | undefined {
+    const id = onlyOne(selection, 'room');
+
+    return id === undefined
+        ? undefined
+        : roomsOf(plan).find(({ walls }) =>
+              walls.some((face) => faceId(face) === id),
+          );
+}
+
+/** The face of a wall that is selected. */
+export function selectedFace(
+    selection: readonly Selected[],
+): WallFace | undefined {
+    const id = onlyOne(selection, 'face');
+    const [wallId, side] = id?.split(':') ?? [];
+
+    return side === 'left' || side === 'right' ? { wallId, side } : undefined;
+}
 
 const kinds = Object.keys(KINDS) as SelectionKind[];
 

@@ -2,6 +2,7 @@ import type { Point, Segment } from './geometry.ts';
 import { closedLine, distance, encloses, signedArea } from './geometry.ts';
 import { labelSpot } from './labelSpot.ts';
 import { doorSwing } from './openings.ts';
+import { hasPaint, paintOf } from './paint.ts';
 import type { Plan, RoomDetails, Vertex, Wall } from './plan.ts';
 import { wallFaces } from './wallOutlines.ts';
 import type { WallSide } from './wallSegments.ts';
@@ -83,13 +84,32 @@ export function roomsOf(plan: Plan): Room[] {
             ...shape,
             // In a small room the door may leave no place for it.
             label: clear && clear.space > 0 ? clear.point : shape.label,
-            details: plan.rooms?.find((entry) => encloses(shape.lines, entry)),
+            details: detailsOf(
+                (plan.rooms ?? []).filter((entry) =>
+                    encloses(shape.lines, entry),
+                ),
+            ),
         };
     });
 
     roomsByPlan.set(plan, rooms);
 
     return rooms;
+}
+
+/**
+ * What is known about a room, from the entries that lie in it. After rooms are
+ * joined there are several, those of the largest first. One that has no name
+ * leaves the name to the next one, and so it is with the paint.
+ */
+function detailsOf(entries: RoomDetails[]): RoomDetails | undefined {
+    const [first] = entries;
+    const named = entries.find(({ name }) => name !== undefined) ?? first;
+    const painted = entries.find(hasPaint) ?? first;
+
+    return named === first && painted === first
+        ? first
+        : { ...first, name: named.name, ...paintOf(painted) };
 }
 
 /** The room at a point. Walls count half to the room on each side. */

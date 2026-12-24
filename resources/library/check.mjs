@@ -8,11 +8,19 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { signedArea } from '../js/editor/model/geometry.ts';
 import { LIBRARY_CATEGORIES } from '../js/editor/model/library.ts';
 import { isOnItem, ownOutline } from '../js/editor/model/outline.ts';
-import { modelFile, pictureFile, root } from './files.mjs';
+import { modelFile, pictureFile, root, textureFile } from './files.mjs';
 
 /** The largest model file and the largest picture, in bytes. */
 export const MAX_MODEL_BYTES = 200 * 1024;
 export const MAX_PICTURE_BYTES = 20 * 1024;
+
+/** The largest pictures of a floor material, in bytes. */
+export const MAX_FLOOR_BYTES = {
+    colour: 160 * 1024,
+    normal: 100 * 1024,
+    roughness: 40 * 1024,
+    preview: 5 * 1024,
+};
 
 /** Sizes in the file may differ this much from the catalogue, in metres. */
 const TOLERANCE = 0.001;
@@ -325,17 +333,61 @@ export function entryProblems(model, sources) {
         }
     }
 
+    return [...problems, ...sourceProblems(source)];
+}
+
+function sourceProblems(source) {
     if (
         !source ||
         ['url', 'author', 'licence'].some((key) => !source[key]?.trim()) ||
         !/^\d{4}-\d{2}-\d{2}$/.test(source.checkedOn ?? '')
     ) {
-        problems.push('the source, author, licence or check date is missing');
-    } else if (source.commercialUse !== true || source.changes !== true) {
-        problems.push('the licence does not allow commercial use and changes');
+        return ['the source, author, licence or check date is missing'];
     }
 
-    return problems;
+    return source.commercialUse === true && source.changes === true
+        ? []
+        : ['the licence does not allow commercial use and changes'];
+}
+
+/** Every problem of a floor material with its pictures. */
+export function floorProblems(material, sources) {
+    const { id, asset, colour, width, depth, source } = material;
+    const problems = sourceProblems(sources[source]);
+
+    if (!/^[a-z]+(-[a-z]+)*$/.test(id ?? '') || id === 'plain') {
+        problems.push('the id is not a new one with only a-z and hyphens');
+    }
+
+    if (!/^[A-Za-z0-9]+$/.test(asset ?? '')) {
+        problems.push('the name at the source is missing');
+    }
+
+    if (!/^#[0-9a-f]{6}$/.test(colour ?? '')) {
+        problems.push('the colour is not like #aabbcc');
+    }
+
+    // A picture of a floor that is smaller or larger does not look real.
+    if (
+        ![width, depth].every(
+            (length) =>
+                Number.isInteger(length) && length >= 300 && length <= 5000,
+        )
+    ) {
+        problems.push('the width or depth is not in whole millimetres');
+    }
+
+    for (const [map, most] of Object.entries(MAX_FLOOR_BYTES)) {
+        const file = textureFile(id, map);
+
+        if (!existsSync(file)) {
+            problems.push(`the ${map} picture is missing`);
+        } else if (statSync(file).size > most) {
+            problems.push(`the ${map} picture is too large`);
+        }
+    }
+
+    return problems.map((problem) => `${id}: ${problem}`);
 }
 
 /** What is wrong with the catalogue as a whole. */

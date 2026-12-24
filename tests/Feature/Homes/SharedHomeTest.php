@@ -4,6 +4,7 @@ namespace Tests\Feature\Homes;
 
 use App\Homes\ItemsDocument;
 use App\Homes\PlanDocument;
+use App\Homes\SettingsDocument;
 use App\Models\Home;
 use App\Models\Product;
 use App\Models\ShareLink;
@@ -34,13 +35,16 @@ class SharedHomeTest extends TestCase
 
     private const array VERTEX = ['id', 'x', 'y'];
 
-    private const array WALL = ['id', 'start', 'end', 'thickness', 'height'];
+    private const array WALL = ['id', 'start', 'end', 'thickness', 'height', 'leftColour', 'rightColour'];
 
     private const array WINDOW = ['id', 'wallId', 'type', 'offset', 'width', 'height', 'sill'];
 
     private const array DOOR = [...self::WINDOW, 'hinge', 'swing'];
 
-    private const array ROOM = ['id', 'x', 'y', 'name'];
+    private const array ROOM = ['id', 'x', 'y', 'name', 'wallColour', 'floorMaterial', 'floorColour', 'floorRotation'];
+
+    /** The other settings are for drawing and checking. */
+    private const array SETTINGS = ['outsideColour', 'ceilingColour'];
 
     private const array SUN = ['northDeg', 'latitude', 'longitude', 'date', 'timeMinutes'];
 
@@ -62,15 +66,19 @@ class SharedHomeTest extends TestCase
         $owner = User::factory()->create(['name' => 'Olga Owner', 'email' => 'olga@example.com']);
         $owner->saveWalkSettings(1912, ['standing' => 1801, 'seated' => 1301, 'child' => 1001, 'wheelchair' => 1151]);
 
+        $plan = HomeFactory::plan([[0, 0], [4200, 0], [4200, 3500], [0, 3500]], [[0, 1], [1, 2], [2, 3], [3, 0]], [
+            ['wall' => 0, 'type' => 'door', 'offset' => 1000, 'width' => 800, 'height' => 2000, 'sill' => 0, 'hinge' => 'left', 'swing' => 'right'],
+            ['wall' => 2, 'type' => 'window', 'offset' => 1000, 'width' => 800, 'height' => 1200, 'sill' => 900],
+        ]);
+        $paint = ['wallColour' => '#4f7396', 'floorMaterial' => 'oak-parquet', 'floorColour' => '#cbb89c', 'floorRotation' => 90];
+
         $this->home = Home::factory()->for($owner)->withPlan([
-            ...HomeFactory::plan([[0, 0], [4200, 0], [4200, 3500], [0, 3500]], [[0, 1], [1, 2], [2, 3], [3, 0]], [
-                ['wall' => 0, 'type' => 'door', 'offset' => 1000, 'width' => 800, 'height' => 2000, 'sill' => 0, 'hinge' => 'left', 'swing' => 'right'],
-                ['wall' => 2, 'type' => 'window', 'offset' => 1000, 'width' => 800, 'height' => 1200, 'sill' => 900],
-            ]),
-            'rooms' => [['id' => (string) Str::uuid(), 'x' => 2000, 'y' => 2000, 'name' => 'Bedroom']],
+            ...$plan,
+            'walls' => array_map(fn (array $wall): array => [...$wall, 'leftColour' => '#ffffff', 'rightColour' => '#c98a6b'], $plan['walls']),
+            'rooms' => [['id' => (string) Str::uuid(), 'x' => 2000, 'y' => 2000, 'name' => 'Bedroom', ...$paint]],
             'measurements' => [['id' => (string) Str::uuid(), 'start' => ['x' => 100, 'y' => 100], 'end' => ['x' => 900, 'y' => 100]]],
             'sun' => ['northDeg' => 90, 'latitude' => 41.1579, 'longitude' => -8.6291, 'date' => '2026-06-21', 'timeMinutes' => 1080],
-        ])->create(['name' => 'Secret Street 12']);
+        ])->create(['name' => 'Secret Street 12', 'settings' => ['walkwayWidth' => 913, 'outsideColour' => '#e3d5bd']]);
         $this->variant = $this->home->variants()->sole();
         $this->variant->forceFill(['name' => 'Private name', 'items' => [$this->item()]])->save();
         [, $this->token] = ShareLink::createFor($this->variant);
@@ -87,7 +95,7 @@ class SharedHomeTest extends TestCase
         $this->assertSame([], $page['flash'] ?? []);
 
         $home = $page['props']['home'];
-        $this->assertKeys(['plan', 'items', 'library'], $home);
+        $this->assertKeys(['plan', 'settings', 'items', 'library'], $home);
         $this->assertKeys(self::PLAN, $home['plan']);
         $this->assertKeys(self::SUN, $home['plan']['sun']);
         $this->assertEachHasKeys(self::VERTEX, $home['plan']['vertices'], 4);
@@ -103,6 +111,8 @@ class SharedHomeTest extends TestCase
         // What is there is what the owner has.
         $this->assertEquals(Arr::except($this->home->plan, 'measurements'), $home['plan']);
         $this->assertEquals($this->variant->items, $home['items']);
+        // A colour the owner has not changed is there too.
+        $this->assertSame(['outsideColour' => '#e3d5bd', 'ceilingColour' => Home::DEFAULT_SETTINGS['ceilingColour']], $home['settings']);
 
         // The defaults and not the heights of the owner.
         $this->assertSame((new User)->walkSettings(), $page['props']['walkSettings']);
@@ -128,7 +138,10 @@ class SharedHomeTest extends TestCase
             $plan[$list] = $add($plan[$list]);
         }
 
-        $this->home->forceFill(['plan' => [...$plan, 'later' => ['LEAKED'], 'sun' => [...$plan['sun'], 'later' => 'LEAKED']]])->save();
+        $this->home->forceFill([
+            'plan' => [...$plan, 'later' => ['LEAKED'], 'sun' => [...$plan['sun'], 'later' => 'LEAKED']],
+            'settings' => ['later' => 'LEAKED'],
+        ])->save();
         $this->variant->forceFill(['items' => $add([[...$this->item(), 'productId' => 987654, 'note' => 'LEAKED']])])->save();
 
         $answer = $this->visit()->assertOk();
@@ -180,6 +193,7 @@ class SharedHomeTest extends TestCase
         $this->assertEqualsCanonicalizing(self::ROOM, $keysIn($lists['plan.rooms']['']));
         // Which product an item is belongs to the owner, so it is not shared.
         $this->assertEqualsCanonicalizing([...self::ITEM, 'productId'], $keysIn(ItemsDocument::entryRules()['items']['']));
+        $this->assertEqualsCanonicalizing([...self::SETTINGS, 'wallThickness', 'wallHeight', 'walkwayWidth'], $keysIn(SettingsDocument::rules()['settings']));
     }
 
     public function test_nothing_about_the_owner_the_home_or_its_other_variants_is_in_the_page(): void
@@ -193,7 +207,7 @@ class SharedHomeTest extends TestCase
 
         $html = (string) $this->visit()->assertOk()->getContent();
 
-        foreach (['Olga', 'olga@', 'Secret Street', 'Private name', 'Other variant', '123321', 'dismissed_kind', 'plan-images', 'mmPerPixel', '1912', '"user"', 'aiConnected', 'csrf'] as $private) {
+        foreach (['Olga', 'olga@', 'Secret Street', 'Private name', 'Other variant', '123321', 'dismissed_kind', 'plan-images', 'mmPerPixel', '1912', 'walkwayWidth', '"user"', 'aiConnected', 'csrf'] as $private) {
             $this->assertStringNotContainsString($private, $html);
         }
     }

@@ -36,6 +36,10 @@ export type Wall = {
     end: string;
     thickness: number;
     height: number;
+    /** Of its left face alone, such as `#dfe6e0`. Else the room decides. */
+    leftColour?: string;
+    /** Of its right face alone. */
+    rightColour?: string;
 };
 
 /** A door or a window on a wall. */
@@ -72,14 +76,25 @@ type OnWall = {
 /**
  * What the user has said about a room. Rooms themselves are worked out from the
  * walls in `rooms.ts` and are not stored. A room takes the first entry whose
- * point lies inside it. `followRooms.ts` keeps the points in their rooms.
+ * point lies inside it. `followRooms.ts` keeps the points in their rooms, and
+ * `paint.ts` has the defaults for how a room looks.
  */
 export type RoomDetails = {
     id: string;
     x: number;
     y: number;
-    name: string;
+    name?: string;
+    /** Of every wall face that looks into the room, such as `#dfe6e0`. */
+    wallColour?: string;
+    /** An id of `floorMaterials.json`, or `plain`. */
+    floorMaterial?: string;
+    /** Of the floor while it is `plain`. */
+    floorColour?: string;
+    /** Clockwise, in degrees. */
+    floorRotation?: FloorRotation;
 };
+
+export type FloorRotation = 0 | 90 | 180 | 270;
 
 /**
  * A distance the user has measured, as two different points. They are fixed: a
@@ -123,6 +138,10 @@ export type HomeSettings = {
     wallHeight: number;
     /** A person needs a gap at least this wide to walk through. */
     walkwayWidth: number;
+    /** Of every wall face that looks into no room, such as `#dfe6e0`. */
+    outsideColour: string;
+    /** Of all ceilings. */
+    ceilingColour: string;
 };
 
 /** A home as the server sends it to the editor. */

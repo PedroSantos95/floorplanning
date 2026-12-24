@@ -8,6 +8,7 @@ import type { Plan } from '@/editor/model/plan';
 import { outwards } from '@/editor/model/resizeSide';
 import type { Selected } from '@/editor/model/selection';
 import { idsOf } from '@/editor/model/selection';
+import { surfaceOutlines } from '@/editor/model/surfaceOutlines';
 import type { View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
 import { wallOutlines } from '@/editor/model/wallOutlines';
@@ -63,6 +64,20 @@ function corners(selection: readonly Selected[]) {
 const selected = computed(() => tool.selection.value);
 const selectedWalls = computed(() => wallPaths(selected.value));
 const selectedCorners = computed(() => corners(selected.value));
+
+/** Around the floor of the selected room, or along the selected wall face. */
+const surfaces = computed(() => {
+    const end = selected.value[0]?.kind === 'room' ? 'Z' : '';
+
+    return surfaceOutlines(plan, selected.value).map(
+        (corners) =>
+            `M${corners
+                .filter(({ level }) => level === 0)
+                .map((point) => toScreen(view, point))
+                .map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`)
+                .join('L')}${end}`,
+    );
+});
 
 const hovered = computed(() =>
     tool.hovered.value ? [tool.hovered.value] : [],
@@ -219,6 +234,14 @@ const movingEnd = computed(() => {
 
 <template>
     <g class="pointer-events-none">
+        <path
+            v-for="path in surfaces"
+            :key="path"
+            :d="path"
+            data-test="selected-surface"
+            class="fill-none stroke-sky-600"
+            stroke-width="4"
+        />
         <path
             v-for="{ id, path } in wallPaths(hovered)"
             :key="id"

@@ -1,3 +1,4 @@
+import { paintFollowsWalls } from './followPaint.ts';
 import { openingsFollowWalls } from './followWalls.ts';
 import type { Plan } from './plan.ts';
 
@@ -28,7 +29,10 @@ export type WallFollower = (
  * rule that changes a wall reports it, so a follower sees all of them in the
  * order in which they happen, within the same undo step.
  */
-export const WALL_FOLLOWERS: WallFollower[] = [openingsFollowWalls];
+export const WALL_FOLLOWERS: WallFollower[] = [
+    openingsFollowWalls,
+    paintFollowsWalls,
+];
 
 export function reportWallChange(
     before: Plan,

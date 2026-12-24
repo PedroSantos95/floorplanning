@@ -1,7 +1,11 @@
 import { distance, encloses } from './geometry.ts';
-import type { Plan } from './plan.ts';
+import limits from './limits.json' with { type: 'json' };
+import { hasPaint, paintOf } from './paint.ts';
+import type { Plan, RoomDetails } from './plan.ts';
 import type { Room } from './rooms.ts';
 import { roomsOf } from './rooms.ts';
+import type { NewId } from './walls.ts';
+import { randomId } from './walls.ts';
 import { wallSegments } from './wallSegments.ts';
 
 /**
@@ -11,14 +15,20 @@ import { wallSegments } from './wallSegments.ts';
  *
  * - A room is recognised by its walls, so its walls can move past the point of
  *   its entry. The point then moves back into the room.
- * - Of a divided room, the part that holds the label keeps the name.
- * - Of several rooms that become one, the largest gives the name. The entries
- *   of the others stay behind it and come back when they are divided again.
+ * - Of a divided room, the part that holds the label keeps the name. All parts
+ *   keep the paint and the floor.
+ * - Of several rooms that become one, the largest with a name gives the name,
+ *   and the largest with paint gives the paint and the floor. The entries of the
+ *   others stay behind and come back when they are divided again.
  * - An entry whose room is opened stays where it is, for when it is closed
  *   again. It goes with the last of the walls, or when a room that was there
  *   already takes its place.
  */
-export function roomsFollowWalls(before: Plan, after: Plan): Plan {
+export function roomsFollowWalls(
+    before: Plan,
+    after: Plan,
+    newId: NewId = randomId,
+): Plan {
     const entries = after.rooms ?? [];
 
     if (entries.length === 0) {
@@ -29,7 +39,7 @@ export function roomsFollowWalls(before: Plan, after: Plan): Plan {
         return { ...after, rooms: [] };
     }
 
-    const { partsOf, isNew } = compareRooms(before, after);
+    const { partsOf, originOf, isNew } = compareRooms(before, after);
     const now = roomsOf(after);
     const wallsLeft = new Set(after.walls.map(({ id }) => id));
 
@@ -50,7 +60,7 @@ export function roomsFollowWalls(before: Plan, after: Plan): Plan {
                 : [{ entry, room: at, size: 0 }];
         }
 
-        const isShown = from.details === entry;
+        const isShown = from.details?.id === entry.id;
         const point = isShown ? from.label : entry;
         const room =
             parts.find(({ lines }) => encloses(lines, point)) ?? parts[0];
@@ -76,11 +86,20 @@ export function roomsFollowWalls(before: Plan, after: Plan): Plan {
         ...placed.filter(isFirst),
         ...placed.filter((one) => !isFirst(one)),
     ].map(({ entry }) => entry);
+    const added = now.flatMap((room): RoomDetails[] => {
+        const paint = paintOf(originOf(room)?.details);
 
-    return rooms.length === entries.length &&
-        rooms.every((entry, index) => entry === entries[index])
+        return hasPaint(paint) &&
+            !rooms.some((entry) => encloses(room.lines, entry))
+            ? [{ id: newId(), ...room.label, ...paint }]
+            : [];
+    });
+    const all = [...rooms, ...added].slice(0, limits.rooms);
+
+    return all.length === entries.length &&
+        all.every((entry, index) => entry === entries[index])
         ? after
-        : { ...after, rooms };
+        : { ...after, rooms: all };
 }
 
 function compareRooms(before: Plan, after: Plan) {
@@ -135,6 +154,10 @@ function compareRooms(before: Plan, after: Plan) {
                 ? parts
                 : sharing(hasOnlyNewSides, ({ wallId }) => wallId, room);
         },
+        /** The room of which this one was the whole or a part. */
+        originOf: (room: Room): Room | undefined =>
+            sharing(old, key, room)[0] ??
+            old.find(({ lines }) => encloses(lines, room.label)),
         /** Whether a room was not there before in any shape. */
         isNew: (room: Room) =>
             hasOnlyNewSides.has(room) &&

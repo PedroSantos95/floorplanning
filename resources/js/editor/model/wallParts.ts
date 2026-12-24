@@ -1,4 +1,4 @@
-import type { Point } from './geometry.ts';
+import type { Point, Segment } from './geometry.ts';
 import {
     add,
     direction,
@@ -10,17 +10,30 @@ import {
 import { openingsOn, stretchOf } from './openings.ts';
 import type { Opening, Plan, Wall } from './plan.ts';
 import { triangulate } from './triangulate.ts';
-import { wallOutlines } from './wallOutlines.ts';
+import { wallFaces } from './wallOutlines.ts';
+import type { WallSide } from './wallSegments.ts';
 import { wallSegments } from './wallSegments.ts';
 
 /** A solid piece of a wall that stands straight up. In millimetres. */
 export type WallPart = {
     /** Seen from above, clockwise on the screen and not rounded. */
     footprint: Point[];
+    /**
+     * The face of the wall along each edge of the footprint, from the point with
+     * the same index to the next one. The ends of a wall and the sides of its
+     * openings are in no face.
+     */
+    sides: (WallSide | undefined)[];
     /** Above the floor. */
     bottom: number;
     top: number;
 };
+
+/**
+ * What a piece of a wall belongs to: one of its two faces, its top, or the
+ * narrow pieces between the faces, at its ends and around its openings.
+ */
+export type SurfacePart = WallSide | 'top' | 'between';
 
 /**
  * Triangles in millimetres. Every point is three numbers: `x` of the plan, the
@@ -31,6 +44,8 @@ export type Surface = {
     positions: number[];
     /** The direction in which each point faces, with length 1. */
     normals: number[];
+    /** One for each triangle. */
+    parts: SurfacePart[];
 };
 
 /** Slivers with less than this, in square millimetres, are left out. */
@@ -50,7 +65,7 @@ export function wallParts(plan: Plan): Map<string, WallPart[]> {
         return known;
     }
 
-    const outlines = wallOutlines(plan);
+    const faces = wallFaces(plan);
     const parts = new Map(
         wallSegments(plan).flatMap(({ wall, segment }) => {
             const along = direction(segment.start, segment.end);
@@ -61,8 +76,7 @@ export function wallParts(plan: Plan): Map<string, WallPart[]> {
                           wall.id,
                           cutWall(
                               wall,
-                              // These run counterclockwise.
-                              outlines.get(wall.id)!.toReversed(),
+                              outlineWithSides(segment, faces.get(wall.id)!),
                               openingsOn(plan, wall.id),
                               (point) =>
                                   dot(subtract(point, segment.start), along),
@@ -78,33 +92,74 @@ export function wallParts(plan: Plan): Map<string, WallPart[]> {
     return parts;
 }
 
+/** A point of an outline, and the face along the edge from it to the next. */
+type OutlinePoint = { point: Point; side: WallSide | undefined };
+
+/** The outline of `wallOutlines`, the other way round: clockwise. */
+function outlineWithSides(
+    { start, end }: Segment,
+    faces: Record<WallSide, Point[]>,
+): OutlinePoint[] {
+    // Seen backwards, the edge from a point leads to the one before it.
+    const face = (side: WallSide) =>
+        faces[side].map((point, index) => ({
+            point,
+            side: index > 0 ? side : undefined,
+        }));
+
+    return [
+        { point: start, side: undefined },
+        ...face('right'),
+        { point: end, side: undefined },
+        ...face('left'),
+    ].toReversed();
+}
+
 function cutWall(
     wall: Wall,
-    outline: Point[],
+    outline: OutlinePoint[],
     openings: Opening[],
     positionOf: (point: Point) => number,
 ): WallPart[] {
     const cuts = openings.map(stretchOf).flatMap(({ from, to }) => [from, to]);
     const points = withCuts(outline, [...new Set(cuts)], positionOf);
-    const between = (from: number, to: number) =>
-        points
-            .filter(({ position }) => position >= from && position <= to)
-            .map(({ point }) => point);
+    const between = (from: number, to: number) => {
+        const isInside = ({ position }: { position: number }) =>
+            position >= from && position <= to;
+        const kept = points.flatMap(({ point, side, position }, index) =>
+            isInside({ position })
+                ? [
+                      {
+                          point,
+                          // Else the edge is the cut across the wall.
+                          side: isInside(points[(index + 1) % points.length])
+                              ? side
+                              : undefined,
+                      },
+                  ]
+                : [],
+        );
+
+        return {
+            footprint: kept.map(({ point }) => point),
+            sides: kept.map(({ side }) => side),
+        };
+    };
 
     const beside = [-Infinity, ...cuts, Infinity];
     const full = Array.from({ length: openings.length + 1 }, (_, index) => ({
-        footprint: between(beside[2 * index], beside[2 * index + 1]),
+        ...between(beside[2 * index], beside[2 * index + 1]),
         bottom: 0,
         top: wall.height,
     }));
     const around = openings.flatMap((opening) => {
         const { from, to } = stretchOf(opening);
-        const footprint = between(from, to);
+        const piece = between(from, to);
 
         return [
-            { footprint, bottom: 0, top: opening.sill },
+            { ...piece, bottom: 0, top: opening.sill },
             {
-                footprint,
+                ...piece,
                 bottom: opening.sill + opening.height,
                 top: wall.height,
             },
@@ -122,17 +177,17 @@ function cutWall(
  * of a cut then use the very same points.
  */
 function withCuts(
-    outline: Point[],
+    outline: OutlinePoint[],
     cuts: number[],
     positionOf: (point: Point) => number,
-): { point: Point; position: number }[] {
-    return outline.flatMap((point, index) => {
-        const next = outline[(index + 1) % outline.length];
+): (OutlinePoint & { position: number })[] {
+    return outline.flatMap(({ point, side }, index) => {
+        const next = outline[(index + 1) % outline.length].point;
         const position = positionOf(point);
         const length = positionOf(next) - position;
 
         return [
-            { point, position },
+            { point, side, position },
             ...cuts
                 .filter(
                     (cut) => (cut - position) * (cut - position - length) < 0,
@@ -143,6 +198,7 @@ function withCuts(
                         point,
                         scale(subtract(next, point), (cut - position) / length),
                     ),
+                    side,
                     position: cut,
                 })),
         ];
@@ -178,10 +234,17 @@ export function wallSurfaces(plan: Plan): Map<string, Surface> {
 
     return new Map(
         [...parts].map(([wallId, own]) => {
-            const surface: Surface = { positions: [], normals: [] };
+            const surface: Surface = { positions: [], normals: [], parts: [] };
+            const highest = Math.max(...own.map(({ top }) => top));
+            /** Everything that was added since the last call. */
+            const mark = (part: SurfacePart) => {
+                while (surface.parts.length * 9 < surface.positions.length) {
+                    surface.parts.push(part);
+                }
+            };
 
             for (const part of own) {
-                for (const [from, to] of sidesOf(part)) {
+                sidesOf(part).forEach(([from, to], index) => {
                     const covered =
                         covers.get(`${keyOf(to)} ${keyOf(from)}`) ?? [];
 
@@ -192,12 +255,16 @@ export function wallSurfaces(plan: Plan): Map<string, Surface> {
                             { point: to, levels: levelsAt(to, band) },
                         );
                     }
-                }
+
+                    mark(part.sides[index] ?? 'between');
+                });
 
                 addLevel(surface, part.footprint, part.top, 1);
+                mark(part.top === highest ? 'top' : 'between');
 
                 if (part.bottom > 0) {
                     addLevel(surface, part.footprint, part.bottom, -1);
+                    mark('between');
                 }
             }
 

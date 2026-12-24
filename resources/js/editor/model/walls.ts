@@ -195,6 +195,7 @@ export function drawWall(
                       result,
                       new Set(added.flatMap((wall) => [wall.start, wall.end])),
                   ),
+                  newId,
               ),
               start,
               end,
