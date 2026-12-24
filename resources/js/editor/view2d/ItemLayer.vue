@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { fromBelow, isFlat } from '@/editor/model/footprint';
 import type { Item } from '@/editor/model/items';
+import { isLit } from '@/editor/model/lamps';
 import type { OutlinedModels } from '@/editor/model/outline';
 import type { ItemLooks } from '@/editor/model/productItem';
 import type { View } from '@/editor/model/viewport';
@@ -26,6 +27,18 @@ const {
     /** They are not placed yet. */
     isNew?: boolean;
 }>();
+
+/** How far from its middle the mark of a lamp is, as a part of its size. */
+const LIGHT_AT = 0.36;
+
+/** Eight short rays around the mark of a lamp that is on. */
+const RAYS = Array.from({ length: 8 }, (_, index) => {
+    const angle = (index * Math.PI) / 4;
+    const at = (radius: number) =>
+        `${(Math.cos(angle) * radius).toFixed(2)} ${(Math.sin(angle) * radius).toFixed(2)}`;
+
+    return `M${at(5.5)}L${at(8)}`;
+}).join('');
 
 const shapes = computed(() =>
     fromBelow(items).map((item, index, all) => {
@@ -52,6 +65,11 @@ const shapes = computed(() =>
                 view,
                 models,
             ),
+            // At the top right of the item, clear of its name and its front.
+            light:
+                !isNew && isLit(item, models)
+                    ? `translate(${(x + width * LIGHT_AT).toFixed(2)} ${(y - front * 2 * LIGHT_AT).toFixed(2)})`
+                    : undefined,
             tint: looks.tintOf(item),
             photo: looks.photoOf(item),
             top: models.customOf?.(item)?.top.map(({ color, points }) => ({
@@ -95,6 +113,7 @@ const shapes = computed(() =>
                 top,
                 toItem,
                 box,
+                light,
             } in shapes"
             :key="item.id"
             :data-test="isNew ? 'new-item' : 'item'"
@@ -170,6 +189,19 @@ const shapes = computed(() =>
             >
                 {{ name.text }}
             </text>
+            <!-- Always the same size, so it shows on a small lamp too. -->
+            <g v-if="light" :transform="light" data-test="item-light">
+                <path
+                    :d="RAYS"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    class="stroke-amber-600 dark:stroke-amber-300"
+                />
+                <circle
+                    r="3.5"
+                    class="fill-amber-300 stroke-amber-600 dark:stroke-amber-300"
+                />
+            </g>
         </g>
     </g>
 </template>

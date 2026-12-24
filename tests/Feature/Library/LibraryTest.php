@@ -36,6 +36,11 @@ class LibraryTest extends TestCase
         $this->assertSame('oval', $lamp->outline);
         $this->assertSame([1, 0], LibraryModel::findOrFail('sofa-chaise')->forEditor()['outline'][1]);
         $this->assertTrue($lamp->emits_light);
+        $this->assertSame(['kind' => 'spot', 'at' => [0, 92, 0], 'strength' => 3], $lamp->forEditor()['light']);
+        $this->assertSame(
+            LibraryModel::query()->where('emits_light', true)->pluck('id')->all(),
+            LibraryModel::query()->whereNotNull('light')->pluck('id')->all(),
+        );
         $this->assertSame([420, 420, 900], [$lamp->width_mm, $lamp->depth_mm, $lamp->height_mm]);
         $this->assertSame([200, 800], [$lamp->min_width_mm, $lamp->max_width_mm]);
 
@@ -44,6 +49,20 @@ class LibraryTest extends TestCase
         $this->assertSame($source['author'], $lamp->author);
         $this->assertSame($source['licence'], $lamp->licence);
         $this->assertSame($source['checkedOn'], $lamp->licence_checked_on->toDateString());
+    }
+
+    public function test_lamps_from_before_shine_like_those_of_the_catalogue(): void
+    {
+        $this->seed(LibrarySeeder::class);
+        $lights = fn (): array => LibraryModel::query()->whereNotNull('light')->pluck('light', 'id')->sortKeys()->all();
+        $seeded = $lights();
+        $migration = require database_path('migrations/2026_12_24_030000_add_light_to_library_models_table.php');
+
+        $migration->down();
+        $migration->up();
+
+        $this->assertCount(7, $seeded);
+        $this->assertEquals($seeded, $lights());
     }
 
     public function test_the_box_can_get_any_ordinary_size(): void
@@ -115,6 +134,7 @@ class LibraryTest extends TestCase
                             'layer' => 'beside',
                             'outline' => 'rectangle',
                             'emitsLight' => false,
+                            'light' => null,
                             'tintable' => true,
                             'keepsProportions' => false,
                             'modelUrl' => asset('library/sofa-two-seat.glb'),

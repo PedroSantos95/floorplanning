@@ -36,6 +36,7 @@ class LibrarySeeder extends Seeder
                 'layer' => $model['layer'],
                 'outline' => json_encode($model['outline'], JSON_THROW_ON_ERROR),
                 'emits_light' => $model['emitsLight'],
+                'light' => isset($model['light']) ? json_encode($model['light'], JSON_THROW_ON_ERROR) : null,
                 'tintable' => $model['tintable'],
                 'keeps_proportions' => $model['keepsProportions'],
             ];

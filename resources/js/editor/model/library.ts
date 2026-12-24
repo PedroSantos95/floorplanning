@@ -48,6 +48,19 @@ export type LibraryOutline =
 
 export type Range = { min: number; max: number };
 
+/** How a lamp gives light. */
+export type LampLight = {
+    /** To all sides, or down only from under a closed shade. */
+    kind: 'point' | 'spot';
+    /**
+     * The middle of the bulb in millimetres, at the default size: to the right
+     * of the middle, up from the lowest point and to the front of the middle.
+     */
+    at: readonly [right: number, up: number, front: number];
+    /** Compared with the other lamps. 1 is an ordinary floor lamp. */
+    strength: number;
+};
+
 /**
  * A 3D model the app ships with, as the server sends it. In its file the
  * front faces `+z`, which is down on the plan, and the lowest point is at 0.
@@ -67,6 +80,8 @@ export type LibraryModel = {
     layer: LibraryLayer;
     outline: LibraryOutline;
     emitsLight: boolean;
+    /** Only a model that gives light has it. */
+    light: LampLight | null;
     tintable: boolean;
     keepsProportions: boolean;
     modelUrl: string;
@@ -76,7 +91,7 @@ export type LibraryModel = {
 /** What the 3D view needs to draw items of a model. */
 export type DrawnModel = Pick<
     LibraryModel,
-    'id' | 'width' | 'depth' | 'height' | 'modelUrl' | 'tintable'
+    'id' | 'width' | 'depth' | 'height' | 'modelUrl' | 'tintable' | 'light'
 >;
 
 /** Lower case and without accents. */

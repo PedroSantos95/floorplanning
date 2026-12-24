@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property 'under'|'beside'|'above' $layer
  * @property 'rectangle'|'oval'|list<array{float|int, float|int}>|null $outline
  * @property bool $emits_light
+ * @property array{kind: 'point'|'spot', at: list<int>, strength: float|int}|null $light
  * @property bool $tintable
  * @property bool $keeps_proportions
  */
@@ -61,6 +62,7 @@ class LibraryModel extends Model
             'layer' => $this->layer,
             'outline' => $this->outline ?? 'rectangle',
             'emitsLight' => $this->emits_light,
+            'light' => $this->light,
             'tintable' => $this->tintable,
             'keepsProportions' => $this->keeps_proportions,
             'modelUrl' => $this->modelUrl(),
@@ -99,6 +101,7 @@ class LibraryModel extends Model
             'licence_checked_on' => 'date',
             'outline' => 'json',
             'emits_light' => 'boolean',
+            'light' => 'json',
             'tintable' => 'boolean',
             'keeps_proportions' => 'boolean',
         ];

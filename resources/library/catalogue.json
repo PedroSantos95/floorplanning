@@ -834,6 +834,7 @@
             "layer": "beside",
             "outline": "oval",
             "emitsLight": true,
+            "light": { "kind": "point", "at": [0, 1390, 0], "strength": 1 },
             "tintable": true,
             "keepsProportions": true
         },
@@ -863,6 +864,7 @@
             "layer": "beside",
             "outline": "rectangle",
             "emitsLight": true,
+            "light": { "kind": "spot", "at": [0, 1640, 410], "strength": 1.2 },
             "tintable": true,
             "keepsProportions": true
         },
@@ -892,6 +894,7 @@
             "layer": "beside",
             "outline": "oval",
             "emitsLight": true,
+            "light": { "kind": "point", "at": [0, 360, 0], "strength": 0.5 },
             "tintable": true,
             "keepsProportions": true
         },
@@ -921,6 +924,7 @@
             "layer": "beside",
             "outline": "rectangle",
             "emitsLight": true,
+            "light": { "kind": "spot", "at": [0, 365, 128], "strength": 0.5 },
             "tintable": true,
             "keepsProportions": true
         },
@@ -950,6 +954,7 @@
             "layer": "above",
             "outline": "oval",
             "emitsLight": true,
+            "light": { "kind": "spot", "at": [0, 92, 0], "strength": 3 },
             "tintable": true,
             "keepsProportions": false
         },
@@ -979,6 +984,7 @@
             "layer": "above",
             "outline": "oval",
             "emitsLight": true,
+            "light": { "kind": "spot", "at": [0, 35, 0], "strength": 3 },
             "tintable": true,
             "keepsProportions": true
         },
@@ -1008,6 +1014,7 @@
             "layer": "above",
             "outline": "rectangle",
             "emitsLight": true,
+            "light": { "kind": "spot", "at": [0, 60, 0], "strength": 3 },
             "tintable": true,
             "keepsProportions": false
         },

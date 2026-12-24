@@ -2,6 +2,8 @@
 import {
     DoorOpen,
     Footprints,
+    Lightbulb,
+    LightbulbOff,
     Maximize,
     Palette,
     Ruler,
@@ -20,10 +22,20 @@ import {
 import { toast } from 'vue-sonner';
 import EyeHeightPanel from '@/editor/EyeHeightPanel.vue';
 import { isForeignKey } from '@/editor/keyboard';
+import LampPanel from '@/editor/LampPanel.vue';
 import type { LibraryDrag, LibraryDrags } from '@/editor/libraryDrag';
 import { withCustomModels } from '@/editor/model/customModel';
+import type { LightSettings } from '@/editor/model/lamps';
+import {
+    isLamp,
+    isLit,
+    lampsOnly,
+    setLight,
+    switchAllLamps,
+} from '@/editor/model/lamps';
 import type { LibraryModel } from '@/editor/model/library';
 import type { ItemLooks } from '@/editor/model/productItem';
+import { idsOf } from '@/editor/model/selection';
 import { randomId } from '@/editor/model/walls';
 import HomeColoursPanel from '@/editor/HomeColoursPanel.vue';
 import PaintPanel from '@/editor/PaintPanel.vue';
@@ -154,6 +166,8 @@ onBeforeUnmount(() => {
 
 // Items
 
+const models = withCustomModels(library, looks.customOf);
+
 const tool = createItemTool(
     store,
     {
@@ -161,7 +175,7 @@ const tool = createItemTool(
         placeAt: (x, y, level) => scene?.items.placeAt(x, y, level),
         surfaceAt: (x, y) => scene?.items.surfaceAt(x, y),
     },
-    withCustomModels(library, looks.customOf),
+    models,
 );
 
 const { isBusy, hovered } = tool;
@@ -306,6 +320,38 @@ function reset() {
     emit('done');
 }
 
+// Lamps
+
+const hasLamps = computed(() =>
+    store.items.value.some((item) => isLamp(item, models)),
+);
+const areLampsOn = computed(() =>
+    store.items.value.some((item) => isLit(item, models)),
+);
+const selectedItems = computed(() => idsOf(store.selection.value, 'item'));
+
+/** The selected lamps, when nothing else is selected. */
+const lamps = computed(() =>
+    lampsOnly(
+        store.items.value.filter(({ id }) => selectedItems.value.has(id)),
+        models,
+    ),
+);
+
+function switchLamps() {
+    store.run(({ items }) => ({ items: switchAllLamps(items, models) }));
+    emit('done');
+}
+
+function changeLight(change: Partial<LightSettings>, group?: symbol) {
+    store.run(
+        ({ items }) => ({
+            items: setLight(items, selectedItems.value, models, change),
+        }),
+        group,
+    );
+}
+
 // Walking
 
 const hint = computed((): ToolHint => {
@@ -441,6 +487,15 @@ function onBlur() {
                         @click="toggle('sun')"
                     />
                     <ToolbarButton
+                        :icon="areLampsOn ? Lightbulb : LightbulbOff"
+                        :name="t('lamp.lamps')"
+                        labelled
+                        :aria-pressed="areLampsOn"
+                        :disabled="!hasLamps"
+                        data-test="lamps"
+                        @click="switchLamps"
+                    />
+                    <ToolbarButton
                         :icon="Palette"
                         :name="t('paint.home')"
                         :aria-pressed="panel === 'colours'"
@@ -487,6 +542,14 @@ function onBlur() {
                 v-else
                 :store="store"
                 class="w-60 rounded-lg border bg-background p-3 shadow-sm"
+                @done="emit('done')"
+            />
+            <!-- Beside the plan, the panel of the plan has it. -->
+            <LampPanel
+                v-if="alone && phase === 'orbit' && lamps.length > 0"
+                :lamps="lamps"
+                class="w-60 rounded-lg border bg-background p-3 shadow-sm"
+                @change="changeLight"
                 @done="emit('done')"
             />
         </div>

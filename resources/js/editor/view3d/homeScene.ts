@@ -17,6 +17,7 @@ import type { Point } from '../model/geometry.ts';
 import { footprintOf } from '../model/footprint.ts';
 import { boundsOf } from '../model/geometry.ts';
 import type { Item } from '../model/items.ts';
+import { haveSameLook } from '../model/lamps.ts';
 import type { ItemLooks } from '../model/productItem.ts';
 import type { DrawnModel } from '../model/library.ts';
 import type { Selected } from '../model/selection.ts';
@@ -32,6 +33,7 @@ import { createFrames } from './frames.ts';
 import { createCustomShapes } from './customShapes.ts';
 import { createItemLayer } from './itemLayer.ts';
 import { createItemMarks } from './itemMarks.ts';
+import { createLampLights } from './lampLights.ts';
 import type { ItemHit, ItemView, PlanPlace } from './itemTool.ts';
 import type { CreateLayer } from './layer.ts';
 import { createMaterials } from './materials.ts';
@@ -140,8 +142,10 @@ export function createHomeScene(
         frames.request();
     };
     const planLayers = PLAN_LAYERS.map((create) => create(materials, redraw));
+    const lamps = createLampLights(library, looks.customOf);
     const onLoad = () => {
         itemLayer.showLoaded();
+        lamps.showLoaded();
         redraw();
     };
     const files = createModelFiles({
@@ -184,6 +188,7 @@ export function createHomeScene(
     );
     ground.renderOrder = -1;
     ground.receiveShadow = true;
+    lamps.applyTo(ground);
 
     const scene = new Scene();
     const fog = new Fog(0);
@@ -192,6 +197,7 @@ export function createHomeScene(
     scene.add(
         ground,
         daylight.object,
+        lamps.object,
         content,
         surfaceMarks.object,
         marks.object,
@@ -250,8 +256,13 @@ export function createHomeScene(
 
         if (isPlanNew || documents.items !== shown?.items) {
             itemLayer.update(documents);
-            isContentNew = true;
+            lamps.update(documents, isPlanNew);
             areMarksOld = true;
+
+            // The light of a lamp changes no shadow, not even its own.
+            if (!shown || !haveSameLook(documents.items, shown.items)) {
+                isContentNew = true;
+            }
         }
 
         if (areMarksOld) {
@@ -271,6 +282,7 @@ export function createHomeScene(
 
         if (isContentNew) {
             isContentNew = false;
+            lamps.applyTo(content);
             daylight.setContent(new Box3().setFromObject(content));
         }
 
@@ -297,7 +309,17 @@ export function createHomeScene(
         surfaceMarks.object.visible = !isWalking;
         marks.follow(camera, pixelAt);
 
-        if (daylight.prepareShadows()) {
+        const { hasNewShadows, goesOn } = lamps.prepare(
+            camera,
+            performance.now(),
+        );
+
+        if (hasNewShadows) {
+            renderer.shadowMap.needsUpdate = true;
+        }
+
+        // Not `||`, because both have something to prepare.
+        if ([daylight.prepareShadows(), goesOn].includes(true)) {
             frames.request();
         }
 
@@ -513,6 +535,7 @@ export function createHomeScene(
         },
         setShadows(shown) {
             daylight.setShadows(shown);
+            lamps.setShadows(shown);
             frames.request();
         },
         setVisible(visible) {
@@ -582,6 +605,7 @@ export function createHomeScene(
             surfaceMarks.dispose();
             building.dispose();
             daylight.dispose();
+            lamps.dispose();
             ground.geometry.dispose();
             Object.values(materials).forEach((material) => material.dispose());
             renderer.dispose();

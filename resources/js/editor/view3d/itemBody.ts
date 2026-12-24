@@ -1,6 +1,8 @@
 import type { BufferGeometry, Material, Object3D, Texture } from 'three';
 import { Mesh, MeshStandardMaterial, Vector2 } from 'three';
 import type { ItemSize } from '../model/itemSize.ts';
+import type { LightSettings } from '../model/lamps.ts';
+import { lampGlow } from './lighting.ts';
 import type { Materials } from './materials.ts';
 import { THROWS_SHADOW } from './materials.ts';
 
@@ -23,12 +25,17 @@ export type ItemBody = {
     isModel: boolean;
     /** The item has another size, so the photo is cut in another way. */
     fit: (size: ItemSize) => void;
+    /** Let the bulb and the shade of a lamp glow, or not when it is off. */
+    shine: (light: LightSettings) => void;
     /** Release what was made for this item alone. */
     dispose: () => void;
 };
 
 /** The part of a model that takes the colour of a product. */
 const MAIN = 'main';
+
+/** The part of a lamp that gives light. */
+const GLOW = 'glow';
 
 /** The side faces of a box that shows a photo, when it has no colour. */
 const PLAIN = '#e9e9e6';
@@ -64,21 +71,26 @@ function createPlainBody(
         parts,
         isModel: false,
         fit: () => {},
+        shine: () => {},
         dispose: () => {},
     };
 }
 
-/** A clone shares its materials with all others, so only a copy is coloured. */
+/**
+ * A clone shares its materials with all others, so what differs from item to
+ * item is a copy: the part with the colour, and the part of a lamp that glows.
+ */
 function createModelBody(parts: BodyParts, shape: Object3D): ItemBody {
     const object = shape.clone();
-    const own = new Map<Material, Material>();
+    const own = new Map<Material, MeshStandardMaterial>();
     const { tint } = parts;
 
-    const coloured = (material: Material) => {
-        if (
-            material.name !== MAIN ||
-            !(material instanceof MeshStandardMaterial)
-        ) {
+    const ownOf = (material: Material) => {
+        const isOwn =
+            material.name === GLOW ||
+            (material.name === MAIN && tint !== undefined);
+
+        if (!isOwn || !(material instanceof MeshStandardMaterial)) {
             return material;
         }
 
@@ -86,27 +98,38 @@ function createModelBody(parts: BodyParts, shape: Object3D): ItemBody {
 
         // The colours of the library are only an example, so it takes their
         // place. A texture is multiplied by it and keeps its pattern.
-        (copy as MeshStandardMaterial).color.set(tint!);
+        if (material.name === MAIN) {
+            copy.color.set(tint!);
+        }
+
         own.set(material, copy);
 
         return copy;
     };
 
-    if (tint !== undefined) {
-        object.traverse((part) => {
-            if (part instanceof Mesh) {
-                part.material = Array.isArray(part.material)
-                    ? part.material.map(coloured)
-                    : coloured(part.material);
-            }
-        });
-    }
+    object.traverse((part) => {
+        if (part instanceof Mesh) {
+            part.material = Array.isArray(part.material)
+                ? part.material.map(ownOf)
+                : ownOf(part.material);
+        }
+    });
 
     return {
         object,
         parts,
         isModel: true,
         fit: () => {},
+        shine(light) {
+            const { colour, strength } = lampGlow(light);
+
+            own.forEach((material) => {
+                if (material.name === GLOW) {
+                    material.emissive.copy(colour);
+                    material.emissiveIntensity = strength;
+                }
+            });
+        },
         dispose: () => own.forEach((material) => material.dispose()),
     };
 }
@@ -145,6 +168,7 @@ function createPhotoBox(
             cover(front.map!, width / height);
             cover(top.map!, width / depth);
         },
+        shine: () => {},
         dispose() {
             for (const face of [front, top]) {
                 face.map!.dispose();

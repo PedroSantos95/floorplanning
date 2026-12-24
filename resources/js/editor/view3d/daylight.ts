@@ -107,6 +107,8 @@ export function createDaylight(
     renderer.shadowMap.autoUpdate = false;
     sun.castShadow = true;
     sun.shadow.mapSize.set(SHADOW_PIXELS, SHADOW_PIXELS);
+    // Lamps have shadows too, and those must not draw these again.
+    sun.shadow.autoUpdate = false;
 
     /** From the home to the sun, of length 1. */
     const towards = new Vector3(0, 1, 0);
@@ -170,6 +172,7 @@ export function createDaylight(
 
             if (wereShadowsDrawn) {
                 renderer.shadowMap.needsUpdate = true;
+                sun.shadow.needsUpdate = true;
                 areShadowsOld = false;
                 areShadowsDue = false;
             }

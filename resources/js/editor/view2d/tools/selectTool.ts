@@ -22,6 +22,8 @@ import {
     subtract,
 } from '../../model/geometry.ts';
 import type { Item, Placement } from '../../model/items.ts';
+import type { LightSettings } from '../../model/lamps.ts';
+import { lampsOnly, setLight } from '../../model/lamps.ts';
 import type { MeasurementEnd } from '../../model/measurements.ts';
 import {
     measurementsOf,
@@ -164,6 +166,10 @@ export type SelectTool = Tool & {
     /** Let the selected item show the custom model of its product. */
     showCustomModel: () => void;
     customModels: CustomModels;
+    /** The selected lamps, when nothing but lamps is selected. */
+    lamps: ComputedRef<Item[]>;
+    /** Changes of one drag have the same `group`. */
+    setLight: (change: Partial<LightSettings>, group?: symbol) => void;
     /** What the user can choose from, in the order of the library. */
     choices: readonly LibraryModel[];
     /** The product of an item, unless it was deleted. */
@@ -1053,6 +1059,20 @@ export function createSelectTool({
                     products.value,
                 ),
             });
+        },
+        lamps: computed(() => lampsOnly(items.value, library)),
+        setLight(change, group) {
+            store.run(
+                (home) => ({
+                    items: setLight(
+                        home.items,
+                        idsOf(selection.value, 'item'),
+                        library,
+                        change,
+                    ),
+                }),
+                group,
+            );
         },
         choices: [...library.values()],
         productOf: (item) => productOf(item, products.value),

@@ -20,6 +20,7 @@ import {
     formatExactLength,
     formatRoundLength,
 } from '@/editor/format';
+import LampPanel from '@/editor/LampPanel.vue';
 import MeasureField from '@/editor/MeasureField.vue';
 import { distance } from '@/editor/model/geometry';
 import { ITEM_AXES } from '@/editor/model/itemSize';
@@ -398,6 +399,13 @@ function remove() {
                 @change="changeModel"
                 @show-custom="showCustomModel"
                 @build="buildCustomModel"
+            />
+            <LampPanel
+                v-if="tool.lamps.value.length > 0"
+                :lamps="tool.lamps.value"
+                class="border-b pb-3 @max-3xl:col-span-full"
+                @change="tool.setLight"
+                @done="emit('done')"
             />
             <!-- Beside each other, to leave more of the plan. -->
             <div

@@ -41,6 +41,8 @@ final class SharedHome
         'id', 'libraryModelId', 'x', 'y', 'rotation', 'width', 'depth', 'height', 'elevation', 'mount',
         // How the item looks. It does not say which product it comes from.
         'colour',
+        // How a lamp is set.
+        'lightOn', 'lightStrength', 'lightColour',
     ];
 
     /**
@@ -136,6 +138,7 @@ final class SharedHome
                 'outline' => $model->outline ?? 'rectangle',
                 'modelUrl' => $model->modelUrl(),
                 'tintable' => $model->tintable,
+                'light' => $model->light,
             ])
             ->all());
     }

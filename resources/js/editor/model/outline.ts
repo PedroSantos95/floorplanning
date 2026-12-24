@@ -17,10 +17,11 @@ import type { LibraryModel } from './library.ts';
 /**
  * The models by id, with the shape the library gives for each. Make the map with
  * `withCustomModels`, so that items with a custom model have the shape of that.
+ * The plan also marks those that give light.
  */
 export type OutlinedModels = ReadonlyMap<
     string,
-    Partial<Pick<LibraryModel, 'outline'>>
+    Partial<Pick<LibraryModel, 'outline' | 'light'>>
 > & { customOf?: CustomOf };
 
 /**

@@ -53,6 +53,7 @@ class SharedHomeTest extends TestCase
 
     private const array ITEM = [
         'id', 'libraryModelId', 'x', 'y', 'rotation', 'width', 'depth', 'height', 'elevation', 'mount', 'colour',
+        'lightOn', 'lightStrength', 'lightColour',
     ];
 
     private Home $home;
@@ -110,7 +111,7 @@ class SharedHomeTest extends TestCase
         $this->assertKeys(self::WINDOW, $home['plan']['openings'][1]);
         $this->assertEachHasKeys(self::ITEM, $home['items'], 1);
         // Only the one model that is used, and not where it came from.
-        $this->assertEachHasKeys(['id', 'name', 'width', 'depth', 'height', 'outline', 'modelUrl', 'tintable'], $home['library'], 1);
+        $this->assertEachHasKeys(['id', 'name', 'width', 'depth', 'height', 'outline', 'modelUrl', 'tintable', 'light'], $home['library'], 1);
 
         // What is there is what the owner has.
         $this->assertEquals(Arr::except($this->home->plan, 'measurements'), $home['plan']);
@@ -449,6 +450,9 @@ class SharedHomeTest extends TestCase
             'elevation' => 0,
             'mount' => 'floor',
             'colour' => '#336699',
+            'lightOn' => true,
+            'lightStrength' => 80,
+            'lightColour' => 'neutral',
         ];
     }
 }

@@ -1,3 +1,4 @@
+import type { LightColour } from './lamps.ts';
 import type { LibraryModel } from './library.ts';
 import type { Dismissal } from './warnings.ts';
 
@@ -41,6 +42,11 @@ export type Item = {
     modelSource?: 'custom';
     /** The colour of the product, such as `#3c66a0`. */
     colour?: string;
+    /** How a lamp is set. `lightOf` in `lamps.ts` says what missing ones mean. */
+    lightOn?: boolean;
+    /** In whole percent. */
+    lightStrength?: number;
+    lightColour?: LightColour;
 };
 
 /** Where an item is and which way it faces. */

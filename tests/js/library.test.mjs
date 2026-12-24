@@ -137,6 +137,34 @@ await test('the parts to tint and to light have to be there', async () => {
     ]);
 });
 
+await test('a lamp says where its bulb is, and nothing else does', async () => {
+    const lamp = find('ceiling-lamp-pendant');
+    const wrong = ['light and emitsLight do not belong together'];
+
+    assert.deepEqual(entryProblems(lamp, sources), []);
+    assert.deepEqual(
+        entryProblems({ ...lamp, light: undefined }, sources),
+        wrong,
+    );
+    assert.deepEqual(
+        entryProblems({ ...lamp, emitsLight: false }, sources),
+        wrong,
+    );
+
+    for (const change of [{ kind: 'area' }, { at: [0, 92] }, { strength: 0 }]) {
+        const light = { ...lamp.light, ...change };
+
+        assert.deepEqual(entryProblems({ ...lamp, light }, sources), wrong);
+    }
+
+    const beside = { ...lamp, light: { ...lamp.light, at: [0, 700, 0] } };
+
+    assert.deepEqual(await modelProblems(lamp, read(lamp.id)), []);
+    assert.deepEqual(await modelProblems(beside, read(lamp.id)), [
+        'its bulb is not inside the material "glow"',
+    ]);
+});
+
 await test('a model without a licence for commercial use is refused', () => {
     const box = find('box');
     const own = sources.own;

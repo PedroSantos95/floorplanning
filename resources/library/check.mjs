@@ -207,6 +207,29 @@ function isOutline(outline) {
     );
 }
 
+/** Whether a point in millimetres is in the box around what glows. */
+function hasBulbAt(scene, at) {
+    const box = new Box3();
+
+    scene.traverse((part) => {
+        if (part.material?.name === 'glow') {
+            box.expandByObject(part, true);
+        }
+    });
+
+    return box.containsPoint(new Vector3(...at).divideScalar(1000));
+}
+
+/** Whether a model says how it gives light, and only when it does. */
+function hasRightLight({ emitsLight, light }) {
+    return emitsLight
+        ? ['point', 'spot'].includes(light?.kind) &&
+              light.at?.length === 3 &&
+              light.at.every(Number.isInteger) &&
+              light.strength > 0
+        : light === undefined;
+}
+
 /** What is wrong with the shape in a model file. */
 export async function modelProblems(model, bytes) {
     const problems = [];
@@ -277,6 +300,8 @@ export async function modelProblems(model, bytes) {
 
     if (model.emitsLight && !materials.has('glow')) {
         problems.push('it gives light but has no material "glow"');
+    } else if (model.light && !hasBulbAt(scene, model.light.at)) {
+        problems.push('its bulb is not inside the material "glow"');
     }
 
     return problems;
@@ -317,6 +342,10 @@ export function entryProblems(model, sources) {
         if (typeof model[flag] !== 'boolean') {
             problems.push(`${flag} is not true or false`);
         }
+    }
+
+    if (!hasRightLight(model)) {
+        problems.push('light and emitsLight do not belong together');
     }
 
     for (const axis of Object.keys(AXES)) {

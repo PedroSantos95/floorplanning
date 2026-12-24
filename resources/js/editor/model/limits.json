@@ -26,6 +26,7 @@
     "openingSill": { "min": 0, "max": 9900 },
     "itemSize": { "min": 1, "max": 20000 },
     "itemElevation": { "min": 0, "max": 10000 },
+    "lightStrength": { "min": 10, "max": 200 },
     "northDeg": { "min": 0, "max": 359 },
     "latitude": { "min": -90, "max": 90 },
     "longitude": { "min": -180, "max": 180 },

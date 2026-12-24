@@ -618,7 +618,31 @@ class SaveHomeTest extends TestCase
             'no product id' => ['.productId', ['productId' => null]],
             'colour by name' => ['.colour', ['colour' => 'blue']],
             'colour that is not text' => ['.colour', ['colour' => ['#1f4e8c']]],
+            'light that is a number' => ['.lightOn', ['lightOn' => 1]],
+            'light without a value' => ['.lightOn', ['lightOn' => null]],
+            'light too weak' => ['.lightStrength', ['lightStrength' => 9]],
+            'light too strong' => ['.lightStrength', ['lightStrength' => 201]],
+            'half a percent' => ['.lightStrength', ['lightStrength' => 50.5]],
+            'strength as text' => ['.lightStrength', ['lightStrength' => '50']],
+            'light of another colour' => ['.lightColour', ['lightColour' => 'red']],
+            'light without a colour' => ['.lightColour', ['lightColour' => '']],
+            'light with several colours' => ['.lightColour', ['lightColour' => ['warm']]],
         ];
+    }
+
+    public function test_the_light_of_a_lamp_is_saved_with_it(): void
+    {
+        $lamp = ['libraryModelId' => 'table-lamp-shade', 'width' => 300, 'depth' => 300, 'height' => 480];
+        $items = [
+            $this->item([...$lamp, 'lightOn' => false, 'lightStrength' => 10, 'lightColour' => 'cool']),
+            $this->item([...$lamp, 'lightStrength' => 200, 'lightColour' => 'neutral']),
+            // One that was placed before lamps gave light.
+            $this->item($lamp),
+        ];
+
+        $this->saveItems($items, 1)->assertOk();
+
+        $this->assertEquals($items, $this->variant->fresh()->items);
     }
 
     /**
@@ -697,6 +721,9 @@ class SaveHomeTest extends TestCase
         $items = array_map(fn (int $i): array => $this->item([
             'productId' => $product->id,
             'colour' => '#1f4e8c',
+            'lightOn' => false,
+            'lightStrength' => 100,
+            'lightColour' => 'neutral',
             'x' => -400000 - $i,
             'rotation' => 359.9,
             ...$i % 2 === 0 ? [] : [

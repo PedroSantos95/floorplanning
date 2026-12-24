@@ -3,6 +3,7 @@ import { Box3, BoxGeometry, Group, MathUtils, Matrix4, Vector3 } from 'three';
 import type { HomeDocuments } from '../model/documents.ts';
 import { bottomOf } from '../model/itemHeight.ts';
 import type { Item } from '../model/items.ts';
+import { lightOf } from '../model/lamps.ts';
 import type { DrawnModel } from '../model/library.ts';
 import { millimetresToMetres } from '../model/units.ts';
 import type { BodyParts, ItemBody } from './itemBody.ts';
@@ -105,6 +106,11 @@ export function createItemLayer(
 
         stand.name = item.id;
         body.fit(item);
+
+        if (model?.light) {
+            body.shine(lightOf(item));
+        }
+
         body.object.scale.copy(sizeOf(item));
 
         // The file has the default size of the model.

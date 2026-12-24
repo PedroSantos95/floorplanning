@@ -1,4 +1,6 @@
 import { Color, MathUtils, NeutralToneMapping } from 'three';
+import type { LightColour, LightSettings } from '../model/lamps.ts';
+import type { LampLight } from '../model/library.ts';
 
 /**
  * Every strength and colour of light in the 3D view.
@@ -44,6 +46,66 @@ export const SHADES = [
  * and wall, and at full strength no room would look like one.
  */
 export const SUN_WITHOUT_SHADOWS = 0.35;
+
+/** The light of a lamp, by its setting. */
+const LAMP_COLOURS: Record<LightColour, number> = {
+    warm: 0xffc487,
+    neutral: 0xfff0dd,
+    cool: 0xd3e4ff,
+};
+
+/** What an ordinary lamp at 100 percent gives, in the candela of Three.js. */
+const LAMP_STRENGTH = 3.5;
+
+/**
+ * How far an ordinary lamp shines, in metres. Farther away its light would be
+ * too weak to see, and what it does not reach costs nothing.
+ */
+const LAMP_REACH = 8;
+
+/**
+ * The light from under a closed shade: from straight down to its side, and which
+ * part of that is the soft edge.
+ */
+export const LAMP_CONE = MathUtils.degToRad(80);
+export const LAMP_EDGE = 0.3;
+
+/** How much brighter the bulb or the shade is than a white wall in the sun. */
+const GLOW = 1.1;
+
+export type LampLighting = {
+    colour: Color;
+    /** For a `PointLight` or a `SpotLight`. */
+    strength: number;
+    /** Nothing beyond this gets light, in metres. */
+    reach: number;
+};
+
+/** The light of a lamp. The model says how strong it is beside the others. */
+export function lampLighting(
+    { strength, colour }: LightSettings,
+    { strength: ofModel }: Pick<LampLight, 'strength'>,
+): LampLighting {
+    const relative = (strength / 100) * ofModel;
+
+    return {
+        colour: new Color(LAMP_COLOURS[colour]),
+        strength: LAMP_STRENGTH * relative,
+        reach: LAMP_REACH * Math.sqrt(relative),
+    };
+}
+
+/** What the bulb or the shade of a lamp shines with itself. */
+export function lampGlow({ isOn, strength, colour }: LightSettings): {
+    colour: Color;
+    strength: number;
+} {
+    return {
+        colour: new Color(LAMP_COLOURS[colour]),
+        // The eye sees half the light as more than half as bright.
+        strength: isOn ? GLOW * Math.sqrt(strength / 100) : 0,
+    };
+}
 
 /** By the height of the sun in degrees. In between the values are mixed. */
 const BY_ALTITUDE: readonly (Omit<Lighting, 'sky' | 'sun' | 'fill'> & {

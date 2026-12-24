@@ -27,7 +27,7 @@ final class ItemsDocument implements HomeDocument
     {
         return [
             'items' => [
-                '' => ['array:id,libraryModelId,x,y,rotation,width,depth,height,elevation,mount,productId,modelSource,colour'],
+                '' => ['array:id,libraryModelId,x,y,rotation,width,depth,height,elevation,mount,productId,modelSource,colour,lightOn,lightStrength,lightColour'],
                 'id' => ['required', 'string', 'uuid'],
                 // Whether it is in the library is checked in problems().
                 'libraryModelId' => ['required', 'string', 'max:100'],
@@ -48,6 +48,12 @@ final class ItemsDocument implements HomeDocument
                 // model of the library. See missingCustomModels().
                 'modelSource' => ['string', 'in:custom'],
                 'colour' => ['string', 'regex:/\A#[0-9a-f]{6}\z/'],
+                // Left out of a lamp until the user changes them. Another item
+                // may have them too, when it got the model of a lamp and lost
+                // it again.
+                'lightOn' => ['sometimes', 'required', 'boolean:strict'],
+                'lightStrength' => ['sometimes', 'required', 'integer:strict', Limits::between('lightStrength')],
+                'lightColour' => ['sometimes', 'required', 'string', 'in:warm,neutral,cool'],
             ],
         ];
     }

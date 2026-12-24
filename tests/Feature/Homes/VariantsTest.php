@@ -142,6 +142,27 @@ class VariantsTest extends TestCase
         $this->assertSame([$sofa, $chair], $this->main->fresh()->owned);
     }
 
+    public function test_a_lamp_in_a_copy_has_the_same_light_and_changes_on_its_own(): void
+    {
+        $this->seed(LibrarySeeder::class);
+        $lamp = $this->item([
+            'libraryModelId' => 'table-lamp-shade', 'width' => 300, 'depth' => 300, 'height' => 480,
+            'lightOn' => true, 'lightStrength' => 40, 'lightColour' => 'cool',
+        ]);
+        $this->main->forceFill(['items' => [$lamp]])->save();
+
+        $copy = $this->postJson(route('homes.variants.duplicate', [$this->home, $this->main]))->assertCreated()->json('variant');
+        $this->assertEquals([...$lamp, 'id' => $copy['items'][0]['id']], $copy['items'][0]);
+
+        $this->putJson(
+            route('homes.variants.items.save', [$this->home, $copy['id']]),
+            ['version' => 1, 'items' => [[...$copy['items'][0], 'lightOn' => false, 'lightColour' => 'warm']]],
+        )->assertOk();
+
+        $this->assertEquals([$lamp], $this->main->fresh()->items);
+        $this->assertFalse(Variant::findOrFail($copy['id'])->items[0]['lightOn']);
+    }
+
     public function test_a_dismissed_warning_stays_dismissed_in_a_copy(): void
     {
         [$bed, $desk] = [$this->item(), $this->item(['x' => 200])];
