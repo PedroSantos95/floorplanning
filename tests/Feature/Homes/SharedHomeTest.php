@@ -152,15 +152,15 @@ class SharedHomeTest extends TestCase
 
     public function test_an_item_of_a_product_is_shared_at_its_size_and_colour_without_the_product(): void
     {
-        $product = Product::factory()->for($this->home->user)->create(['name' => 'Secret sofa', 'url' => 'https://shop.example/secret-sofa']);
+        $product = Product::factory()->for($this->home->user)->create(['name' => 'Secret sofa', 'url' => 'https://shop.example/secret-sofa', 'price' => 7654321]);
         $item = [...$this->item(), 'width' => 3300, 'colour' => '#c0ffee'];
-        $this->variant->forceFill(['items' => [[...$item, 'productId' => $product->id]]])->save();
+        $this->variant->forceFill(['items' => [[...$item, 'productId' => $product->id]], 'owned' => [$product->id, 8765432]])->save();
 
         $answer = $this->visit()->assertOk();
 
         $this->assertEquals([$item], $answer->inertiaPage()['props']['home']['items']);
 
-        foreach (['productId', 'Secret sofa', 'shop.example', 'secret-sofa', 'photo'] as $private) {
+        foreach (['productId', 'Secret sofa', 'shop.example', 'secret-sofa', 'photo', '7654321', '8765432', 'owned', 'price', 'currency', 'EUR'] as $private) {
             $this->assertStringNotContainsString($private, (string) $answer->getContent());
         }
     }
@@ -318,6 +318,7 @@ class SharedHomeTest extends TestCase
         $this->putJson(route('homes.settings.save', $this->home), ['version' => 1])->assertUnauthorized();
         $this->putJson(route('homes.variants.items.save', [$this->home, $this->variant]), ['version' => 1, 'items' => []])->assertUnauthorized();
         $this->putJson(route('homes.variants.dismissals.save', [$this->home, $this->variant]), ['version' => 1])->assertUnauthorized();
+        $this->putJson(route('homes.variants.owned.save', [$this->home, $this->variant]), ['version' => 1, 'owned' => []])->assertUnauthorized();
         $this->patchJson(route('homes.variants.update', [$this->home, $this->variant]), ['name' => 'Taken'])->assertUnauthorized();
         $this->putJson(route('walking.update'), [])->assertUnauthorized();
 

@@ -10,6 +10,7 @@
     "variants": 20,
     "dismissals": 500,
     "dismissalIds": 100,
+    "owned": 1000,
     "coordinate": { "min": -500000, "max": 500000 },
     "planImageBytes": 8388608,
     "planImagePixels": 40000000,

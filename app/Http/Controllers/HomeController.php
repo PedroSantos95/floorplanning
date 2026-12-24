@@ -7,6 +7,7 @@ use App\Actions\Homes\SaveDocument;
 use App\Http\Requests\Homes\HomeNameRequest;
 use App\Http\Requests\Homes\SaveDismissalsRequest;
 use App\Http\Requests\Homes\SaveItemsRequest;
+use App\Http\Requests\Homes\SaveOwnedRequest;
 use App\Http\Requests\Homes\SavePlanRequest;
 use App\Http\Requests\Homes\SaveSettingsRequest;
 use App\Models\Home;
@@ -135,6 +136,17 @@ class HomeController extends Controller
      * with the version that is now stored.
      */
     public function saveDismissals(SaveDismissalsRequest $request, Home $home, Variant $variant, SaveDocument $action): JsonResponse
+    {
+        return response()->json([
+            'version' => $action->save($variant, $request::type(), $request->document(), $request->version()),
+        ]);
+    }
+
+    /**
+     * Save which products the user already owns, for the shopping list of a
+     * variant, and answer with the version that is now stored.
+     */
+    public function saveOwned(SaveOwnedRequest $request, Home $home, Variant $variant, SaveDocument $action): JsonResponse
     {
         return response()->json([
             'version' => $action->save($variant, $request::type(), $request->document(), $request->version()),

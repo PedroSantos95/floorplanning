@@ -12,6 +12,11 @@ export function formatTime(minutes: number): string {
         .join(':');
 }
 
+/** The day of a stored time, such as `Dec 23, 2026`. */
+export function formatDate(time: string): string {
+    return new Date(time).toLocaleDateString('en', { dateStyle: 'medium' });
+}
+
 /** An angle as whole degrees or with the decimals it has, such as `38.7°`. */
 export function formatDegrees(degrees: number): string {
     return t('editor.degrees', { value: degrees });

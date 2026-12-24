@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useAiCall } from '@/composables/useAiCall';
+import { formatDate } from '@/editor/format';
 import limits from '@/editor/model/limits.json';
 import type { Product, ProductReading } from '@/editor/model/product';
 import {
@@ -29,6 +30,7 @@ import {
     PRODUCT_AXES,
     productSizeText,
 } from '@/editor/model/product';
+import type { ProductList } from '@/editor/store/productList';
 import {
     createProduct,
     deleteProduct,
@@ -40,8 +42,13 @@ import type { TranslationKey } from '@/lib/i18n';
 import { t } from '@/lib/i18n';
 import { findSize } from '@/routes/products';
 
-const { visible, placing = false } = defineProps<{
+const {
+    visible,
+    products,
+    placing = false,
+} = defineProps<{
     visible: boolean;
+    products: ProductList;
     /** A product is on its way to the plan. */
     placing?: boolean;
 }>();
@@ -130,11 +137,8 @@ const notes = computed(() =>
 );
 
 const status = computed(() => {
-    const date = (time: string) =>
-        new Date(time).toLocaleDateString('en', { dateStyle: 'medium' });
-
     if (reading.value) {
-        return `${t('product.read_on', { date: date(reading.value.readAt) })} ${t('product.check')}`;
+        return `${t('product.read_on', { date: formatDate(reading.value.readAt) })} ${t('product.check')}`;
     }
 
     if (!stored.value) {
@@ -142,7 +146,7 @@ const status = computed(() => {
     }
 
     return stored.value.readAt
-        ? t('product.stored', { date: date(stored.value.readAt) })
+        ? t('product.stored', { date: formatDate(stored.value.readAt) })
         : t('product.stored_typed');
 });
 
@@ -164,6 +168,40 @@ function fill(values: ProductReading | Product | undefined, old?: Product) {
     aiNote.value = undefined;
     isFormOpen.value = true;
 }
+
+/**
+ * The price of the open product was changed in the shopping list. This form is
+ * still there behind it, and saving it must not bring the old price back.
+ */
+watch(
+    () => stored.value && products.byId.value.get(stored.value.id),
+    (product, before) => {
+        const old = stored.value;
+
+        if (!product || product.id !== before?.id || product === old || !old) {
+            return;
+        }
+
+        const price = {
+            price: priceText(product.price, product.currency),
+            currency: product.currency ?? form.currency,
+        };
+
+        // What the user or the page has put there since then stays.
+        if (
+            form.price === priceText(old.price, old.currency) &&
+            form.currency === (old.currency ?? form.currency)
+        ) {
+            Object.assign(form, price);
+        }
+
+        filled.value = JSON.stringify({
+            ...(JSON.parse(filled.value) as typeof form),
+            ...price,
+        });
+        stored.value = product;
+    },
+);
 
 function setPhoto(file: File | null, url: string | null) {
     if (photoUrl.value?.startsWith('blob:')) {

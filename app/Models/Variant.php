@@ -10,9 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One furniture arrangement of a home. `items` and `dismissals` change
- * only through App\Actions\Homes\SaveDocument, which keeps their versions in
- * step.
+ * One furniture arrangement of a home. `items`, `dismissals` and `owned`
+ * change only through App\Actions\Homes\SaveDocument, which keeps their
+ * versions in step.
  *
  * @property int $id
  * @property int $home_id
@@ -21,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property int $items_version
  * @property list<array<string, mixed>> $dismissals
  * @property int $dismissals_version
+ * @property list<int> $owned the products that the user does not have to buy
+ * @property int $owned_version
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -36,6 +38,8 @@ class Variant extends Model
         'items_version' => 1,
         'dismissals' => '[]',
         'dismissals_version' => 1,
+        'owned' => '[]',
+        'owned_version' => 1,
     ];
 
     /**
@@ -61,6 +65,8 @@ class Variant extends Model
             'itemsVersion' => $this->items_version,
             'dismissals' => $this->dismissals,
             'dismissalsVersion' => $this->dismissals_version,
+            'owned' => $this->owned,
+            'ownedVersion' => $this->owned_version,
         ];
     }
 
@@ -76,6 +82,8 @@ class Variant extends Model
             'items_version' => 'integer',
             'dismissals' => 'array',
             'dismissals_version' => 'integer',
+            'owned' => 'array',
+            'owned_version' => 'integer',
         ];
     }
 }

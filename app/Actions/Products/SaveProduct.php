@@ -70,6 +70,36 @@ class SaveProduct
         return $this->save($user, $product, $draft, $values, $photo, $withoutPhoto);
     }
 
+    /**
+     * Change only the price. Everything else stays as it is stored, also when
+     * the page was read again and says something else about it.
+     */
+    public function updatePrice(User $user, Product $product, bool $isReadAgain, ?int $price, ?string $currency): Product
+    {
+        $draft = $isReadAgain && $product->url !== null ? $this->drafts->find($user, $product->url) : null;
+        $value = $price === null ? null : [$price, $currency];
+        $isFromPage = $value !== null && $value === ($draft['values']['price'] ?? null);
+        $sources = array_diff_key($product->source, ['price' => true]);
+
+        if ($value !== null) {
+            $sources['price'] = match (true) {
+                $isFromPage => $draft['sources']['price'],
+                $value === [$product->price, $product->currency] => $product->source['price'] ?? ProductValues::FROM_USER,
+                default => ProductValues::FROM_USER,
+            };
+        }
+
+        $product->forceFill([
+            'price' => $price,
+            'currency' => $currency,
+            'source' => $sources,
+            // The date is that of the price, so another price does not get it.
+            'fetched_at' => $isFromPage ? $draft['readAt'] : $product->fetched_at,
+        ])->save();
+
+        return $product;
+    }
+
     public function find(User $user, string $url): ?Product
     {
         return $user->products()->where('url_hash', Product::hashOf($url))->first();

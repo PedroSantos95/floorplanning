@@ -43,6 +43,8 @@ class ManageVariants
             return [
                 'name' => $this->freeName($names, 1, fn (int $number): string => $this->copyName($source->name, $number)),
                 ...VariantCopy::of($source->items, $source->dismissals),
+                // What the user owns, they own in every arrangement.
+                'owned' => $source->owned,
             ];
         });
     }

@@ -90,8 +90,8 @@ export type HomeStore = Selection & {
 
 /**
  * The home being edited. Both views read it and change it through here. The
- * plan, the settings, the items and the dismissed warnings are saved apart, each
- * with its own version. The plan and the settings are the same for every variant.
+ * plan, the settings, the items, the dismissed warnings and the owned products are
+ * saved apart, each with its own version. The plan and the settings are the same for every variant.
  */
 export function createHomeStore(
     home: Home,
@@ -142,7 +142,7 @@ export function createHomeStore(
             ),
         rememberOpenId: (id) => router.replaceProp('openVariantId', id),
     });
-    const { items, dismissals } = variants;
+    const { items, dismissals, owned } = variants;
 
     const planImage = shallowRef<PlanImage>();
     const imageState = shallowRef<SaveState>({ status: 'saved' });
@@ -198,6 +198,7 @@ export function createHomeStore(
             items: items.value,
             settings: settings.value,
             dismissals: dismissals.value,
+            owned: owned.value,
             planImage: planImage.value,
         },
         (current, state) => {

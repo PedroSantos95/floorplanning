@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { Armchair, Columns2, Link, TriangleAlert } from '@lucide/vue';
+import {
+    Armchair,
+    Columns2,
+    Link,
+    ShoppingCart,
+    TriangleAlert,
+} from '@lucide/vue';
 import { useLocalStorage } from '@vueuse/core';
 import {
     computed,
@@ -21,6 +27,7 @@ import FitChecksPanel from '@/editor/FitChecksPanel.vue';
 import { createLibraryDrags } from '@/editor/libraryDrag';
 import LibraryPanel from '@/editor/LibraryPanel.vue';
 import { footprintOf } from '@/editor/model/footprint';
+import type { Point } from '@/editor/model/geometry';
 import { boundsOf } from '@/editor/model/geometry';
 import type { Item, Variant } from '@/editor/model/items';
 import type { LibraryModel } from '@/editor/model/library';
@@ -30,12 +37,14 @@ import { itemLooks, newProductItem } from '@/editor/model/productItem';
 import { freePlace } from '@/editor/model/freePlace';
 import { randomId } from '@/editor/model/walls';
 import type { WalkSettings } from '@/editor/model/walkSettings';
+import type { Selected } from '@/editor/model/selection';
 import type { Warning } from '@/editor/model/warnings';
 import { segmentOf } from '@/editor/model/wallSegments';
 import ProductPanel from '@/editor/ProductPanel.vue';
 import SaveIndicator from '@/editor/SaveIndicator.vue';
 import SaveProblemAlert from '@/editor/SaveProblemAlert.vue';
 import ShareDialog from '@/editor/ShareDialog.vue';
+import ShoppingListPanel from '@/editor/ShoppingListPanel.vue';
 import { combineSaveStates } from '@/editor/store/autosave';
 import { createDetection } from '@/editor/store/detection';
 import { createHomeStore } from '@/editor/store/homeStore';
@@ -149,7 +158,7 @@ function endCompare(editId?: number) {
 const libraryDrags = createLibraryDrags();
 
 /** One panel at a time stands beside the plan. */
-type PanelName = 'library' | 'product' | 'fit';
+type PanelName = 'library' | 'product' | 'fit' | 'shopping';
 
 const panel = shallowRef<PanelName>();
 
@@ -235,8 +244,14 @@ function itemName(id: string): string {
     return item ? looks.nameOf(item) : '';
 }
 
-/** Select what a warning is about and bring it in view. */
-async function showWarning({ about, area, isFloor }: Warning) {
+function showWarning({ about, area, isFloor }: Warning) {
+    showsReach.value ||= isFloor ?? false;
+
+    return showOnPlan(about, area.flat());
+}
+
+/** Select things and bring them and an area in view. */
+async function showOnPlan(about: readonly Selected[], area: Point[] = []) {
     const ids = new Set(about.map(({ id }) => id));
     const { plan } = store;
     const bounds = boundsOf([
@@ -250,10 +265,8 @@ async function showWarning({ about, area, isFloor }: Warning) {
 
                 return segment ? [segment.start, segment.end] : [];
             }),
-        ...area.flat(),
+        ...area,
     ]);
-
-    showsReach.value ||= isFloor ?? false;
 
     // Only the plan shows where it is.
     if (!shows2D.value) {
@@ -308,12 +321,19 @@ function reload() {
     <Head :title="home.name" />
 
     <div class="flex flex-1 flex-col gap-4 p-4">
-        <header class="flex items-center gap-3">
-            <h1 class="truncate text-xl font-semibold tracking-tight">
+        <header class="@container flex items-center gap-3">
+            <h1
+                class="truncate text-xl font-semibold tracking-tight"
+                :title="home.name"
+            >
                 {{ home.name }}
             </h1>
             <template v-if="!isComparing">
-                <VariantPicker :variants="store.variants" @done="focusPlan" />
+                <VariantPicker
+                    :variants="store.variants"
+                    :products="products.byId.value"
+                    @done="focusPlan"
+                />
                 <Button
                     type="button"
                     variant="ghost"
@@ -323,13 +343,16 @@ function reload() {
                     :title="
                         store.variants.list.value.length < 2
                             ? t('variants.compare_one')
-                            : undefined
+                            : t('variants.compare')
                     "
                     data-test="compare-open"
                     @click="compare"
                 >
                     <Columns2 />
-                    {{ t('variants.compare') }}
+                    <!-- Without its text on a narrow page, for the name of the home. -->
+                    <span class="sr-only @min-[80rem]:not-sr-only">{{
+                        t('variants.compare')
+                    }}</span>
                 </Button>
                 <ShareDialog
                     :home-id="home.id"
@@ -358,6 +381,18 @@ function reload() {
                         "
                         >{{ openWarnings }}</span
                     >
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="shrink-0 border shadow-sm aria-pressed:bg-sky-600 aria-pressed:text-white"
+                    :aria-pressed="panel === 'shopping'"
+                    data-test="shopping-toggle"
+                    @click="togglePanel('shopping')"
+                >
+                    <ShoppingCart />
+                    {{ t('shopping.title') }}
                 </Button>
                 <Button
                     type="button"
@@ -423,6 +458,7 @@ function reload() {
                 ref="productPanel"
                 v-show="panel === 'product'"
                 :visible="panel === 'product'"
+                :products="products"
                 :placing="isPlacing"
                 class="w-80 shrink-0"
                 @close="closePanel"
@@ -439,6 +475,15 @@ function reload() {
                 class="w-72 shrink-0"
                 @close="closePanel"
                 @show="showWarning"
+            />
+            <ShoppingListPanel
+                v-if="panel === 'shopping'"
+                :store="store"
+                class="w-80 shrink-0"
+                @close="closePanel"
+                @show="
+                    (ids) => showOnPlan(ids.map((id) => ({ kind: 'item', id })))
+                "
             />
             <PlanEditor
                 v-show="shows2D"

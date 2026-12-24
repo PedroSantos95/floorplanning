@@ -3,6 +3,7 @@
 namespace App\Products;
 
 use Illuminate\Support\Facades\File;
+use Illuminate\Validation\Rule;
 
 /**
  * Prices are whole minor units, such as cents, with a currency code. They are
@@ -24,6 +25,19 @@ final class Money
     public static function currencies(): array
     {
         return self::$currencies ??= File::json(resource_path('js/editor/model/currencies.json'), JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * A price and its currency in a request. One does not go without the other.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function rules(): array
+    {
+        return [
+            'price' => ['nullable', 'required_with:currency', 'integer', 'between:1,'.self::MAX],
+            'currency' => ['nullable', 'required_with:price', 'string', Rule::in(array_keys(self::currencies()))],
+        ];
     }
 
     public static function currency(string $text): ?string

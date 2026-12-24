@@ -7,6 +7,7 @@ use App\Actions\Products\SaveProduct;
 use App\Ai\AiConnection;
 use App\Http\Requests\Products\FindSizeRequest;
 use App\Http\Requests\Products\ReadProductRequest;
+use App\Http\Requests\Products\SavePriceRequest;
 use App\Http\Requests\Products\SaveProductRequest;
 use App\Models\Product;
 use App\Products\Fetch\FetchFailed;
@@ -76,6 +77,16 @@ class ProductController extends Controller
     public function update(SaveProductRequest $request, Product $product, SaveProduct $action): JsonResponse
     {
         $product = $action->update($request->user(), $product, $request->boolean('isReadAgain'), $request->values(), $request->photo(), $request->boolean('withoutPhoto'));
+
+        return response()->json(['product' => $product->forEditor()]);
+    }
+
+    /**
+     * Change only the price, by hand or to what the page says now.
+     */
+    public function updatePrice(SavePriceRequest $request, Product $product, SaveProduct $action): JsonResponse
+    {
+        $product = $action->updatePrice($request->user(), $product, $request->boolean('isReadAgain'), $request->price(), $request->currency());
 
         return response()->json(['product' => $product->forEditor()]);
     }

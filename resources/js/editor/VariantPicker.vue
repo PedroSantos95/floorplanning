@@ -25,12 +25,16 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import type { ProductsById } from '@/editor/model/productItem';
 import type { VariantSummary, Variants } from '@/editor/store/variants';
 import VariantFacts from '@/editor/VariantFacts.vue';
 import { t } from '@/lib/i18n';
 
 /** The variant that is open, a list to choose another one, and what to do. */
-const { variants } = defineProps<{ variants: Variants }>();
+const { variants } = defineProps<{
+    variants: Variants;
+    products: ProductsById;
+}>();
 
 /** Gives the keyboard back to the plan. */
 const emit = defineEmits<{ done: [] }>();
@@ -115,7 +119,7 @@ function giveKeysBack(event: Event) {
         </DropdownMenuTrigger>
         <DropdownMenuContent
             align="start"
-            class="w-72"
+            class="w-80"
             data-test="variant-menu"
             @close-auto-focus="giveKeysBack"
         >
@@ -128,10 +132,10 @@ function giveKeysBack(event: Event) {
                     data-test="variant-option"
                     :data-id="variant.id"
                 >
-                    <span class="min-w-0 flex-1 truncate">{{
-                        variant.name
-                    }}</span>
-                    <VariantFacts :variant="variant" />
+                    <span class="grid min-w-0 flex-1">
+                        <span class="truncate">{{ variant.name }}</span>
+                        <VariantFacts :variant="variant" :products="products" />
+                    </span>
                 </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />

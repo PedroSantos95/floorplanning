@@ -11,15 +11,19 @@ import { combineSaveStates, createAutosave } from './autosave.ts';
 import type { History, Steps } from './history.ts';
 
 /** The documents that belong to one variant. The others are the home's. */
-export type VariantDocuments = Pick<StoredDocuments, 'items' | 'dismissals'>;
+export type VariantDocuments = Pick<
+    StoredDocuments,
+    'items' | 'dismissals' | 'owned'
+>;
 
-export const VARIANT_KEYS = ['items', 'dismissals'] as const;
+export const VARIANT_KEYS = ['items', 'dismissals', 'owned'] as const;
 
 export type VariantSummary = {
     id: number;
     name: string;
     /** As they are now, also when they are not saved yet. */
     items: Item[];
+    owned: number[];
 };
 
 /** The answer to a request for a new variant. */
@@ -35,6 +39,11 @@ export type VariantRequests = {
     saveDismissals: (
         id: number,
         dismissals: Dismissal[],
+        version: number,
+    ) => Promise<SaveAnswer>;
+    saveOwned: (
+        id: number,
+        owned: number[],
         version: number,
     ) => Promise<SaveAnswer>;
     /** Without a variant to copy the new one is empty. */
@@ -74,7 +83,12 @@ type Session = {
     name: ShallowRef<string>;
     items: ShallowRef<Item[]>;
     dismissals: ShallowRef<Dismissal[]>;
-    saves: { items: Autosave<Item[]>; dismissals: Autosave<Dismissal[]> };
+    owned: ShallowRef<number[]>;
+    saves: {
+        items: Autosave<Item[]>;
+        dismissals: Autosave<Dismissal[]>;
+        owned: Autosave<number[]>;
+    };
     saveState: ComputedRef<SaveState>;
     steps?: Steps<StoredDocuments>;
 };
@@ -117,6 +131,7 @@ export function createVariants({
         const states = {
             items: shallowRef<SaveState>({ status: 'saved' }),
             dismissals: shallowRef<SaveState>({ status: 'saved' }),
+            owned: shallowRef<SaveState>({ status: 'saved' }),
         };
         const remember = (saved: Partial<Variant>) =>
             rememberVariant(id, saved);
@@ -128,6 +143,7 @@ export function createVariants({
             // before they were made narrower. It is saved with the next change.
             items: shallowRef(heldItems(variant.items, models)),
             dismissals: shallowRef(variant.dismissals),
+            owned: shallowRef(variant.owned),
             saves: {
                 items: createAutosave({
                     version: variant.itemsVersion,
@@ -145,11 +161,20 @@ export function createVariants({
                     onSaved: (dismissals, dismissalsVersion) =>
                         remember({ dismissals, dismissalsVersion }),
                 }),
+                owned: createAutosave({
+                    version: variant.ownedVersion,
+                    send: (owned, version) =>
+                        requests.saveOwned(id, owned, version),
+                    onState: (state) => (states.owned.value = state),
+                    onSaved: (owned, ownedVersion) =>
+                        remember({ owned, ownedVersion }),
+                }),
             },
             saveState: computed(() =>
                 combineSaveStates([
                     states.items.value,
                     states.dismissals.value,
+                    states.owned.value,
                 ]),
             ),
         };
@@ -158,6 +183,7 @@ export function createVariants({
     const disposeSession = ({ saves }: Session) => {
         saves.items.dispose();
         saves.dismissals.dispose();
+        saves.owned.dispose();
     };
 
     const sessions = shallowRef(variants.map(createSession));
@@ -193,7 +219,11 @@ export function createVariants({
         // does not save them with the one before.
         current.value = next;
         before.steps = exchange?.(
-            { items: next.items.value, dismissals: next.dismissals.value },
+            {
+                items: next.items.value,
+                dismissals: next.dismissals.value,
+                owned: next.owned.value,
+            },
             next.steps,
         );
         rememberOpenId(next.id);
@@ -235,10 +265,11 @@ export function createVariants({
         return undefined;
     };
 
-    const summary = ({ id, name, items }: Session): VariantSummary => ({
+    const summary = ({ id, name, items, owned }: Session): VariantSummary => ({
         id,
         name: name.value,
         items: items.value,
+        owned: owned.value,
     });
 
     const manage: Variants = {
@@ -260,6 +291,7 @@ export function createVariants({
                 const saved = await Promise.all([
                     saves.items.flush(),
                     saves.dismissals.flush(),
+                    saves.owned.flush(),
                 ]);
 
                 if (isDisposed) {
@@ -319,6 +351,7 @@ export function createVariants({
         manage,
         items: computed(() => current.value.items.value),
         dismissals: computed(() => current.value.dismissals.value),
+        owned: computed(() => current.value.owned.value),
         saveState: computed(() =>
             combineSaveStates(
                 sessions.value.map(({ saveState }) => saveState.value),
@@ -328,7 +361,7 @@ export function createVariants({
          * Show and save what the history has now for the open variant. Undo
          * and redo arrive here too, so they are saved like any other change.
          */
-        receive({ items, dismissals }: VariantDocuments) {
+        receive({ items, dismissals, owned }: VariantDocuments) {
             const { saves, ...session } = current.value;
 
             if (items !== session.items.value) {
@@ -339,6 +372,11 @@ export function createVariants({
             if (dismissals !== session.dismissals.value) {
                 session.dismissals.value = dismissals;
                 saves.dismissals.change(dismissals);
+            }
+
+            if (owned !== session.owned.value) {
+                session.owned.value = owned;
+                saves.owned.change(owned);
             }
         },
         /** `opening` is called before another variant is shown. */

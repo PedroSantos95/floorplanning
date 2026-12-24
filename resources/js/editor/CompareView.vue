@@ -182,7 +182,11 @@ function fit() {
                             {{ option.name }}
                         </option>
                     </select>
-                    <VariantFacts :variant="variant" />
+                    <VariantFacts
+                        :variant="variant"
+                        :products="store.products.byId.value"
+                        class="min-w-0"
+                    />
                     <Button
                         type="button"
                         variant="outline"

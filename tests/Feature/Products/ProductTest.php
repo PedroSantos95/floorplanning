@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 class ProductTest extends TestCase
@@ -116,6 +117,67 @@ class ProductTest extends TestCase
         $this->assertTrue($stored->fetched_at?->isToday());
         Storage::assertMissing((string) $oldPhoto);
         Storage::assertExists((string) $stored->image_path);
+    }
+
+    public function test_only_the_price_is_corrected_and_marked_as_typed(): void
+    {
+        $product = $this->save($this->valuesOf($this->read(self::URL)->json('reading')))->json('product');
+        $this->travel(3)->days();
+
+        $changed = $this->savePrice($product['id'], 99900, 'USD')->assertOk()->json('product');
+        $this->assertEquals([...$product, 'price' => 99900, 'currency' => 'USD', 'sources' => [...$product['sources'], 'price' => 'typed']], $changed);
+
+        // The same once more changes nothing, and without a price it is unknown.
+        $this->assertEquals($changed, $this->savePrice($product['id'], 99900, 'USD')->json('product'));
+        $without = $this->savePrice($product['id'], null, null)->assertOk()->json('product');
+        $this->assertSame([null, null, false], [$without['price'], $without['currency'], isset($without['sources']['price'])]);
+        $this->assertCount(2, $this->shop->requests, 'the page and its photo, once');
+    }
+
+    public function test_the_price_can_be_read_again_without_changing_anything_else(): void
+    {
+        $product = $this->save([...$this->valuesOf($this->read(self::URL)->json('reading')), 'name' => 'My sofa', 'price' => 99900])->json('product');
+        $this->assertSame('typed', $product['sources']['price']);
+        $this->travel(3)->days();
+        $this->freezeSecond();
+
+        // Reading alone does not touch the price the user typed.
+        $reading = $this->read(self::URL, again: true)->assertJsonPath('reading.price', 129990)->json('reading');
+        $this->assertSame(99900, Product::query()->sole()->price);
+
+        // Another price than that of the page does not get its date.
+        $kept = $this->savePrice($product['id'], 88800, 'EUR', isReadAgain: true)->json('product');
+        $this->assertSame(['typed', $product['readAt']], [$kept['sources']['price'], $kept['readAt']]);
+
+        $changed = $this->savePrice($product['id'], $reading['price'], $reading['currency'], isReadAgain: true)->json('product');
+        $this->assertSame([129990, 'EUR', 'structured', 'My sofa', 'typed'], [$changed['price'], $changed['currency'], $changed['sources']['price'], $changed['name'], $changed['sources']['name']]);
+        $this->assertSame($product['photoUrl'], $changed['photoUrl']);
+        $this->assertTrue(Product::query()->sole()->fetched_at?->equalTo(now()));
+    }
+
+    public function test_a_wrong_price_and_one_of_another_user_are_refused(): void
+    {
+        $product = Product::factory()->for($this->user)->create();
+
+        foreach ([[0, 'EUR'], [-1, 'EUR'], [12.5, 'EUR'], ['12,50', 'EUR'], [100_000_000_000, 'EUR'], [100, null]] as [$price, $currency]) {
+            $this->savePrice($product->id, $price, $currency)->assertUnprocessable();
+        }
+
+        $this->savePrice($product->id, 100, 'XXX')->assertJsonValidationErrors('currency');
+        $this->savePrice($product->id, null, 'EUR')->assertJsonValidationErrors('price');
+
+        $this->actingAs(User::factory()->create());
+        $this->savePrice($product->id, 100, 'EUR')->assertNotFound();
+        $this->savePrice($product->id + 1, 100, 'EUR')->assertNotFound();
+        $this->assertSame(49900, $product->fresh()?->price);
+    }
+
+    /**
+     * @return TestResponse<Response>
+     */
+    private function savePrice(int $id, mixed $price, ?string $currency, bool $isReadAgain = false): TestResponse
+    {
+        return $this->putJson(route('products.price.update', $id), ['price' => $price, 'currency' => $currency, 'isReadAgain' => $isReadAgain]);
     }
 
     public function test_a_corrected_value_is_marked_as_typed(): void

@@ -18,6 +18,7 @@ import {
 } from '@/routes/homes/variants';
 import { save as saveDismissals } from '@/routes/homes/variants/dismissals';
 import { save as saveItems } from '@/routes/homes/variants/items';
+import { save as saveOwned } from '@/routes/homes/variants/owned';
 
 const TIMEOUT_MS = 30_000;
 
@@ -33,6 +34,8 @@ export function variantRequests(home: number): VariantRequests {
                 version,
                 dismissals,
             }),
+        saveOwned: (variant, owned, version) =>
+            sendDocument(saveOwned({ home, variant }), { version, owned }),
         async add(copyOf) {
             const answer = await send(
                 copyOf === undefined

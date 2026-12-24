@@ -13,10 +13,13 @@ export type DrawnHome = HomeDocuments & {
 
 /**
  * Everything undo and redo cover: what the user edits, the settings of the home,
- * the warnings they have dismissed and the image below the plan.
+ * the warnings they have dismissed, the products they own and the image below the
+ * plan.
  */
 export type StoredDocuments = HomeDocuments & {
     settings: HomeSettings;
     dismissals: Dismissal[];
+    /** The ids of the products that the user does not have to buy. */
+    owned: number[];
     planImage: PlanImage | undefined;
 };

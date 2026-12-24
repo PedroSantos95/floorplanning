@@ -2,6 +2,7 @@ import type { UrlMethodPair } from '@inertiajs/core';
 import { http } from '@inertiajs/vue3';
 import type { Product, ProductReading } from '@/editor/model/product';
 import { destroy, read, store, update } from '@/routes/products';
+import { update as savePrice } from '@/routes/products/price';
 
 /** Longer than the server takes for a slow page and its photo. */
 const TIMEOUT_MS = 40_000;
@@ -62,6 +63,17 @@ export function updateProduct(
         { url: update(id).url, method: 'post' },
         { ...form, isReadAgain, _method: 'put' },
     );
+}
+
+/** Change only the price, by hand or to what the page says now. */
+export async function updatePrice(
+    id: number,
+    price: Pick<Product, 'price' | 'currency'>,
+    isReadAgain: boolean,
+): Promise<Product> {
+    const answer = await send(savePrice(id), { ...price, isReadAgain });
+
+    return (JSON.parse(answer) as { product: Product }).product;
 }
 
 export async function deleteProduct(id: number): Promise<void> {

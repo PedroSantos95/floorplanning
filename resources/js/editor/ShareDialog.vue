@@ -134,10 +134,13 @@ function giveKeysBack(event: Event) {
                 variant="ghost"
                 size="sm"
                 class="shrink-0 border shadow-sm"
+                :title="t('share.share')"
                 data-test="share-open"
             >
                 <Share2 />
-                {{ t('share.share') }}
+                <span class="sr-only @min-[80rem]:not-sr-only">{{
+                    t('share.share')
+                }}</span>
             </Button>
         </DialogTrigger>
         <DialogContent

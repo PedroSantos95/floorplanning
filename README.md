@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Each room can have its own wall colour and floor material. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. It stands in the 3D view too and can be placed, moved, turned and deleted there. A product from a shop can be added by pasting its address. It is placed as the nearest model of the library, at the exact size and in the colour of the product. Distances can be measured on the plan. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. A home can have several variants, which are other furniture on the same walls, and two of them can be compared side by side. A link shows one variant to someone without an account, who can look at it and walk through it. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Each room can have its own wall colour and floor material. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. It stands in the 3D view too and can be placed, moved, turned and deleted there. A product from a shop can be added by pasting its address. It is placed as the nearest model of the library, at the exact size and in the colour of the product. A shopping list shows what the products of a variant cost and where to buy them. Distances can be measured on the plan. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. A home can have several variants, which are other furniture on the same walls, and two of them can be compared side by side. A link shows one variant to someone without an account, who can look at it and walk through it. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -231,21 +231,43 @@ The rules are in `model/measureSnap.ts` and `model/measurements.ts`.
 
 A variant is one arrangement of the furniture. All variants of a home share its walls, doors, windows, rooms, measurements, sun, walkway width and plan image, so a change to those is seen in every one. The button beside the name of the home shows which variant is open, and the home opens with it the next time.
 
-| Action            | Input                                                                                                            |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Open another one  | Choose it in the list, which also shows the number of items of each                                              |
-| Copy              | **Duplicate** copies the open variant with all items and dismissed warnings, and opens the copy                  |
-| Start without     | **New empty variant**                                                                                            |
-| Rename            | **Rename…**, at most 100 characters                                                                              |
-| Delete            | **Delete…**, after a question. The one before it opens. The last variant cannot be deleted                       |
-| Compare           | **Compare** shows two variants side by side in 2D or 3D. Dragging and zooming one side moves the other one along |
-| Leave the compare | **Close compare** or Escape, or **Edit this variant** above the one to go on with                                |
+| Action            | Input                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Open another one  | Choose it in the list, which also shows the number of items and the total price of each                                |
+| Copy              | **Duplicate** copies the open variant with all items, dismissed warnings and what is already owned, and opens the copy |
+| Start without     | **New empty variant**                                                                                                  |
+| Rename            | **Rename…**, at most 100 characters                                                                                    |
+| Delete            | **Delete…**, after a question. The one before it opens. The last variant cannot be deleted                             |
+| Compare           | **Compare** shows two variants side by side in 2D or 3D. Dragging and zooming one side moves the other one along       |
+| Leave the compare | **Close compare** or Escape, or **Edit this variant** above the one to go on with                                      |
 
 - Ctrl+Z belongs to the variant that is open. It takes back the last step that was made in this variant or to what all variants share, such as a wall. Right after a change to another variant that can be a wall that was moved there. What was done to the furniture of another variant is skipped and waits until that one is open again.
 - A step that changed walls and furniture together is one step in its own variant. From another variant only its walls can be taken back.
 - Creating, renaming and deleting a variant is not part of undo.
 - Nothing can be changed while comparing.
 - A home has at most 20 variants, `variants` in `limits.json`.
+
+## Shopping list
+
+**Shopping list** at the top of the editor shows every product that stands in the open variant, once, with its photo, shop, quantity, price and line total. It follows the plan: another chair raises the quantity, and the line goes with the last one.
+
+| Action                 | Input                                                                     |
+| ---------------------- | ------------------------------------------------------------------------- |
+| See it on the plan     | Click the line. All items of the product are selected                     |
+| Open the shop          | The name of the shop, in a new tab. A product without an address has none |
+| Leave out of the total | Untick what you already own. The line stays, and Ctrl+Z takes it back     |
+| Correct the price      | The pencil. An empty price means unknown                                  |
+| Fetch the price        | **Read again**                                                            |
+| Take it along          | **Copy list** as plain text, or **Download CSV**                          |
+
+- Each currency has its own total. They are never added together.
+- Items without a price are counted beside the total. So are items without a product, such as those of the library, and items whose product was deleted.
+- Each line says on which day the price was read, or that the user typed it.
+- **Read again** changes only the price and its date. When the page shows none, the stored price stays. When the user typed another price, the list shows both and asks which one counts.
+- A price belongs to the product, so it changes in every variant and home, and undo does not take it back. The ticks belong to the variant. A copy of a variant starts with the same ones.
+- The list and the compare show the total of each variant too.
+- The CSV file has a comma between its cells and a point in its amounts. Where the spreadsheet expects a semicolon, import the file instead of opening it. A text that starts like a formula gets an apostrophe in front.
+- Someone with a share link gets nothing of the list.
 
 ## Draw over a plan image
 
@@ -419,7 +441,7 @@ Limits can be changed. When they become narrower, a home with a size outside the
 
 **Add from link** at the top of the editor opens a panel. Paste the address of a product and press **Read**. The name, photo, price, size and colour appear in a form, and each of them can be corrected before **Save product**. A size that the page does not state stays empty and has to be typed. When a shop does not let the app read its page, the panel says so and the product can be typed, with a photo from the computer.
 
-The same address again shows the stored product without fetching anything. **Read again** fetches the page and shows its new values, which are stored after **Save product**. A product belongs to one user, and another user gets 404.
+The same address again shows the stored product without fetching anything. **Read again** fetches the page and shows its new values, which are stored after **Save product**. In the [shopping list](#shopping-list) it changes only the price. A product belongs to one user, and another user gets 404.
 
 ### Place a product
 
@@ -469,20 +491,20 @@ No setting turns this off. Tests replace the resolver and the transport with `te
 
 ### What is stored
 
-| Column                              | Meaning                                                                                         |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `url`                               | The address of the page, empty for a product without one. One product for each user and address |
-| `price`, `currency`                 | Whole minor units, such as cents. `model/currencies.json` says how many decimals a currency has |
-| `width_mm`, `depth_mm`, `height_mm` | Whole millimetres, always filled                                                                |
-| `colour`, `category`                | In the words of the shop                                                                        |
-| `ai_category`                       | A category of the library, when the AI was asked                                                |
-| `image_path`                        | A copy of the photo as WebP, at most 800 px and without metadata. Only its user can open it     |
-| `source`                            | Where each value came from: `structured`, `tags`, `text`, `ai` or `typed`                       |
-| `fetched_at`                        | When the page was read                                                                          |
+| Column                              | Meaning                                                                                                   |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `url`                               | The address of the page, empty for a product without one. One product for each user and address           |
+| `price`, `currency`                 | Whole minor units, such as cents. `model/currencies.json` says how many decimals a currency has           |
+| `width_mm`, `depth_mm`, `height_mm` | Whole millimetres, always filled                                                                          |
+| `colour`, `category`                | In the words of the shop                                                                                  |
+| `ai_category`                       | A category of the library, when the AI was asked                                                          |
+| `image_path`                        | A copy of the photo as WebP, at most 800 px and without metadata. Only its user can open it               |
+| `source`                            | Where each value came from: `structured`, `tags`, `text`, `ai` or `typed`                                 |
+| `fetched_at`                        | When the page was read. A new price from the shopping list moves it only when it is the price of the page |
 
 `deleted_products` keeps the id and the user of a deleted product and nothing else. Items can still refer to it, and undo can bring such an item back, so the server has to know whose it was. Delete a product through its model, which writes this row and removes the photo.
 
-Change a product only through `app/Actions/Products/SaveProduct.php`, which keeps `source` in step. The browser part is `editor/ProductPanel.vue`, `store/products.ts` and `model/product.ts`.
+Change a product only through `app/Actions/Products/SaveProduct.php`, which keeps `source` in step. `PUT /products/{product}/price` with `{ "price": 4995, "currency": "EUR", "isReadAgain": false }` changes nothing but the price. The browser part is `editor/ProductPanel.vue`, `store/products.ts` and `model/product.ts`.
 
 ## Extend the editor
 
@@ -635,8 +657,10 @@ The own colours of a wall are `leftColour` and `rightColour`, with the sides as 
 
 - Every variant keeps its own documents, versions, waiting saves and undo steps for as long as the page is open. A save that is waiting, and an answer that comes late, therefore belong to the variant that was changed. A new document of a variant goes into `VARIANT_KEYS` and into the session there.
 - `createHistory` keeps the steps of the variant apart from those of the home, and undo takes the latest of the two. `exchange` puts in the steps of another variant.
-- `VariantFacts.vue` shows what is known about a variant, in the list and in the compare. A total price goes there.
+- `VariantFacts.vue` shows what is known about a variant, in the list and in the compare.
 - `CompareView.vue` is made of `view2d/PlanView.vue` and `view3d/SceneView.vue`, see below.
+
+**Shopping list.** `shoppingList(variant, products)` in `model/shoppingList.ts` works out the lines, the totals and what is left out. The panel, the text, the CSV file and `VariantFacts.vue` all use it, so that they always show the same total. It is never saved. `shoppingListTexts.ts` turns it into text. Every cell of the CSV file goes through `csvCell`, because the names come from the pages of shops.
 
 **A plan to look at.** `view2d/PlanView.vue` shows a plan and items that cannot be changed, and needs no store. It gets its place from `useViewport`, and two of them with the same viewport move together. `view2d/PlanDrawing.vue` draws the layers for it and for the editor, so a new layer goes there.
 
@@ -764,7 +788,7 @@ async function find() {
 
 ## How a home is saved
 
-A home has one plan and at least one variant, which has its items and the warnings the user has dismissed. These are JSON documents, each with its own version number.
+A home has one plan and at least one variant, which has its items, the warnings the user has dismissed and the products the user already owns. These are JSON documents, each with its own version number.
 
 | Document | Column                                     | Endpoint                                     | Body                               |
 | -------- | ------------------------------------------ | -------------------------------------------- | ---------------------------------- |
@@ -772,6 +796,8 @@ A home has one plan and at least one variant, which has its items and the warnin
 | Items    | `variants.items`, `variants.items_version` | `PUT /homes/{home}/variants/{variant}/items` | `{ "version": 1, "items": [ … ] }` |
 
 The dismissals are saved with `PUT /homes/{home}/variants/{variant}/dismissals` and `{ "version": 1, "dismissals": [ … ] }`, in `variants.dismissals` and `variants.dismissals_version`. Each has a `kind`, the `ids` of what the warning is about, in `places` the space each of the items took at the time, and for some kinds a `state`, a short text that stands for what else the warning depends on. The server does not look the ids up, because the items are saved apart. `app/Homes/VariantCopy.php` copies a variant. The items get new ids there, and everything in the variant that refers to an item has to get them too. A `state` is a code that cannot be changed, so no item id may go into `stateOf`.
+
+The products that the user does not have to buy are saved with `PUT /homes/{home}/variants/{variant}/owned` and `{ "version": 1, "owned": [ 12, 40 ] }`, in `variants.owned` and `variants.owned_version`. They are ids of products, each at most once. The server accepts them by the same rule as the `productId` of an item, see below. An id may stay when no item has it any more.
 
 The plan is `{ schema, vertices, walls, openings, rooms, sun, measurements }`. `measurements` is missing until the user has measured something. Each has an `id` and two different points, `start` and `end`, in whole millimetres. `sun` holds `northDeg`, `latitude`, `longitude`, `date` and `timeMinutes`, and only those the user has set. It is missing until then, and never empty. The defaults are in `model/sun.ts`. It is part of the plan so that it is saved, undone and guarded by a version like the walls. `rooms` is missing in plans from before rooms had names. It holds what the user has chosen and not the rooms, see "Extend the editor": an `id`, a point and, as far as chosen, `name`, `wallColour`, `floorMaterial`, `floorColour` and `floorRotation`, which is 0, 90, 180 or 270. A wall has `leftColour` and `rightColour` only for a face with its own colour. Colours are written like `#4f7396`, in small letters. A floor material is `plain` or an id of `resources/js/editor/model/floorMaterials.json`, which the server reads too, and any other one is refused. Walls refer to vertices by id, so moving a corner moves every wall that meets there. The items are a plain list. Each refers to its model by `libraryModelId`, and the server refuses a model that is not in `library_models` and a size outside the limits of the model. `productId` and `colour` are there for an item that stands for a product. The server accepts only a product of the owner of the home, also one that was deleted since. Any other id gives the same 422, whether it exists or not. `x` and `y` are the middle of the item. An item with the `mount` `ceiling` hangs from the ceiling, wherever that is, and its `elevation` is 0. The fields are in `resources/js/editor/model/plan.ts` and `items.ts`. An opening refers to its wall by id. Its `offset` runs from the start of the wall to the centre of the opening. A door also has a `hinge`, where `left` is the end nearest to the start of the wall, and a `swing`, the side to which it opens for someone who walks from the start of the wall to its end. Its `sill` is 0. The rules for an opening on its wall are checked in the browser and in `app/Homes/PlanDocument.php`, and both have to agree.
 
@@ -846,7 +872,7 @@ To try it without a call, start the server and the queue worker with `AI_PROVIDE
 
 `GET /share/{token}` is the only page that shows a home without signing in. The token is 32 random bytes, and `share_links` holds its SHA-256 hash.
 
-- **The data** is put together field by field in `app/Homes/SharedHome.php`, and never comes from `forEditor()`. A new field of the plan or of an item stays out until it is added there. `SharedHomeTest` fails until that is decided, and names every field that a visitor gets. Never send the name of the home, the plan image, dismissed warnings, or the id, name, price, address or photo of a product. A visitor gets the size and the `colour` of an item, but not its `productId`, so the box of a product has its size and colour and no photo. Measured distances stay out too, because they are notes of the owner.
+- **The data** is put together field by field in `app/Homes/SharedHome.php`, and never comes from `forEditor()`. A new field of the plan or of an item stays out until it is added there. `SharedHomeTest` fails until that is decided, and names every field that a visitor gets. Never send the name of the home, the plan image, dismissed warnings, what the user owns, or the id, name, price, address or photo of a product. A visitor gets the size and the `colour` of an item, but not its `productId`, so the box of a product has its size and colour and no photo. Measured distances stay out too, because they are notes of the owner.
 - **There is no session.** `routes/shared.php` has the middleware group `shared` and not `web`, so the page does not know who is looking and is the same for everyone. `HandleSharedInertiaRequests` shares only the name of the app. A shared page can therefore not use anything of the signed-in user.
 - **The address is a secret.** `KeepAddressPrivate` keeps it from search engines, caches and other sites. It is in no session, not in the log of Laravel, and not in the files of the Inertia developer tools. A web server writes addresses to its access log, and `php artisan serve` prints them, so turn that off for `/share/` where the app is hosted.
 - An address can ask 60 times a minute, whether its links work or not. After that the answer is 429.

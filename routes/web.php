@@ -31,6 +31,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('variants/{variant}/open', [VariantController::class, 'open'])->can('update', 'home')->name('variants.open');
         Route::put('variants/{variant}/items', [HomeController::class, 'saveItems'])->can('update', 'home')->name('variants.items.save');
         Route::put('variants/{variant}/dismissals', [HomeController::class, 'saveDismissals'])->can('update', 'home')->name('variants.dismissals.save');
+        Route::put('variants/{variant}/owned', [HomeController::class, 'saveOwned'])->can('update', 'home')->name('variants.owned.save');
         Route::get('share-links', [ShareLinkController::class, 'index'])->can('view', 'home')->name('share-links.index');
         Route::post('variants/{variant}/share-links', [ShareLinkController::class, 'store'])
             ->middleware('throttle:30,1')
@@ -53,6 +54,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('find-size', [ProductController::class, 'findSize'])->name('find-size');
         Route::post('/', [ProductController::class, 'store'])->name('store');
         Route::put('{product}', [ProductController::class, 'update'])->can('update', 'product')->name('update');
+        Route::put('{product}/price', [ProductController::class, 'updatePrice'])->can('update', 'product')->name('price.update');
         Route::delete('{product}', [ProductController::class, 'destroy'])->can('delete', 'product')->name('destroy');
         Route::get('{product}/photo', [ProductController::class, 'photo'])->can('view', 'product')->name('photo');
     });

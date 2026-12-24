@@ -50,6 +50,9 @@ export type Variant = {
     /** The warnings about these items that the user has accepted. */
     dismissals: Dismissal[];
     dismissalsVersion: number;
+    /** The products that the user has already and does not have to buy. */
+    owned: number[];
+    ownedVersion: number;
 };
 
 /** An item of a model at its default size. It still needs its place. */

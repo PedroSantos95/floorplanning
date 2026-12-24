@@ -10,7 +10,6 @@ use App\Products\ProductPhoto;
 use App\Products\ProductValues;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
@@ -38,8 +37,7 @@ class SaveProductRequest extends FormRequest
             'url' => ['nullable', 'string'],
             'isReadAgain' => ['boolean'],
             'name' => ['required', 'string', 'max:'.Limits::count('productName')],
-            'price' => ['nullable', 'required_with:currency', 'integer', 'between:1,'.Money::MAX],
-            'currency' => ['nullable', 'required_with:price', 'string', Rule::in(array_keys(Money::currencies()))],
+            ...Money::rules(),
             'width' => $size,
             'depth' => $size,
             'height' => $size,

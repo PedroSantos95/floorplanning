@@ -125,6 +125,22 @@ class VariantsTest extends TestCase
             ->assertJsonPath('variant.items.0.width', 6001);
     }
 
+    public function test_a_copy_knows_what_the_user_already_owns(): void
+    {
+        [$sofa, $chair] = Product::factory()->count(2)->for($this->home->user)->create()->pluck('id')->all();
+        $this->main->forceFill(['owned' => [$sofa, $chair], 'owned_version' => 4])->save();
+
+        $copy = $this->postJson(route('homes.variants.duplicate', [$this->home, $this->main]))
+            ->assertCreated()
+            ->assertJsonPath('variant.owned', [$sofa, $chair])
+            ->assertJsonPath('variant.ownedVersion', 1)
+            ->json('variant');
+
+        // From now on they are apart.
+        $this->putJson(route('homes.variants.owned.save', [$this->home, $copy['id']]), ['version' => 1, 'owned' => []])->assertOk();
+        $this->assertSame([$sofa, $chair], $this->main->fresh()->owned);
+    }
+
     public function test_a_dismissed_warning_stays_dismissed_in_a_copy(): void
     {
         [$bed, $desk] = [$this->item(), $this->item(['x' => 200])];

@@ -18,6 +18,8 @@ const variantOf = (id, name, items = []) =>
         itemsVersion: 1,
         dismissals: [],
         dismissalsVersion: 1,
+        owned: [],
+        ownedVersion: 1,
     });
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -41,6 +43,7 @@ function open(stored = [variantOf(1, 'Main', [BED]), variantOf(2, 'Two')]) {
             [
                 'saveItems',
                 'saveDismissals',
+                'saveOwned',
                 'add',
                 'rename',
                 'remove',
@@ -52,7 +55,11 @@ function open(stored = [variantOf(1, 'Main', [BED]), variantOf(2, 'Two')]) {
         rememberOpenId: (openId) => (page = { ...page, openId }),
     });
     const history = createHistory(
-        { items: variants.items.value, dismissals: variants.dismissals.value },
+        {
+            items: variants.items.value,
+            dismissals: variants.dismissals.value,
+            owned: variants.owned.value,
+        },
         (current, next) => {
             state = next;
             variants.receive(current);
@@ -91,6 +98,54 @@ function open(stored = [variantOf(1, 'Main', [BED]), variantOf(2, 'Two')]) {
 beforeEach(() => {
     mock.timers.reset();
     mock.timers.enable({ apis: ['setTimeout'] });
+});
+
+await test('what the user owns belongs to one variant, is saved and can be undone', async () => {
+    const home = open();
+    const setOwned = (owned) => home.history.run(() => ({ owned }));
+
+    setOwned([7]);
+    home.open(2);
+    assert.deepEqual(home.owned.value, []);
+    assert.deepEqual(
+        home.list.value.map(({ owned }) => owned),
+        [[7], []],
+    );
+
+    // It is saved for the variant it was changed in.
+    mock.timers.tick(800);
+    await settle();
+    assert.deepEqual(
+        await home.answer('saveOwned', { result: 'saved', version: 2 }),
+        [1, [7], 1],
+    );
+    assert.deepEqual(home.page().variants[0].owned, [7]);
+    assert.equal(home.page().variants[0].ownedVersion, 2);
+    assert.equal(
+        home.sent.some(({ what }) => what === 'saveItems'),
+        false,
+    );
+
+    home.open(1);
+    home.history.undo();
+    assert.deepEqual(home.owned.value, []);
+    home.history.redo();
+    assert.deepEqual(home.owned.value, [7]);
+});
+
+await test('a copy waits until what the user owns is saved', async () => {
+    const home = open();
+
+    home.history.run(() => ({ owned: [7] }));
+    const copying = home.duplicate();
+    await settle();
+    assert.equal(
+        home.sent.some(({ what }) => what === 'add'),
+        false,
+    );
+    await home.answer('saveOwned', { result: 'saved', version: 2 });
+    await home.answer('add', { variant: variantOf(3, 'Main copy') });
+    assert.equal(await copying, undefined);
 });
 
 await test('each variant keeps its furniture and its steps', () => {
