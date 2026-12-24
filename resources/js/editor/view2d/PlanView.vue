@@ -4,6 +4,7 @@ import type { Point } from '@/editor/model/geometry';
 import { subtract } from '@/editor/model/geometry';
 import type { Item } from '@/editor/model/items';
 import { measurementsOf } from '@/editor/model/measurements';
+import type { OutlinedModels } from '@/editor/model/outline';
 import type { Plan } from '@/editor/model/plan';
 import type { PlanImage } from '@/editor/model/planImage';
 import PlanDrawing from '@/editor/view2d/PlanDrawing.vue';
@@ -21,6 +22,8 @@ const { viewport } = defineProps<{
     /** The image under the plan, when it is shown. */
     image?: PlanImage;
     nameOf: (item: Item) => string;
+    /** The shapes of the items. */
+    models: OutlinedModels;
     /** What the picture shows, for people who cannot see it. */
     label: string;
     viewport: Viewport;
@@ -87,6 +90,7 @@ function onWheel(event: WheelEvent) {
             :items="items"
             :image="image"
             :name-of="nameOf"
+            :models="models"
             :view="view"
             :size="size"
             :measurements="measurementsOf(plan)"

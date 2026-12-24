@@ -33,6 +33,8 @@ class LibraryTest extends TestCase
         $this->assertSame('ceiling-lamp', $lamp->category);
         $this->assertSame('ceiling', $lamp->mount);
         $this->assertSame('above', $lamp->layer);
+        $this->assertSame('oval', $lamp->outline);
+        $this->assertSame([1, 0], LibraryModel::findOrFail('sofa-chaise')->forEditor()['outline'][1]);
         $this->assertTrue($lamp->emits_light);
         $this->assertSame([420, 420, 900], [$lamp->width_mm, $lamp->depth_mm, $lamp->height_mm]);
         $this->assertSame([200, 800], [$lamp->min_width_mm, $lamp->max_width_mm]);
@@ -111,6 +113,7 @@ class LibraryTest extends TestCase
                             ],
                             'mount' => 'floor',
                             'layer' => 'beside',
+                            'outline' => 'rectangle',
                             'emitsLight' => false,
                             'tintable' => true,
                             'keepsProportions' => false,

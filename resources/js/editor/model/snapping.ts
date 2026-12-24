@@ -15,6 +15,7 @@ import {
     subtract,
 } from './geometry.ts';
 import type { Item } from './items.ts';
+import type { OutlinedModels } from './outline.ts';
 import type { Plan } from './plan.ts';
 import { MIN_WALL_LENGTH, wallSegments } from './walls.ts';
 
@@ -42,6 +43,8 @@ export type SnapContext = {
     plan: Plan;
     /** For sources that snap to items. The sources for walls do not. */
     items?: readonly Item[];
+    /** What the library says about them. Without it they are rectangles. */
+    models?: OutlinedModels;
     /** The fixed end of the wall being drawn or changed. */
     from?: Point;
     /** The fixed ends of the walls at a corner that has several. */

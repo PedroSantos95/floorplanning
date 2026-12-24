@@ -147,6 +147,7 @@ Open **Library** and drag a model onto the plan or into the 3D view, see "Furnit
 - The thick line with the small triangle is the front.
 - An item that is dragged to a wall goes flat against it and turns its back to it. In a corner it touches both walls. Beside other items it touches them, or lines up with their edges and middles. Dashed lines show with what. The rules are under "Where a dragged item goes".
 - An item that already stands at a wall keeps the way it faces there. So a sofa that is turned by hand on the wall stays like that while it slides along.
+- An item is drawn in its real shape: a round table, lamp, plant or rug as a circle or an oval, and a sofa with a chaise with its free corner. Only the shape can be clicked. Its width and depth are those of the box around it, and the handles and snapping go by that box.
 - Rugs are drawn below everything else and lamps on the ceiling above, with a dashed outline. Of two other items the smaller one is on top, so that it can be clicked. An item comes before a wall under the pointer.
 - The label of a room moves aside for furniture. When there is no free place, a click selects the item.
 - Every size stays within the smallest and the largest value of its model. A drag stops there, and a typed size is corrected. The help line says what the range is. The height can only be typed.
@@ -171,6 +172,7 @@ Open **Library** and drag a model onto the plan or into the 3D view, see "Furnit
 Overlaps:
 
 - An item overlaps another item or a wall when it goes more than 5 mm into it. Up to there they only touch.
+- The real shape counts, not the box around it. An armchair can stand in the empty corner beside a round table, and a coffee table in the corner of a sofa with a chaise. The same goes for doors and walkways.
 - Heights count. An item can stand below or above another one, and a lamp hangs from the ceiling of its room, which is as high as the highest wall around it. Outside the rooms it is the highest wall of the home.
 - An item in a doorway or across a window overlaps only what is wall, so also the wall above a door that is too low for it.
 - Rugs, which are items on the floor of at most 5 cm, overlap nothing.
@@ -199,7 +201,7 @@ Doors and walkways:
 | Change, remove                 | With **Select**, click its line or its length. Drag it or one of its ends, use the arrow keys, or press Delete        |
 | Remove all                     | **Clear measurements**, at the top right while the tool is active                                                     |
 
-- It snaps to the corners and faces of walls and to the corners and edges of items, never to the middle of a wall. So a room of 4.20 m from middle to middle with walls of 100 mm measures 4.10 m. A mark shows what it has snapped to.
+- It snaps to the corners and faces of walls and to the corners and edges of items, never to the middle of a wall. On a round item these are its real edge and the four points where it is widest and deepest. So a room of 4.20 m from middle to middle with walls of 100 mm measures 4.10 m. A mark shows what it has snapped to.
 - Near an edge it stops where the measurement is at right angles to it.
 - A measurement is two fixed points. It does not follow a wall or an item that is moved later, so measure again after a change.
 - Furniture does not shorten the distance between two walls. To measure up to an item, click its edge.
@@ -363,12 +365,15 @@ What may be shown is in "How a shared variant is sent".
 | `limits`                   | The smallest and the largest size on each axis, so that the model never looks stretched. See below   |
 | `mount`                    | `floor` or `ceiling`. A model for the ceiling hangs from the top of its height                       |
 | `layer`                    | `under` other things for rugs, `above` them for lamps on the ceiling, and `beside` them for the rest |
+| `outline`                  | Its shape from above: `rectangle`, `oval`, or a list of corners. See below                           |
 | `emitsLight`               | It is a lamp. The part that gives light has the material `glow`                                      |
 | `tintable`                 | It can take the colour of a product. That part has the material `main`                               |
 | `keepsProportions`         | Its sizes should change together, as for a round table                                               |
 | `source`                   | An entry of `sources`, with the address, the author, the licence and the day it was checked          |
 
 A model file is a binary glTF file, `public/library/<id>.glb`, of at most 200 KB and in metres. Its lowest point is at 0, also for a lamp on the ceiling, and it stands in the middle of its width and depth. The front faces `+z`, which is down on the plan. The picture beside it is `<id>.webp`.
+
+The `outline` lies inside the width and the depth and grows with them, so a round table that is only made wider becomes an oval. A list of corners runs clockwise from the back left, from 0 to 1 to the right and from 0 to 1 to the front, and may bend inwards. A model may stick out of its outline by 2% of the box around it, as the leaves of the plants do. The check compares the outline with the shape, and also finds a round model that is called a rectangle.
 
 Limits can be changed. When they become narrower, a home with a size outside them still opens. The editor shows the nearest allowed size, around the same middle, and saves it with the next change of the items.
 
@@ -461,15 +466,19 @@ Clicks, Shift, the rectangle, dragging, Escape, the arrow keys, Delete and undo 
 
 | Function                                                                                        | Gives                                                                                                               |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `footprintOf(item)`                                                                             | The four corners, clockwise from the back left, not rounded                                                         |
+| `footprintOf(item)`                                                                             | The four corners of the box around it, clockwise from the back left, not rounded                                    |
+| `outlineOf(item, models)`                                                                       | Its real shape as corners, clockwise. An oval has 64                                                                |
+| `outlineParts(item, models)`                                                                    | The same in parts that bend inwards nowhere                                                                         |
 | `frontOf(item)`                                                                                 | The direction of its front                                                                                          |
 | `onPlan(item, point)`, `inItem(item, point)`                                                    | A point from the item's own sides to the plan and back. `x` goes to its right and `y` to its front, from the middle |
-| `itemAt(items, point)`, `isOnItem(item, point)`                                                 | The item on top at a point, and whether one is there                                                                |
+| `itemAt(items, point, models)`, `isOnItem(item, point, models)`                                 | The item on top at a point, and whether one is there                                                                |
 | `itemsBounds(items)`                                                                            | The rectangle around the footprints                                                                                 |
 | `isFlat(item)`                                                                                  | It is drawn under other things, such as a rug                                                                       |
 | `halfAlong(item, direction)`                                                                    | How far it reaches from its middle in a direction                                                                   |
 | `overlapDepth(a, b)`                                                                            | How far two items overlap. Below 0 they are apart                                                                   |
 | `addItems`, `placeItem`, `moveItems`, `turnItems`, `resizeItems`, `removeItems`, `copiesBeside` | A new list, or why not. The same list when nothing changed                                                          |
+
+Use the box, from `model/footprint.ts`, for the size of an item, its handles, snapping and what has to be in view. Use the outline, from `model/outline.ts`, for anything that asks whether something is on, in or beside an item. `models` is the library by id. A model that is not in it is a rectangle.
 
 A larger `rotation` turns an item clockwise on the plan. At 0 its front faces down, at 90 to the left. Three.js turns the other way, so in the scene `rotation.y` is `-rotation` in radians. `model/footprint.ts` says this in one place.
 
@@ -485,7 +494,7 @@ A larger `rotation` turns an item clockwise on the plan. At 0 its front faces do
 - **In a corner** the wall it came to first decides the turn. Pass the last answer of the same drag as `before`, or it can waver.
 - **A group** snaps by the grabbed item and does not turn, with `keepsRotation`.
 - **Walls** are the real faces, `flatFaces(plan)` in `model/wallOutlines.ts`, at their own thickness and cut to fit at the corners. Pieces in one line count as one wall. Doors and windows count as wall.
-- **Items** are considered up to 4 metres away and not behind a wall. At another angle an item only touches. The `layer` of the model says whether it has to stay beside others. What lies under or above them lines up and is never moved out of them.
+- **Items** are considered up to 4 metres away and not behind a wall. The box around an item counts, also for a round one. At another angle an item only touches. The `layer` of the model says whether it has to stay beside others. What lies under or above them lines up and is never moved out of them.
 - **Rounding.** Positions are whole millimetres and rotations tenths of a degree. At an angle a snapped item can be 1 mm from a wall, and at most 1 mm in it or in an item. Resizing can add 0.7 mm. Both are well below `TOUCHING` in `model/overlaps.ts`, 5 mm, so the fit checks never flag a snapped item for that.
 
 **The size of an item.** `model/itemSize.ts` holds the rules, and everything that changes a size has to ask it. `resizeItems` alone does not check the limits.
@@ -509,7 +518,7 @@ A larger `rotation` turns an item clockwise on the plan. At 0 its front faces do
 
 **Snapping.** `snap()` in `model/snapping.ts` turns a pointer position into a point. A snap source is a function that returns a point or nothing, and the first one in `SNAP_SOURCES` that finds something wins. To add a source for one tool only, pass a list of your own to `snap()`. Leave what is being dragged out of the plan you pass, or it snaps to itself.
 
-**Measurements.** `snapMeasure` in `model/measureSnap.ts` gives the place of an end, with sources of its own: the seen corners and faces of the walls, `faceCorners(plan)` and `flatFaces(plan)`, and the footprints of the items. `clearDistance(plan, point)` gives the distance between two parallel walls. `model/measurements.ts` adds, moves and removes them. Nothing else may look at `plan.measurements`. `hasSameShape` leaves them out, so a new one does not rebuild the 3D scene or repeat the fit checks. `formatDistance` in `format.ts` writes a measured distance.
+**Measurements.** `snapMeasure` in `model/measureSnap.ts` gives the place of an end, with sources of its own: the seen corners and faces of the walls, `faceCorners(plan)` and `flatFaces(plan)`, and the outlines of the items. `clearDistance(plan, point)` gives the distance between two parallel walls. `model/measurements.ts` adds, moves and removes them. Nothing else may look at `plan.measurements`. `hasSameShape` leaves them out, so a new one does not rebuild the 3D scene or repeat the fit checks. `formatDistance` in `format.ts` writes a measured distance.
 
 **Fit checks.** A `Warning` in `model/warnings.ts` has a `kind`, what it is `about` and the `area` to shade. The list, the number, the marks on the plan, dismissing and undo work for every warning of that shape, and `store.fitChecks` holds them. Warnings are worked out from the home and never stored. To add a kind:
 
@@ -520,7 +529,7 @@ A larger `rotation` turns an item clockwise on the plan. At 0 its front faces do
 - `about` is a list like the selection, because a click selects it: items, walls, corners, doors and windows. A room has no id, so name its walls. `area` is a list of polygons on the plan and also decides what comes into view. It can be empty.
 - A dismissal holds the kind and the ids of `about`, in any order, and counts while the items among them take the same space. A warning that depends on more than its items puts that in `state`, made with `stateOf`, and comes back when it changes. Without items and `state` it stays dismissed for as long as it has the same ids. Its ids may be at most `dismissalIds` in `limits.json`.
 - `isFloor` says that the `area` is floor. It is shaded only with **Show reachable floor**, which a click on the warning turns on.
-- `overlapWith(item, polygon)` in `model/overlaps.ts` gives the part of any polygon that lies in an item, such as the `area` of `doorSwing`, or nothing when they only touch. It does not look at heights. `verticalRange(plan, item)` gives those, also for lamps on the ceiling.
+- `overlapWith(item, polygon, models)` in `model/overlaps.ts` gives the parts of any polygon that lie in the outline of an item, such as the `area` of `doorSwing`, or nothing when they only touch. It does not look at heights. `verticalRange(plan, item)` gives those, also for lamps on the ceiling.
 - `findOverlaps` runs for every step of a drag. It gets its last result back and looks only at items that have changed. A check that takes more than a millisecond or two should wait until the drag has ended, as `findWalkways` does. `store/settled.ts` gives it the home only while no pointer is pressed.
 - `findReach` in `model/reach.ts` lays cells of 25 mm over each room and walks from its doors. It gets its last result back and looks only at rooms where something changed. Only an item whose model has the `layer` `beside` blocks walking.
 

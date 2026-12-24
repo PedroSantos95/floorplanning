@@ -373,14 +373,14 @@ await test('the result of the last check never changes the answer', () => {
 });
 
 const blocked = (items, plan = FLAT) =>
-    findBlockedDoors(plan, items).map(({ about, roomName }) =>
+    findBlockedDoors(plan, items, MODELS).map(({ about, roomName }) =>
         [...about.map(({ id }) => id), roomName].join(' '),
     );
 
 await test('an item in the swing of a door blocks it', () => {
     // The second door is in the wall at x 4000, from y 1600 to 2400.
     const wardrobe = itemOf({ id: 'w', x: 4500, y: 2000 });
-    const [warning] = findBlockedDoors(FLAT, [wardrobe]);
+    const [warning] = findBlockedDoors(FLAT, [wardrobe], MODELS);
 
     assert.deepEqual(blocked([wardrobe]), ['w o1 study']);
     assert.deepEqual(warning.area, [doorSwing(FLAT, FLAT.openings[1]).area]);
@@ -402,7 +402,7 @@ await test('an item in the swing of a door blocks it', () => {
 
 await test('an item in the doorway blocks it from either side', () => {
     const inDoorway = itemOf({ id: 'd', x: 3850, y: 2000, width: 250 });
-    const [warning] = findBlockedDoors(FLAT, [inDoorway]);
+    const [warning] = findBlockedDoors(FLAT, [inDoorway], MODELS);
 
     assert.deepEqual(blocked([inDoorway]), ['d o1 study']);
     assert.equal(warning.area.length, 2);
@@ -428,9 +428,9 @@ await test('a door without a named room has no name', () => {
     const item = itemOf({ id: 'a', x: 4500, y: 2000 });
 
     // The room behind the door gives the name when the first one has none.
-    assert.equal(findBlockedDoors(plan, [item])[0].roomName, 'hall');
+    assert.equal(findBlockedDoors(plan, [item], MODELS)[0].roomName, 'hall');
     assert.equal(
-        findBlockedDoors({ ...FLAT, rooms: [] }, [item])[0].roomName,
+        findBlockedDoors({ ...FLAT, rooms: [] }, [item], MODELS)[0].roomName,
         undefined,
     );
 });

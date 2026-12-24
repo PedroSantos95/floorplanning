@@ -1,20 +1,19 @@
 import type { HomeDocuments } from './documents.ts';
-import { footprintOf, isFlat } from './footprint.ts';
+import { isFlat } from './footprint.ts';
 import type { Bounds, Point } from './geometry.ts';
 import {
-    add,
     boundsOf,
     closedLine,
-    cross,
+    cutAlong,
     direction,
     dot,
-    scale,
     signedArea,
-    subtract,
 } from './geometry.ts';
 import type { Item } from './items.ts';
 import type { Plan } from './plan.ts';
 import { bottomOf } from './itemHeight.ts';
+import type { OutlinedModels } from './outline.ts';
+import { outlineOf, outlineParts } from './outline.ts';
 import { hasSameShape } from './sun.ts';
 import { wallParts } from './wallParts.ts';
 import type { Warning } from './warnings.ts';
@@ -31,7 +30,8 @@ const LEAST_AREA = 1;
 
 /** Something that stands straight up, from `bottom` to `top` above the floor. */
 type Solid = {
-    footprint: readonly Point[];
+    /** Seen from above. The parts of an item bend inwards nowhere. */
+    parts: readonly (readonly Point[])[];
     bounds: Bounds;
     bottom: number;
     top: number;
@@ -50,6 +50,7 @@ export type Overlaps = {
  */
 export function findOverlaps(
     { plan, items }: HomeDocuments,
+    models: OutlinedModels,
     before?: Overlaps,
 ): Overlaps {
     const checked = { plan, items };
@@ -75,7 +76,7 @@ export function findOverlaps(
         about.every(({ id }) => unchanged.has(id)),
     );
     const solids = items.map((item) =>
-        isRug(item) ? undefined : solidOf(plan, item),
+        isRug(item) ? undefined : solidOf(plan, item, models),
     );
     const walls = solidWalls(plan);
 
@@ -135,16 +136,18 @@ export function findOverlaps(
 }
 
 /**
- * The part of a polygon that lies in an item, seen from above, or nothing when
- * they are apart or only touch. The polygon can be anything on the plan, such
- * as the footprint of another item or the area a door sweeps through. When it
- * bends inwards, `TOUCHING` counts from the shape around it.
+ * The parts of a polygon that lie in an item, seen from above, or nothing when
+ * they are apart or only touch. It asks the real outline of the item, so the
+ * corners beside a round table are free. The polygon can be anything on the
+ * plan, such as the area a door sweeps through. When it bends inwards,
+ * `TOUCHING` counts from the shape around it.
  */
 export function overlapWith(
     item: Item,
     polygon: readonly Point[],
-): Point[] | undefined {
-    return sharedArea(footprintOf(item), polygon);
+    models: OutlinedModels,
+): Point[][] | undefined {
+    return sharedAreas(outlineParts(item, models), [polygon]);
 }
 
 /** The heights an item takes. One on the ceiling hangs from wherever that is. */
@@ -162,12 +165,10 @@ export function isRug(item: Item): boolean {
     return item.mount === 'floor' && isFlat(item);
 }
 
-function solidOf(plan: Plan, item: Item): Solid {
-    const footprint = footprintOf(item);
-
+function solidOf(plan: Plan, item: Item, models: OutlinedModels): Solid {
     return {
-        footprint,
-        bounds: boundsOf(footprint)!,
+        parts: outlineParts(item, models),
+        bounds: boundsOf(outlineOf(item, models))!,
         ...verticalRange(plan, item),
     };
 }
@@ -185,7 +186,12 @@ function solidWalls(plan: Plan): Solid[] {
 
     const solids = [...parts.values()]
         .flat()
-        .map((part) => ({ ...part, bounds: boundsOf(part.footprint)! }));
+        .map(({ footprint, bottom, top }) => ({
+            parts: [footprint],
+            bounds: boundsOf(footprint)!,
+            bottom,
+            top,
+        }));
 
     wallsByPlan.set(parts, solids);
 
@@ -212,9 +218,7 @@ function overlap(item: Solid, other: Solid): Point[][] | undefined {
         return undefined;
     }
 
-    const shared = sharedArea(item.footprint, other.footprint);
-
-    return shared && [shared];
+    return sharedAreas(item.parts, other.parts);
 }
 
 /** Whether two ranges share more than a touch. */
@@ -227,19 +231,36 @@ function goesInto(
     return Math.min(toA - fromB, toB - fromA) > TOUCHING;
 }
 
-/** `footprint` runs clockwise on the screen and bends inwards nowhere. */
+function sharedAreas(
+    parts: readonly (readonly Point[])[],
+    polygons: readonly (readonly Point[])[],
+): Point[][] | undefined {
+    const areas = parts.flatMap((part) =>
+        polygons.flatMap((polygon) => {
+            const shared = sharedArea(part, polygon);
+
+            return shared ? [shared] : [];
+        }),
+    );
+
+    return areas.length > 0 ? areas : undefined;
+}
+
+/** `part` runs clockwise on the screen and bends inwards nowhere. */
 function sharedArea(
-    footprint: readonly Point[],
+    part: readonly Point[],
     polygon: readonly Point[],
 ): Point[] | undefined {
     if (
-        hasGapAlong(footprint, footprint, polygon) ||
-        hasGapAlong(polygon, footprint, polygon)
+        hasGapAlong(part, part, polygon) ||
+        hasGapAlong(polygon, part, polygon)
     ) {
         return undefined;
     }
 
-    const shared = clip(polygon, footprint);
+    const shared = closedLine([...part]).reduce<Point[]>(cutAlong, [
+        ...polygon,
+    ]);
 
     return Math.abs(signedArea(shared)) > LEAST_AREA ? shared : undefined;
 }
@@ -280,35 +301,4 @@ function rangeAlong(axis: Point, points: readonly Point[]): [number, number] {
     }
 
     return [from, to];
-}
-
-/** The part of a polygon on the inner side of every side of the other one. */
-function clip(polygon: readonly Point[], by: readonly Point[]): Point[] {
-    return closedLine([...by]).reduce<Point[]>(
-        (left, { start, end }) => {
-            const along = subtract(end, start);
-            const inside = (point: Point) =>
-                cross(along, subtract(point, start));
-
-            return left.flatMap((point, index) => {
-                const next = left[(index + 1) % left.length];
-                const [here, there] = [inside(point), inside(next)];
-                const kept = here >= 0 ? [point] : [];
-
-                return here >= 0 === there >= 0
-                    ? kept
-                    : [
-                          ...kept,
-                          add(
-                              point,
-                              scale(
-                                  subtract(next, point),
-                                  here / (here - there),
-                              ),
-                          ),
-                      ];
-            });
-        },
-        [...polygon],
-    );
 }

@@ -1,5 +1,5 @@
 import type { HomeDocuments } from './documents.ts';
-import type { DrawnModel } from './library.ts';
+import type { DrawnModel, LibraryModel } from './library.ts';
 
 /**
  * One variant of a home as someone with a share link gets it. The server names
@@ -8,5 +8,5 @@ import type { DrawnModel } from './library.ts';
  */
 export type SharedHome = HomeDocuments & {
     /** Only the models that the items use. */
-    library: (DrawnModel & { name: string })[];
+    library: (DrawnModel & Pick<LibraryModel, 'name' | 'outline'>)[];
 };

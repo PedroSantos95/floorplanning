@@ -53,12 +53,12 @@ const viewport = useViewport(frame, () =>
     ]),
 );
 
-const modelNames = computed(
-    () => new Map(props.home.library.map(({ id, name }) => [id, name])),
+const models = computed(
+    () => new Map(props.home.library.map((model) => [model.id, model])),
 );
 
 function nameOf({ libraryModelId: id }: Item): string {
-    return modelNames.value.get(id) ?? id;
+    return models.value.get(id)?.name ?? id;
 }
 </script>
 
@@ -99,6 +99,7 @@ function nameOf({ libraryModelId: id }: Item): string {
                     :plan="home.plan"
                     :items="home.items"
                     :name-of="nameOf"
+                    :models="models"
                     :label="t('shared.plan')"
                     :viewport="viewport"
                 />

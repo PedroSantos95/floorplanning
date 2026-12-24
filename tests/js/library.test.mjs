@@ -75,7 +75,13 @@ await test('every model with a clear front is found when it is turned', async ()
 
         assert.deepEqual(
             await modelProblems(model, file),
-            ['the front does not face +z'],
+            [
+                // Turned around, the chaise is on the other side.
+                ...(model.outline === 'rectangle'
+                    ? []
+                    : ['a part of it is outside its outline']),
+                'the front does not face +z',
+            ],
             model.id,
         );
     }
@@ -160,6 +166,48 @@ await test('rugs lie under other things and ceiling lamps above them', () => {
             `the layer is not ${layer}`,
         ]);
     }
+});
+
+await test('an outline that does not fit the shape is found', async () => {
+    const check = (id, outline) =>
+        modelProblems({ ...find(id), outline }, read(id));
+
+    assert.deepEqual(await check('dining-table-round', 'rectangle'), [
+        'it is round, and its outline is a rectangle',
+    ]);
+    assert.deepEqual(await check('desk-simple', 'oval'), [
+        'a part of it is outside its outline',
+    ]);
+    assert.deepEqual(await check('chair-office', 'oval'), [
+        'a part of it is outside its outline',
+    ]);
+
+    const entry = (outline) =>
+        entryProblems({ ...find('sofa-chaise'), outline }, sources);
+    const wrong = ['the outline is not a rectangle, an oval or corners'];
+    const { outline } = find('sofa-chaise');
+
+    assert.deepEqual(entry(outline), []);
+    assert.deepEqual(entry(undefined), wrong);
+    assert.deepEqual(entry('round'), wrong);
+    // Counterclockwise, outside the box, and not as wide as the box.
+    assert.deepEqual(entry(outline.toReversed()), wrong);
+    assert.deepEqual(
+        entry([
+            [0, 0],
+            [1.2, 0],
+            [1, 1],
+        ]),
+        wrong,
+    );
+    assert.deepEqual(
+        entry([
+            [0, 0],
+            [0.9, 0],
+            [0.9, 1],
+        ]),
+        wrong,
+    );
 });
 
 await test('a default size outside its limits is refused', () => {

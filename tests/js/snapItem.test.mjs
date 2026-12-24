@@ -574,7 +574,7 @@ await test('a snapped item gives no warning in the fit checks', () => {
 
         assert.ok(overlapDepth(sofa, table) > -2, 'they touch');
         assert.deepEqual(
-            findOverlaps({ plan, items: [sofa, table] }).warnings,
+            findOverlaps({ plan, items: [sofa, table] }, new Map()).warnings,
             [],
             `at ${degrees} degrees`,
         );

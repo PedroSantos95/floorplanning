@@ -5,7 +5,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { Box3, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { signedArea } from '../js/editor/model/geometry.ts';
 import { LIBRARY_CATEGORIES } from '../js/editor/model/library.ts';
+import { isOnItem, ownOutline } from '../js/editor/model/outline.ts';
 import { modelFile, pictureFile, root } from './files.mjs';
 
 /** The largest model file and the largest picture, in bytes. */
@@ -14,6 +16,15 @@ export const MAX_PICTURE_BYTES = 20 * 1024;
 
 /** Sizes in the file may differ this much from the catalogue, in metres. */
 const TOLERANCE = 0.001;
+
+/**
+ * How much of the shape may be outside its outline, as a part of the box around
+ * it. The tips of some leaves reach out of a round plant.
+ */
+const OUTSIDE = 0.02;
+
+/** Points along each side of the box at which the shape is compared. */
+const GRID = 100;
 
 const AXES = { width: 'x', height: 'y', depth: 'z' };
 
@@ -111,6 +122,83 @@ function facesForward(scene, box, category) {
     return back > front * 2;
 }
 
+/** How much of the box is covered by the shape, but not by an outline. */
+function outsideOf(triangles, model, outline) {
+    const item = {
+        ...model,
+        libraryModelId: model.id,
+        x: 0,
+        y: 0,
+        rotation: 0,
+    };
+    const models = new Map([[model.id, { outline }]]);
+    const isFree = Array.from({ length: GRID * GRID }, (_, at) => {
+        const x = (((at % GRID) + 0.5) / GRID - 0.5) * model.width;
+        const y = ((Math.floor(at / GRID) + 0.5) / GRID - 0.5) * model.depth;
+
+        return !isOnItem(item, { x, y }, models);
+    });
+    const outside = new Set();
+    const cells = (values) => [
+        Math.max(0, Math.ceil(Math.min(...values) - 0.5)),
+        Math.min(GRID - 1, Math.floor(Math.max(...values) - 0.5)),
+    ];
+
+    for (const triangle of triangles) {
+        // The triangle in cells, seen from above.
+        const [a, b, c] = triangle.map(({ x, z }) => ({
+            x: ((x * 1000) / model.width + 0.5) * GRID,
+            y: ((z * 1000) / model.depth + 0.5) * GRID,
+        }));
+        const side = (from, to, x, y) =>
+            (to.x - from.x) * (y - from.y) - (to.y - from.y) * (x - from.x);
+        const turn = Math.sign(side(a, b, c.x, c.y));
+        const [left, right] = cells([a.x, b.x, c.x]);
+        const [top, bottom] = cells([a.y, b.y, c.y]);
+
+        for (let row = top; turn !== 0 && row <= bottom; row++) {
+            for (let column = left; column <= right; column++) {
+                const at = row * GRID + column;
+                const [x, y] = [column + 0.5, row + 0.5];
+
+                if (
+                    isFree[at] &&
+                    side(a, b, x, y) * turn >= 0 &&
+                    side(b, c, x, y) * turn >= 0 &&
+                    side(c, a, x, y) * turn >= 0
+                ) {
+                    outside.add(at);
+                }
+            }
+        }
+    }
+
+    return outside.size / GRID ** 2;
+}
+
+/** Whether a list of corners fills the box from side to side, clockwise. */
+function isOutline(outline) {
+    if (!Array.isArray(outline)) {
+        return ['rectangle', 'oval'].includes(outline);
+    }
+
+    const isCorner = (corner) =>
+        Array.isArray(corner) &&
+        corner.length === 2 &&
+        corner.every((at) => Number.isFinite(at) && at >= 0 && at <= 1);
+
+    return (
+        outline.length >= 3 &&
+        outline.every(isCorner) &&
+        [0, 1].every((axis) =>
+            [0, 1].every((end) => outline.some((at) => at[axis] === end)),
+        ) &&
+        signedArea(outline.map(([x, y]) => ({ x, y }))) *
+            signedArea(ownOutline({ width: 1, depth: 1 }, new Map())) >
+            0
+    );
+}
+
 /** What is wrong with the shape in a model file. */
 export async function modelProblems(model, bytes) {
     const problems = [];
@@ -151,6 +239,19 @@ export async function modelProblems(model, bytes) {
     for (const axis of ['x', 'z']) {
         if (Math.abs(box.min[axis] + box.max[axis]) / 2 > TOLERANCE) {
             problems.push(`it is not in the middle along ${axis}`);
+        }
+    }
+
+    if (isOutline(model.outline)) {
+        const triangles = trianglesOf(scene);
+
+        if (outsideOf(triangles, model, model.outline) > OUTSIDE) {
+            problems.push('a part of it is outside its outline');
+        } else if (
+            model.outline === 'rectangle' &&
+            outsideOf(triangles, model, 'oval') <= OUTSIDE
+        ) {
+            problems.push('it is round, and its outline is a rectangle');
         }
     }
 
@@ -198,6 +299,10 @@ export function entryProblems(model, sources) {
 
     if (model.layer !== (layer ?? 'beside')) {
         problems.push(`the layer is not ${layer ?? 'beside'}`);
+    }
+
+    if (!isOutline(model.outline)) {
+        problems.push('the outline is not a rectangle, an oval or corners');
     }
 
     for (const flag of ['emitsLight', 'tintable', 'keepsProportions']) {

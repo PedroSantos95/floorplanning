@@ -10,7 +10,7 @@ import {
     outlinesOf,
     partsOf,
 } from './floorGrid.ts';
-import { footprintOf, isFlat } from './footprint.ts';
+import { isFlat } from './footprint.ts';
 import type { Bounds, Point } from './geometry.ts';
 import {
     add,
@@ -22,6 +22,8 @@ import {
     subtract,
 } from './geometry.ts';
 import type { Item } from './items.ts';
+import type { OutlinedModels } from './outline.ts';
+import { outlineOf } from './outline.ts';
 import { openingOutline, openingSegment } from './openings.ts';
 import type { DoorOpening, Plan } from './plan.ts';
 import type { Room } from './rooms.ts';
@@ -65,7 +67,7 @@ const ROUNDING = 0.01;
 const HEADROOM = 2000;
 
 /** What the library says about the models, by id. */
-export type Models = LayeredModels;
+export type Models = LayeredModels & OutlinedModels;
 
 export type RoomReach = {
     room: Room;
@@ -130,7 +132,7 @@ export function findReach(
     const blocking = items
         .filter((item) => blocksWalking(item, models))
         .map((item) => {
-            const footprint = footprintOf(item);
+            const footprint = outlineOf(item, models);
 
             return { item, footprint, bounds: boundsOf(footprint)! };
         });
@@ -190,7 +192,7 @@ function workOut(
     room: Room,
     doorways: readonly Doorway[],
     half: number,
-    [walls, footprints]: [Point[][], Point[][]],
+    [walls, footprints]: [Point[][], (readonly Point[])[]],
 ): Pick<RoomReach, 'isEntered' | 'reached' | 'unreached' | 'parts'> {
     const grid = gridOver(
         boundsOf([

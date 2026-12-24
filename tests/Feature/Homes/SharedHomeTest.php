@@ -97,7 +97,7 @@ class SharedHomeTest extends TestCase
         $this->assertKeys(self::WINDOW, $home['plan']['openings'][1]);
         $this->assertEachHasKeys(self::ITEM, $home['items'], 1);
         // Only the one model that is used, and not where it came from.
-        $this->assertEachHasKeys(['id', 'name', 'width', 'depth', 'height', 'modelUrl'], $home['library'], 1);
+        $this->assertEachHasKeys(['id', 'name', 'width', 'depth', 'height', 'outline', 'modelUrl'], $home['library'], 1);
 
         // What is there is what the owner has.
         $this->assertEquals(Arr::except($this->home->plan, 'measurements'), $home['plan']);
@@ -105,6 +105,17 @@ class SharedHomeTest extends TestCase
 
         // The defaults and not the heights of the owner.
         $this->assertSame((new User)->walkSettings(), $page['props']['walkSettings']);
+    }
+
+    public function test_the_plan_can_draw_a_round_model_round(): void
+    {
+        $this->variant->forceFill(['items' => [
+            [...$this->item(), 'libraryModelId' => 'dining-table-round', 'width' => 1100, 'depth' => 1100, 'height' => 750],
+        ]])->save();
+
+        $home = $this->visit()->assertOk()->inertiaPage()['props']['home'];
+
+        $this->assertSame(['oval'], array_column($home['library'], 'outline'));
     }
 
     public function test_a_field_that_is_stored_later_does_not_become_public_by_itself(): void

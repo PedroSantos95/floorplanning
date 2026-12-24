@@ -1,7 +1,9 @@
-import { frontOf, isFlat, isOnItem, itemsBounds } from '../model/footprint.ts';
+import { frontOf, isFlat, itemsBounds } from '../model/footprint.ts';
 import type { Bounds, Point } from '../model/geometry.ts';
 import { add, scale } from '../model/geometry.ts';
 import type { Item } from '../model/items.ts';
+import type { OutlinedModels } from '../model/outline.ts';
+import { isOnItem } from '../model/outline.ts';
 import type { View } from '../model/viewport.ts';
 import { toPlan, toScreen } from '../model/viewport.ts';
 import { shorten } from './shorten.ts';
@@ -65,12 +67,13 @@ export function visibleName(
     above: readonly Item[],
     name: string,
     view: View,
+    models: OutlinedModels,
 ): ItemName | undefined {
     const found = nameInItem(item, name, view);
 
     const at = found && toPlan(view, found.at);
 
-    return at && !above.some((other) => isOnItem(other, at))
+    return at && !above.some((other) => isOnItem(other, at, models))
         ? found
         : undefined;
 }

@@ -319,7 +319,7 @@ await test('nothing else sees a measurement', () => {
     assert.equal(hasSameShape(ROOM, plan), true);
     assert.equal(roomsOf(plan).length, 1);
     assert.equal(roomsOf(plan)[0].area, roomsOf(ROOM)[0].area);
-    assert.deepEqual(findOverlaps({ plan, items }).warnings, []);
+    assert.deepEqual(findOverlaps({ plan, items }, new Map()).warnings, []);
 
     const move = {
         selection: [{ kind: 'item', id: 'i0' }],

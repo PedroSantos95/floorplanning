@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { Point } from '@/editor/model/geometry';
 import type { Item } from '@/editor/model/items';
+import type { OutlinedModels } from '@/editor/model/outline';
 import { idsOf } from '@/editor/model/selection';
 import type { View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
@@ -10,9 +11,11 @@ import { warningKey } from '@/editor/model/warnings';
 import { itemOutline } from '@/editor/view2d/itemOutline';
 
 /** Shades what does not fit, of any kind, and outlines the items it is about. */
-const { warnings, items, view } = defineProps<{
+const { warnings, items, models, view } = defineProps<{
     warnings: readonly Warning[];
     items: readonly Item[];
+    /** The shapes of the items. */
+    models: OutlinedModels;
     view: View;
 }>();
 
@@ -36,7 +39,10 @@ const outlines = computed(() => {
 
     return items
         .filter(({ id }) => ids.has(id))
-        .map((item) => ({ id: item.id, path: itemOutline(item, view) }));
+        .map((item) => ({
+            id: item.id,
+            path: itemOutline(item, view, models),
+        }));
 });
 
 function pathOf(polygon: readonly Point[]): string {

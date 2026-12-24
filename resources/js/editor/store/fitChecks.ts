@@ -49,7 +49,7 @@ export function createFitChecks(
     pointers?: EventTarget,
 ): FitChecks {
     const overlaps = computed<Overlaps>((before) =>
-        findOverlaps({ plan: plan.value, items: items.value }, before),
+        findOverlaps({ plan: plan.value, items: items.value }, models, before),
     );
 
     const shape = computed<Plan>((before) =>

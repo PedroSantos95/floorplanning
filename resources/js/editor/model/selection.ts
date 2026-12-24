@@ -19,7 +19,6 @@ import {
     subtract,
 } from './geometry.ts';
 import { moveItems, removeItems } from './editItems.ts';
-import { footprintOf, itemAt } from './footprint.ts';
 import {
     measurementsOf,
     moveMeasurements,
@@ -33,6 +32,8 @@ import {
     removeOpenings,
     slideOpenings,
 } from './openings.ts';
+import type { OutlinedModels } from './outline.ts';
+import { itemAt, outlineOf } from './outline.ts';
 import type { Opening, Plan } from './plan.ts';
 import type { LayeredModels } from './snapItem.ts';
 import { snapItem } from './snapItem.ts';
@@ -64,9 +65,14 @@ type KindRules = {
         documents: HomeDocuments,
         point: Point,
         pixel: number,
+        models: OutlinedModels,
     ) => string | undefined;
     /** What lies completely inside a rectangle. */
-    inside: (documents: HomeDocuments, bounds: Bounds) => string[];
+    inside: (
+        documents: HomeDocuments,
+        bounds: Bounds,
+        models: OutlinedModels,
+    ) => string[];
 };
 
 const CORNER_PIXELS = 10;
@@ -98,12 +104,12 @@ const KINDS: Record<SelectionKind, KindRules> = {
     },
     item: {
         ids: ({ items }) => items.map(({ id }) => id),
-        at: ({ items }, point, pixel) =>
-            itemAt(items, point, ITEM_PIXELS * pixel)?.id,
-        inside: ({ items }, bounds) =>
+        at: ({ items }, point, pixel, models) =>
+            itemAt(items, point, models, ITEM_PIXELS * pixel)?.id,
+        inside: ({ items }, bounds, models) =>
             items
                 .filter((item) =>
-                    footprintOf(item).every((corner) =>
+                    outlineOf(item, models).every((corner) =>
                         isWithin(corner, bounds),
                     ),
                 )
@@ -237,9 +243,10 @@ export function findAt(
     documents: HomeDocuments,
     point: Point,
     pixel: number,
+    models: OutlinedModels,
 ): Selected | undefined {
     for (const kind of kinds) {
-        const id = KINDS[kind].at(documents, point, pixel);
+        const id = KINDS[kind].at(documents, point, pixel, models);
 
         if (id !== undefined) {
             return { kind, id };
@@ -252,9 +259,12 @@ export function findAt(
 export function findInside(
     documents: HomeDocuments,
     bounds: Bounds,
+    models: OutlinedModels,
 ): Selected[] {
     return kinds.flatMap((kind) =>
-        KINDS[kind].inside(documents, bounds).map((id) => ({ kind, id })),
+        KINDS[kind]
+            .inside(documents, bounds, models)
+            .map((id) => ({ kind, id })),
     );
 }
 
@@ -383,7 +393,7 @@ export function snapMove({
     selection: readonly Selected[];
     grabbed: Point;
     by: Point;
-    models: LayeredModels;
+    models: LayeredModels & OutlinedModels;
     tolerance: number;
 }): { by: Point; snap?: Snap } {
     const { plan } = documents;
@@ -405,7 +415,13 @@ export function snapMove({
         return { by: subtract(snapped.point, origin), snap: snapped };
     }
 
-    const measured = snapMeasurement({ documents, selection, by, tolerance });
+    const measured = snapMeasurement({
+        documents,
+        selection,
+        by,
+        models,
+        tolerance,
+    });
 
     if (measured) {
         return measured;
@@ -449,10 +465,11 @@ function snapMeasurement({
     documents: { plan, items },
     selection,
     by,
+    models,
     tolerance,
 }: Pick<
     Parameters<typeof snapMove>[0],
-    'documents' | 'selection' | 'by' | 'tolerance'
+    'documents' | 'selection' | 'by' | 'models' | 'tolerance'
 >): ReturnType<typeof snapMove> | undefined {
     const id = onlyMeasurement(selection);
     const measurement = measurementsOf(plan).find((one) => one.id === id);
@@ -464,7 +481,13 @@ function snapMeasurement({
     const [best] = [measurement.start, measurement.end]
         .map((end) => {
             const pointer = add(end, by);
-            const found = snapMeasure({ pointer, plan, items, tolerance });
+            const found = snapMeasure({
+                pointer,
+                plan,
+                items,
+                models,
+                tolerance,
+            });
 
             return {
                 by: subtract(found.point, end),
@@ -493,7 +516,7 @@ function snapGroupOfItems({
     const ids = idsOf(selection, 'item');
     const items = documents.items.filter(({ id }) => ids.has(id));
     const item =
-        itemAt(items, grabbed) ??
+        itemAt(items, grabbed, models) ??
         items.sort((a, b) => distance(a, grabbed) - distance(b, grabbed))[0];
 
     if (!item) {

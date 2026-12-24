@@ -594,6 +594,7 @@ onBeforeUnmount(() => {
                     :items="items"
                     :image="shownImage"
                     :name-of="nameOf"
+                    :models="models"
                     :view="view"
                     :size="size"
                     :clicks-labels="active.definition.clicksLabels"
@@ -629,12 +630,14 @@ onBeforeUnmount(() => {
                     v-if="showsWarnings"
                     :warnings="store.fitChecks.warnings.value"
                     :items="items"
+                    :models="models"
                     :view="view"
                 />
                 <ItemLayer
                     v-if="dropping"
                     :items="[dropping.item]"
                     :name-of="nameOf"
+                    :models="models"
                     :view="view"
                     is-new
                 />

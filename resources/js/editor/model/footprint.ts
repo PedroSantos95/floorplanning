@@ -3,7 +3,8 @@ import { add, boundsOf, dot, scale, subtract } from './geometry.ts';
 import type { Item, Placement } from './items.ts';
 
 /*
- * The place an item takes on the plan, seen from above.
+ * Where an item is on the plan and which way it faces, with the box around it.
+ * Its real shape, such as that of a round table, is in `outline.ts`.
  *
  * This is the one place that says which way a rotation turns: a larger rotation
  * turns an item clockwise on the plan, where `y` grows downwards. At 0 the front
@@ -53,6 +54,9 @@ export function inItem(item: Placement, point: Point): Point {
 }
 
 /**
+ * The box around an item, which turns with it and is as large as its width and
+ * depth. A round table is not in the corners. Ask `outlineOf` for its shape.
+ *
  * The four corners, clockwise on the plan and not rounded: at the back left and
  * right, then at the front right and left, as seen on the plan at rotation 0.
  */
@@ -125,25 +129,6 @@ export function fromBelow(items: readonly Item[]): Item[] {
     return [...items].sort(
         (a, b) => layer(a) - layer(b) || b.width * b.depth - a.width * a.depth,
     );
-}
-
-/** Whether a point is on an item, or within `reach` of the middle of a small one. */
-export function isOnItem(item: Item, point: Point, reach = 0): boolean {
-    const { x, y } = inItem(item, point);
-
-    return (
-        Math.abs(x) <= Math.max(item.width / 2, reach) &&
-        Math.abs(y) <= Math.max(item.depth / 2, reach)
-    );
-}
-
-/** The item on top at a point. */
-export function itemAt(
-    items: readonly Item[],
-    point: Point,
-    reach = 0,
-): Item | undefined {
-    return fromBelow(items).findLast((item) => isOnItem(item, point, reach));
 }
 
 /** Where the handle that turns an item is, `away` from the middle of its back. */

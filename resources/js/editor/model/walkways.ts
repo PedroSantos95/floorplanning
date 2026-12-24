@@ -1,9 +1,10 @@
-import { footprintOf } from './footprint.ts';
 import type { Bounds, Point } from './geometry.ts';
 import { boundsOf } from './geometry.ts';
 import type { Item } from './items.ts';
 import limits from './limits.json' with { type: 'json' };
 import { doorSwing, openingOutline } from './openings.ts';
+import type { OutlinedModels } from './outline.ts';
+import { outlineOf } from './outline.ts';
 import { isRug, overlapWith, TOUCHING, verticalRange } from './overlaps.ts';
 import type { DoorOpening, HomeSettings, Plan } from './plan.ts';
 import type { Models, Reach, RoomReach } from './reach.ts';
@@ -40,7 +41,7 @@ export function findWalkways(
     return {
         reach,
         warnings: [
-            ...findBlockedDoors(plan, items),
+            ...findBlockedDoors(plan, items, models),
             ...reach.rooms.flatMap(
                 (room) => warningOf(room, walkwayWidth) ?? [],
             ),
@@ -52,10 +53,11 @@ export function findWalkways(
 export function findBlockedDoors(
     plan: Plan,
     items: readonly Item[],
+    models: OutlinedModels,
 ): Warning[] {
     const standing = items
         .filter((item) => !isRug(item))
-        .map((item) => ({ item, bounds: boundsOf(footprintOf(item))! }));
+        .map((item) => ({ item, bounds: boundsOf(outlineOf(item, models))! }));
 
     return plan.openings.flatMap((door) => {
         const swing = door.type === 'door' && doorSwing(plan, door);
@@ -72,9 +74,10 @@ export function findBlockedDoors(
             verticalRange(plan, item).bottom < door.height - TOUCHING;
 
         return standing.filter(isInTheWay).flatMap(({ item }): Warning[] => {
-            const isInDoorway = overlapWith(item, doorway) !== undefined;
+            const isInDoorway =
+                overlapWith(item, doorway, models) !== undefined;
 
-            return isInDoorway || overlapWith(item, swing.area)
+            return isInDoorway || overlapWith(item, swing.area, models)
                 ? [
                       {
                           kind: 'item_blocks_door',

@@ -34,6 +34,8 @@ const { store, library, nameOf } = defineProps<{
     nameOf: (item: Item) => string;
 }>();
 
+const models = new Map(library.map((model) => [model.id, model]));
+
 const section = useTemplateRef<HTMLElement>('section');
 
 // So that Escape works at once.
@@ -202,6 +204,7 @@ function fit() {
                         :items="variant.items"
                         :image="image"
                         :name-of="nameOf"
+                        :models="models"
                         :label="
                             t('variants.compare_plan', { name: variant.name })
                         "

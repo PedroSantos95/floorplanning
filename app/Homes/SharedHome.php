@@ -88,6 +88,7 @@ final class SharedHome
                 'width' => $model->width_mm,
                 'depth' => $model->depth_mm,
                 'height' => $model->height_mm,
+                'outline' => $model->outline ?? 'rectangle',
                 'modelUrl' => $model->modelUrl(),
             ])
             ->all());

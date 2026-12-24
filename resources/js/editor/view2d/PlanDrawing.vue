@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Item } from '@/editor/model/items';
+import type { OutlinedModels } from '@/editor/model/outline';
 import type { Measurement, Plan } from '@/editor/model/plan';
 import type { PlanImage } from '@/editor/model/planImage';
 import { roomsOf } from '@/editor/model/rooms';
@@ -26,6 +27,7 @@ const {
     items,
     image,
     nameOf,
+    models,
     view,
     size,
     measurements,
@@ -38,6 +40,8 @@ const {
     /** The image under the plan, when it is shown. */
     image?: PlanImage;
     nameOf: (item: Item) => string;
+    /** The shapes of the items. */
+    models: OutlinedModels;
     view: View;
     size: Size;
     /** Apart from the plan, so that a new one does not draw the walls again. */
@@ -81,7 +85,7 @@ const avoid = computed(() => [
     <PlanGrid :view="view" :size="size" />
     <RoomFloors :rooms="rooms" :view="view" />
     <ReachLayer v-if="reach" :rooms="reach" :view="view" />
-    <ItemLayer :items="items" :name-of="nameOf" :view="view" />
+    <ItemLayer :items="items" :name-of="nameOf" :models="models" :view="view" />
     <WallLayer
         :plan="plan"
         :view="view"

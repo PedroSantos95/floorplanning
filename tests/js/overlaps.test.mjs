@@ -5,8 +5,8 @@ import { footprintOf } from '../../resources/js/editor/model/footprint.ts';
 import { signedArea } from '../../resources/js/editor/model/geometry.ts';
 import { doorSwing } from '../../resources/js/editor/model/openings.ts';
 import {
-    findOverlaps,
-    overlapWith,
+    findOverlaps as findIn,
+    overlapWith as partsWith,
     TOUCHING,
     verticalRange,
 } from '../../resources/js/editor/model/overlaps.ts';
@@ -15,6 +15,11 @@ import {
     toScreen,
 } from '../../resources/js/editor/model/viewport.ts';
 import { freeze, itemOf, planOf, ROOM, withOpenings } from './plans.mjs';
+
+/** Everything here is a rectangle. Other shapes are in `outline.test.mjs`. */
+const MODELS = new Map();
+const findOverlaps = (home, before) => findIn(home, MODELS, before);
+const overlapWith = (item, polygon) => partsWith(item, polygon, MODELS)?.[0];
 
 /** Every warning as its kind and the ids of what it is about. */
 const found = (items, plan = ROOM) =>

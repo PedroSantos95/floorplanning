@@ -55,6 +55,7 @@ import {
     setOpeningSize,
     wallNear,
 } from '../../model/openings.ts';
+import type { OutlinedModels } from '../../model/outline.ts';
 import type { Measurement, Opening, Plan, Wall } from '../../model/plan.ts';
 import type { ItemSide } from '../../model/resizeSide.ts';
 import {
@@ -133,6 +134,8 @@ export type SelectTool = Tool & {
     measurements: ComputedRef<Measurement[]>;
     hoveredMeasurement: ComputedRef<Measurement | undefined>;
     nameOf: (item: Item) => string;
+    /** The shapes of the items. */
+    models: OutlinedModels;
     /** Where the handle is that turns the item, when only one is selected. */
     turnHandle: ComputedRef<Point | undefined>;
     /** The rotation as text while the handle is dragged. */
@@ -331,7 +334,7 @@ export function createSelectTool({
             return { kind: 'measurement', id: at.label.id };
         }
 
-        const hit = findAt(documents(), at.plan, 1 / view.value.scale);
+        const hit = findAt(documents(), at.plan, 1 / view.value.scale, library);
 
         if (!at.label) {
             return hit;
@@ -693,6 +696,7 @@ export function createSelectTool({
             from: measurement[end === 'start' ? 'end' : 'start'],
             plan: base,
             items: store.items.value,
+            models: library,
             tolerance: SNAP_PIXELS / view.value.scale,
             isStraight: at.shift,
             isFree: at.alt,
@@ -830,7 +834,7 @@ export function createSelectTool({
         if (press.value?.drag) {
             drag(at);
         } else if (box.value) {
-            const inside = findInside(documents(), box.value);
+            const inside = findInside(documents(), box.value, library);
 
             store.select(
                 pressed.at.shift ? union(pressed.before, inside) : inside,
@@ -976,6 +980,7 @@ export function createSelectTool({
         measurements,
         hoveredMeasurement,
         nameOf,
+        models: library,
         sideHandles,
         resizing: computed(() => {
             const resize = press.value?.resize;

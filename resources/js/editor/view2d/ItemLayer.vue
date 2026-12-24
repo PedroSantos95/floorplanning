@@ -2,19 +2,24 @@
 import { computed } from 'vue';
 import { fromBelow, isFlat } from '@/editor/model/footprint';
 import type { Item } from '@/editor/model/items';
+import type { OutlinedModels } from '@/editor/model/outline';
 import type { View } from '@/editor/model/viewport';
 import { toScreen } from '@/editor/model/viewport';
 import { frontMarkSize, visibleName } from '@/editor/view2d/itemNames';
+import { ownPaths } from '@/editor/view2d/itemOutline';
 
 /** Items as seen from above, each with its name and a mark at its front. */
 const {
     items,
     nameOf,
+    models,
     view,
     isNew = false,
 } = defineProps<{
     items: readonly Item[];
     nameOf: (item: Item) => string;
+    /** Their shapes. */
+    models: OutlinedModels;
     view: View;
     /** They are not placed yet. */
     isNew?: boolean;
@@ -23,20 +28,27 @@ const {
 const shapes = computed(() =>
     fromBelow(items).map((item, index, all) => {
         const { x, y } = toScreen(view, item);
-        const [width, depth] = [
-            item.width * view.scale,
-            item.depth * view.scale,
-        ];
         const mark = frontMarkSize(item, view);
-        const front = depth / 2;
+        const front = (item.depth * view.scale) / 2;
+        const {
+            outline,
+            front: frontLine,
+            frontAt,
+        } = ownPaths(item, view, models);
 
         return {
             item,
             transform: `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${item.rotation})`,
-            rect: { x: -width / 2, y: -depth / 2, width, height: depth },
-            frontLine: `M${-width / 2} ${front}H${width / 2}`,
-            frontMark: `M${-mark} ${front - mark}H${mark}L0 ${front}Z`,
-            name: visibleName(item, all.slice(index + 1), nameOf(item), view),
+            outline,
+            frontLine,
+            frontMark: `M${frontAt - mark} ${front - mark}H${frontAt + mark}L${frontAt} ${front}Z`,
+            name: visibleName(
+                item,
+                all.slice(index + 1),
+                nameOf(item),
+                view,
+                models,
+            ),
             look: isNew
                 ? 'fill-sky-500/20 stroke-sky-600'
                 : item.mount === 'ceiling'
@@ -56,7 +68,7 @@ const shapes = computed(() =>
             v-for="{
                 item,
                 transform,
-                rect,
+                outline,
                 frontLine,
                 frontMark,
                 name,
@@ -69,14 +81,14 @@ const shapes = computed(() =>
         >
             <g :transform="transform" :class="look">
                 <!-- Dashes, as on a drawing, for what hangs above. -->
-                <rect
-                    v-bind="rect"
+                <path
+                    :d="outline"
                     data-test="footprint"
                     :stroke-dasharray="
                         item.mount === 'ceiling' ? '5 3' : undefined
                     "
                 />
-                <path :d="frontLine" stroke-width="3" />
+                <path :d="frontLine" fill="none" stroke-width="3" />
                 <path
                     :d="frontMark"
                     stroke="none"

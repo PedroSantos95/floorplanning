@@ -139,6 +139,35 @@ export function closedLine(points: Point[]): Segment[] {
 }
 
 /**
+ * The part of a polygon on the right of a line that goes on in both directions.
+ * That is the inner side for a side of a polygon that runs clockwise on the
+ * screen.
+ */
+export function cutAlong(
+    polygon: readonly Point[],
+    { start, end }: Segment,
+): Point[] {
+    const along = subtract(end, start);
+    const inside = (point: Point) => cross(along, subtract(point, start));
+
+    return polygon.flatMap((point, index) => {
+        const next = polygon[(index + 1) % polygon.length];
+        const [here, there] = [inside(point), inside(next)];
+        const kept = here >= 0 ? [point] : [];
+
+        return here >= 0 === there >= 0
+            ? kept
+            : [
+                  ...kept,
+                  add(
+                      point,
+                      scale(subtract(next, point), here / (here - there)),
+                  ),
+              ];
+    });
+}
+
+/**
  * Whether a point is inside closed lines. Inside a second line is outside
  * again, so holes work, and a line that goes back over itself does not count.
  */
@@ -159,7 +188,7 @@ export function encloses(lines: readonly Segment[], { x, y }: Point): boolean {
     return isInside;
 }
 
-export function boundsOf(points: Point[]): Bounds | undefined {
+export function boundsOf(points: readonly Point[]): Bounds | undefined {
     if (points.length === 0) {
         return undefined;
     }

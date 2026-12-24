@@ -57,7 +57,7 @@ function setUp() {
     return {
         history,
         plan,
-        measure: using(createMeasureTool({ store, view })),
+        measure: using(createMeasureTool({ store, view, library: new Map() })),
         select: using(createSelectTool({ store, view, library: new Map() })),
         selection: () => store.selection.value.map(({ kind }) => kind),
         lines: () =>

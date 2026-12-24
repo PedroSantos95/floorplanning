@@ -14,12 +14,12 @@ import {
     fromBelow,
     frontOf,
     inItem,
-    itemAt,
     normalRotation,
     onPlan,
     turnHandle,
 } from '../../resources/js/editor/model/footprint.ts';
 import { newItem } from '../../resources/js/editor/model/items.ts';
+import { itemAt } from '../../resources/js/editor/model/outline.ts';
 import {
     parseDegrees,
     parsePosition,
@@ -47,6 +47,8 @@ const rounded = (points) =>
     points.map(({ x, y }) => [Math.round(x) || 0, Math.round(y) || 0]);
 const placesOf = (items) => items.map(({ x, y, rotation }) => [x, y, rotation]);
 const ids = (...list) => new Set(list);
+/** Without the library every item is a rectangle. */
+const NONE = new Map();
 
 await test('a new item has the size and the mount of its model', () => {
     const model = {
@@ -135,13 +137,13 @@ await test('rotations stay from 0 up to 360', () => {
 await test('an item is hit inside its turned footprint only', () => {
     const item = itemOf({ width: 2000, depth: 400, rotation: 45 });
 
-    assert.equal(itemAt([item], { x: 600, y: 600 })?.id, item.id);
-    assert.equal(itemAt([item], { x: 600, y: -600 }), undefined);
+    assert.equal(itemAt([item], { x: 600, y: 600 }, NONE)?.id, item.id);
+    assert.equal(itemAt([item], { x: 600, y: -600 }, NONE), undefined);
     // Far away even a small item can be hit.
     const lamp = itemOf({ width: 100, depth: 100 });
 
-    assert.equal(itemAt([lamp], { x: 90, y: 0 }), undefined);
-    assert.equal(itemAt([lamp], { x: 90, y: 0 }, 100)?.id, lamp.id);
+    assert.equal(itemAt([lamp], { x: 90, y: 0 }, NONE), undefined);
+    assert.equal(itemAt([lamp], { x: 90, y: 0 }, NONE, 100)?.id, lamp.id);
 });
 
 await test('rugs lie below, lamps hang above and small things are on top', () => {
@@ -159,7 +161,10 @@ await test('rugs lie below, lamps hang above and small things are on top', () =>
         fromBelow([hanging, chair, table, rug]).map(({ id }) => id),
         ['rug', 'table', 'chair', 'hanging'],
     );
-    assert.equal(itemAt([chair, table, rug], { x: 0, y: 0 })?.id, 'chair');
+    assert.equal(
+        itemAt([chair, table, rug], { x: 0, y: 0 }, NONE)?.id,
+        'chair',
+    );
 });
 
 await test('the handle is behind the back and turns the item with it', () => {
@@ -255,18 +260,22 @@ await test('an item is found before what lies below it', () => {
     });
     const home = { plan: ROOM, items: [sofa] };
 
-    assert.deepEqual(findAt(home, { x: 2100, y: 400 }, 10), {
+    assert.deepEqual(findAt(home, { x: 2100, y: 400 }, 10, NONE), {
         kind: 'item',
         id: 'sofa',
     });
-    assert.equal(findAt(home, { x: 600, y: 0 }, 10).kind, 'wall');
-    assert.equal(findAt(home, { x: 2100, y: 2000 }, 10), undefined);
+    assert.equal(findAt(home, { x: 600, y: 0 }, 10, NONE).kind, 'wall');
+    assert.equal(findAt(home, { x: 2100, y: 2000 }, 10, NONE), undefined);
     // All of the turned item has to be inside the rectangle.
     const bounds = { minX: 1200, minY: -100, maxX: 3000, maxY: 900 };
 
-    assert.equal(findInside(home, bounds).length, 1);
+    assert.equal(findInside(home, bounds, NONE).length, 1);
     assert.deepEqual(
-        findInside({ ...home, items: [{ ...sofa, rotation: 90 }] }, bounds),
+        findInside(
+            { ...home, items: [{ ...sofa, rotation: 90 }] },
+            bounds,
+            NONE,
+        ),
         [],
     );
 });
@@ -362,9 +371,9 @@ await test('a name follows the longer side and is never upside down', () => {
     // A lamp above the middle of a table takes the place of its name.
     const lamp = itemOf({ width: 420, depth: 420, mount: 'ceiling' });
 
-    assert.equal(visibleName(sofa, [lamp], 'Sofa', view), undefined);
+    assert.equal(visibleName(sofa, [lamp], 'Sofa', view, NONE), undefined);
     assert.equal(
-        visibleName(sofa, [{ ...lamp, x: 700 }], 'Sofa', view).text,
+        visibleName(sofa, [{ ...lamp, x: 700 }], 'Sofa', view, NONE).text,
         'Sofa',
     );
 });

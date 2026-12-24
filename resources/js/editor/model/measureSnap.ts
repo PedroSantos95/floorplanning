@@ -1,4 +1,3 @@
-import { footprintOf } from './footprint.ts';
 import type { Point, Segment } from './geometry.ts';
 import {
     add,
@@ -14,6 +13,9 @@ import {
     segmentCrossing,
     subtract,
 } from './geometry.ts';
+import type { Item } from './items.ts';
+import type { OutlinedModels } from './outline.ts';
+import { fineOval, isOval, outlineOf } from './outline.ts';
 import type { Plan } from './plan.ts';
 import type { Snap, SnapContext, SnapKind, SnapSource } from './snapping.ts';
 import { nearest, snap, withoutSnapping } from './snapping.ts';
@@ -33,8 +35,14 @@ const PARALLEL = Math.cos((0.3 * Math.PI) / 180);
 const SAME_PLACE = 1;
 
 type Target<Kind extends SnapKind> = { kind: Kind };
-type Corner = Point & Target<'corner' | 'itemCorner'>;
-type Edge = Segment & Target<'wall' | 'itemEdge'>;
+type Corner = Point & Target<'corner' | 'itemCorner' | 'itemEdge'>;
+type Edge = Segment &
+    Target<'wall' | 'itemEdge'> & {
+        /** The whole curve that the edge is a small piece of. */
+        curve?: readonly Segment[];
+    };
+
+const NO_MODELS: OutlinedModels = new Map();
 
 const cornersByPlan = new WeakMap<Plan, Corner[]>();
 
@@ -71,31 +79,59 @@ export function faceCorners(plan: Plan): Corner[] {
     return found;
 }
 
-function cornersIn({ plan, items = [] }: SnapContext): Corner[] {
+function cornersIn({
+    plan,
+    items = [],
+    models = NO_MODELS,
+}: SnapContext): Corner[] {
     return [
         ...faceCorners(plan),
         ...items.flatMap((item) =>
-            footprintOf(item).map((corner): Corner => ({
-                ...corner,
-                kind: 'itemCorner',
-            })),
+            isOval(item, models)
+                ? endsOfOval(item).map((end): Corner => ({
+                      ...end,
+                      kind: 'itemEdge',
+                  }))
+                : outlineOf(item, models).map((corner): Corner => ({
+                      ...corner,
+                      kind: 'itemCorner',
+                  })),
         ),
     ];
 }
 
-function edgesIn({ plan, items = [] }: SnapContext): Edge[] {
+/** Where an oval is widest and deepest, to measure from one side to the other. */
+function endsOfOval(item: Item): Point[] {
+    const points = fineOval(item);
+
+    return [0, 1, 2, 3].map((side) => points[(side * points.length) / 4]);
+}
+
+function edgesOf(item: Item, models: OutlinedModels): Edge[] {
+    if (!isOval(item, models)) {
+        return closedLine([...outlineOf(item, models)]).map((side) => ({
+            ...side,
+            kind: 'itemEdge',
+        }));
+    }
+
+    const curve = closedLine(fineOval(item));
+
+    return curve.map((side) => ({ ...side, kind: 'itemEdge', curve }));
+}
+
+function edgesIn({
+    plan,
+    items = [],
+    models = NO_MODELS,
+}: SnapContext): Edge[] {
     return [
         ...flatFaces(plan).map(({ start, end }): Edge => ({
             start,
             end,
             kind: 'wall',
         })),
-        ...items.flatMap((item) =>
-            closedLine(footprintOf(item)).map((side): Edge => ({
-                ...side,
-                kind: 'itemEdge',
-            })),
-        ),
+        ...items.flatMap((item) => edgesOf(item, models)),
     ];
 }
 
@@ -124,7 +160,13 @@ const snapToEdge: SnapSource = (context) => {
         return undefined;
     }
 
-    const square = from && nearestOnSegment(from, edge);
+    const square =
+        from &&
+        nearest(
+            from,
+            (edge.curve ?? [edge]).map((side) => nearestOnSegment(from, side)),
+            Infinity,
+        );
     const point =
         square &&
         !isStart(square, from) &&

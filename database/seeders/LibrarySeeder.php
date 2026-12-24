@@ -34,6 +34,7 @@ class LibrarySeeder extends Seeder
                 'licence_checked_on' => $source['checkedOn'],
                 'mount' => $model['mount'],
                 'layer' => $model['layer'],
+                'outline' => json_encode($model['outline'], JSON_THROW_ON_ERROR),
                 'emits_light' => $model['emitsLight'],
                 'tintable' => $model['tintable'],
                 'keeps_proportions' => $model['keepsProportions'],

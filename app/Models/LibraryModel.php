@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property int $max_height_mm
  * @property 'floor'|'ceiling' $mount
  * @property 'under'|'beside'|'above' $layer
+ * @property 'rectangle'|'oval'|list<array{float|int, float|int}>|null $outline
  * @property bool $emits_light
  * @property bool $tintable
  * @property bool $keeps_proportions
@@ -58,6 +59,7 @@ class LibraryModel extends Model
             'limits' => $this->sizeLimits(),
             'mount' => $this->mount,
             'layer' => $this->layer,
+            'outline' => $this->outline ?? 'rectangle',
             'emitsLight' => $this->emits_light,
             'tintable' => $this->tintable,
             'keepsProportions' => $this->keeps_proportions,
@@ -95,6 +97,7 @@ class LibraryModel extends Model
     {
         return [
             'licence_checked_on' => 'date',
+            'outline' => 'json',
             'emits_light' => 'boolean',
             'tintable' => 'boolean',
             'keeps_proportions' => 'boolean',

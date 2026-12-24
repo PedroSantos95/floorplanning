@@ -96,6 +96,7 @@ const hoveredName = computed(() => {
         above.slice(above.indexOf(item) + 1),
         text,
         view,
+        tool.models,
     );
 
     return shown?.text === text
@@ -236,7 +237,7 @@ const movingEnd = computed(() => {
         />
         <path
             v-if="hoveredItem"
-            :d="itemOutline(hoveredItem, view)"
+            :d="itemOutline(hoveredItem, view, tool.models)"
             data-test="hovered-item"
             class="fill-sky-500/15 stroke-sky-500"
             stroke-width="2"
@@ -244,7 +245,7 @@ const movingEnd = computed(() => {
         <path
             v-for="item in tool.items.value"
             :key="item.id"
-            :d="itemOutline(item, view)"
+            :d="itemOutline(item, view, tool.models)"
             data-test="selected-item"
             :data-id="item.id"
             class="fill-sky-500/20 stroke-sky-600"

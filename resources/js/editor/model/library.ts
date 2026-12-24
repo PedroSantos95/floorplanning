@@ -33,6 +33,16 @@ export const LIBRARY_LAYERS = ['under', 'beside', 'above'] as const;
 
 export type LibraryLayer = (typeof LIBRARY_LAYERS)[number];
 
+/**
+ * The shape seen from above, within the width and the depth: all of it, the oval
+ * that touches its sides, or the corners of any other shape. Those run clockwise
+ * from the back left, from 0 to 1 to the right and from 0 to 1 to the front.
+ */
+export type LibraryOutline =
+    | 'rectangle'
+    | 'oval'
+    | readonly (readonly [number, number])[];
+
 export type Range = { min: number; max: number };
 
 /**
@@ -52,6 +62,7 @@ export type LibraryModel = {
     limits: { width: Range; depth: Range; height: Range };
     mount: 'floor' | 'ceiling';
     layer: LibraryLayer;
+    outline: LibraryOutline;
     emitsLight: boolean;
     tintable: boolean;
     keepsProportions: boolean;

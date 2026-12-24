@@ -33,7 +33,11 @@ export type MeasureTool = Tool & {
  * two walls measures the clear distance between them. A drag from there, or Alt,
  * starts at the pointer instead.
  */
-export function createMeasureTool({ store, view }: ToolContext): MeasureTool {
+export function createMeasureTool({
+    store,
+    view,
+    library,
+}: ToolContext): MeasureTool {
     const from = shallowRef<Point>();
     const pointer = shallowRef<PlanPointer>();
     const problem = shallowRef<string>();
@@ -47,6 +51,7 @@ export function createMeasureTool({ store, view }: ToolContext): MeasureTool {
             from: from.value,
             plan: store.plan.value,
             items: store.items.value,
+            models: library,
             tolerance: SNAP_PIXELS / view.value.scale,
             isStraight: at.shift,
             isFree: at.alt,
