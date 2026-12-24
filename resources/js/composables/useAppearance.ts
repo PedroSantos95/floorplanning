@@ -53,7 +53,12 @@ const getStoredAppearance = () => {
         return null;
     }
 
-    return localStorage.getItem('appearance') as Appearance | null;
+    try {
+        return localStorage.getItem('appearance') as Appearance | null;
+    } catch {
+        // The user has blocked it, and the page has to open all the same.
+        return null;
+    }
 };
 
 const prefersDark = (): boolean => {

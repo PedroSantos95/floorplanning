@@ -7,11 +7,11 @@ import MeasureField from '@/editor/MeasureField.vue';
 import limits from '@/editor/model/limits.json';
 import type { EyeHeightPreset } from '@/editor/model/walkSettings';
 import { EYE_HEIGHT_PRESETS } from '@/editor/model/walkSettings';
-import type { WalkSettingsStore } from '@/editor/store/walkSettings';
+import type { WalkHeights } from '@/editor/store/walkHeights';
 import { t } from '@/lib/i18n';
 
 const { store, showsKeys = false } = defineProps<{
-    store: WalkSettingsStore;
+    store: WalkHeights;
     /** Show the keys that do the same while there is no pointer. */
     showsKeys?: boolean;
 }>();

@@ -59,6 +59,12 @@ export type LibraryModel = {
     pictureUrl: string;
 };
 
+/** What the 3D view needs to draw items of a model. */
+export type DrawnModel = Pick<
+    LibraryModel,
+    'id' | 'width' | 'depth' | 'height' | 'modelUrl'
+>;
+
 /** Lower case and without accents. */
 function plain(text: string): string {
     return text

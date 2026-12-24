@@ -1,4 +1,5 @@
 import { parseHeight } from './length.ts';
+import type { Range } from './library.ts';
 import limits from './limits.json' with { type: 'json' };
 
 export const EYE_HEIGHT_PRESETS = [
@@ -60,13 +61,29 @@ export function withEyeHeight(
           };
 }
 
-function read(
-    text: string,
-    { min, max }: { min: number; max: number },
-): number | undefined {
+/** Settings that were stored in a browser, unless something is wrong. */
+export function readWalkSettings(stored: unknown): WalkSettings | undefined {
+    const { height, eyeHeights } = (stored ?? {}) as Partial<WalkSettings>;
+    const { standing, seated, child, wheelchair } = (eyeHeights ??
+        {}) as Partial<WalkSettings['eyeHeights']>;
+
+    return isWithin(height, limits.bodyHeight) &&
+        (standing === null || isWithin(standing, limits.eyeHeight)) &&
+        isWithin(seated, limits.eyeHeight) &&
+        isWithin(child, limits.eyeHeight) &&
+        isWithin(wheelchair, limits.eyeHeight)
+        ? { height, eyeHeights: { standing, seated, child, wheelchair } }
+        : undefined;
+}
+
+function read(text: string, range: Range): number | undefined {
     const value = parseHeight(text);
 
-    return value !== undefined && value >= min && value <= max
-        ? value
-        : undefined;
+    return isWithin(value, range) ? value : undefined;
+}
+
+function isWithin(value: unknown, { min, max }: Range): value is number {
+    return (
+        Number.isInteger(value) && min <= Number(value) && max >= Number(value)
+    );
 }

@@ -13,10 +13,8 @@ import { toast } from 'vue-sonner';
 import EyeHeightPanel from '@/editor/EyeHeightPanel.vue';
 import { isForeignKey } from '@/editor/keyboard';
 import type { LibraryDrag, LibraryDrags } from '@/editor/libraryDrag';
-import type { Point } from '@/editor/model/geometry';
 import type { LibraryModel } from '@/editor/model/library';
 import { idsOf } from '@/editor/model/selection';
-import { EYE_HEIGHT_PRESETS } from '@/editor/model/walkSettings';
 import { randomId } from '@/editor/model/walls';
 import type { HomeStore } from '@/editor/store/homeStore';
 import type { WalkSettingsStore } from '@/editor/store/walkSettings';
@@ -27,6 +25,7 @@ import ToolbarButton from '@/editor/ToolbarButton.vue';
 import type { HomeScene } from '@/editor/view3d/homeScene';
 import { createHomeScene } from '@/editor/view3d/homeScene';
 import { createItemTool } from '@/editor/view3d/itemTool';
+import { useWalk } from '@/editor/view3d/useWalk';
 import ViewMessage from '@/editor/view3d/ViewMessage.vue';
 import { t } from '@/lib/i18n';
 
@@ -60,13 +59,8 @@ const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
 const eyeHeights = useTemplateRef('eyeHeights');
 const hasFailed = shallowRef(false);
 
-/** While choosing, the next click on the floor is where the walk starts. */
-const phase = shallowRef<'orbit' | 'choosing' | 'walking'>('orbit');
 /** The settings that are open beside the view. */
 const panel = shallowRef<'eyeHeights' | 'sun'>();
-const problem = shallowRef<string>();
-
-const { eyeHeight, preset } = walkSettings;
 
 /** Belongs to this computer and not to the home, so undo leaves it alone. */
 const showsShadows = useLocalStorage('editor.shadows', true);
@@ -78,15 +72,25 @@ function toggle(next: 'eyeHeights' | 'sun') {
 // A plain variable on purpose. Three.js objects never go into Vue state.
 let scene: HomeScene | undefined;
 
+const walk = useWalk({
+    scene: () => scene,
+    canvas,
+    heights: walkSettings,
+    focusEyeHeight: () => eyeHeights.value?.focusEyeHeight(),
+    onDone: () => emit('done'),
+});
+const { phase, problem, isHintShown, choose, start, leave, giveKeysBack } =
+    walk;
+
 onMounted(() => {
     try {
         scene = createHomeScene(canvas.value!, {
             read: () => ({ plan: store.plan.value, items: store.items.value }),
             library,
-            onWalkEnd,
+            onWalkEnd: walk.onWalkEnd,
             onModelProblem: () => toast.error(t('editor.view3d_model_failed')),
         });
-        scene.walk.setEyeHeight(eyeHeight.value);
+        walk.setEyeHeight();
         scene.setShadows(showsShadows.value);
         scene.items.select(selectedIds.value);
         scene.setVisible(visible);
@@ -104,7 +108,6 @@ onMounted(() => {
 
 watch([store.plan, store.items], () => scene?.refresh(), { flush: 'sync' });
 watch(showsShadows, (shown) => scene?.setShadows(shown));
-watch(eyeHeight, (height) => scene?.walk.setEyeHeight(height));
 watch(
     () => visible,
     (isVisible) => {
@@ -121,7 +124,6 @@ onBeforeUnmount(() => {
     window.removeEventListener('keydown', onKeyDown, { capture: true });
     window.removeEventListener('keyup', onKeyUp, { capture: true });
     window.removeEventListener('blur', onBlur);
-    clearTimeout(hintTimer);
     stopAccepting?.();
     scene?.dispose();
 });
@@ -266,11 +268,6 @@ function reset() {
 
 // Walking
 
-const HINT_MS = 6000;
-
-const isHintShown = shallowRef(true);
-let hintTimer: ReturnType<typeof setTimeout> | undefined;
-
 const hint = computed((): ToolHint => {
     if (problem.value) {
         return { text: problem.value, isProblem: true };
@@ -286,7 +283,7 @@ const hint = computed((): ToolHint => {
 
     return (
         (phase.value === 'orbit' ? tool.hint.value : undefined) ?? {
-            text: t(`walk.hint_${phase.value}`),
+            text: walk.hint.value,
         }
     );
 });
@@ -299,69 +296,8 @@ const hasDoor = computed(() =>
     store.plan.value.openings.some(({ type }) => type === 'door'),
 );
 
-function focusView() {
-    canvas.value?.focus({ preventScroll: true });
-}
-
-function choose() {
-    problem.value = undefined;
-    phase.value = 'choosing';
-    focusView();
-}
-
-/** Start at a point of the plan, or at the first door. */
-async function start(point?: Point) {
-    const answer = await scene?.walk.start(point);
-
-    if (phase.value !== 'choosing' || !answer) {
-        return;
-    }
-
-    if (answer !== 'walking') {
-        problem.value = t(`walk.${answer}`);
-
-        return;
-    }
-
-    phase.value = 'walking';
-    problem.value = undefined;
-    focusView();
-    hintTimer = setTimeout(() => (isHintShown.value = false), HINT_MS);
-}
-
-function onWalkEnd() {
-    clearTimeout(hintTimer);
-    isHintShown.value = true;
-    phase.value = 'orbit';
-    emit('done');
-}
-
-/** Go back to the orbit view, from walking or from choosing a place. */
-function leave() {
-    scene?.walk.stop();
-
-    if (phase.value === 'choosing') {
-        phase.value = 'orbit';
-        problem.value = undefined;
-        emit('done');
-    }
-}
-
-function giveKeysBack() {
-    if (phase.value === 'orbit') {
-        emit('done');
-    } else {
-        focusView();
-    }
-}
-
-/** A drag that turns the camera ends with a click too. */
-const CLICK_PIXELS = 4;
-
-let pressedAt: Point = { x: 0, y: 0 };
-
 function onPointerDown(event: PointerEvent) {
-    pressedAt = { x: event.clientX, y: event.clientY };
+    walk.onPointerDown(event);
 
     if (phase.value !== 'orbit' || event.button !== 0) {
         return;
@@ -374,101 +310,16 @@ function onPointerDown(event: PointerEvent) {
     }
 }
 
-function onClick({ clientX, clientY }: MouseEvent) {
-    if (
-        phase.value !== 'choosing' ||
-        Math.hypot(clientX - pressedAt.x, clientY - pressedAt.y) > CLICK_PIXELS
-    ) {
-        return;
-    }
-
-    const point = scene?.floorAt(clientX, clientY);
-
-    if (point) {
-        void start(point);
-    } else {
-        problem.value = t('walk.not_the_floor');
-    }
-}
-
 function onKeyDown(event: KeyboardEvent) {
     if (phase.value === 'orbit') {
         onOrbitKeyDown(event);
-
-        return;
+    } else {
+        walk.onKeyDown(event);
     }
-
-    if (isForeignKey(event)) {
-        return;
-    }
-
-    if (phase.value === 'choosing') {
-        if (event.key === 'Enter') {
-            void start();
-        } else if (event.key === 'Escape') {
-            leave();
-        } else {
-            return;
-        }
-
-        event.preventDefault();
-        event.stopPropagation();
-
-        return;
-    }
-
-    // Undo and redo go on to the plan. The walker makes way for a wall.
-    if (event.ctrlKey || event.metaKey) {
-        if (!['z', 'y'].includes(event.key.toLowerCase())) {
-            event.stopPropagation();
-        }
-
-        return;
-    }
-
-    event.stopPropagation();
-
-    if (useWalkingKey(event)) {
-        event.preventDefault();
-    }
-}
-
-/** Returns true when the key was used. */
-function useWalkingKey(event: KeyboardEvent): boolean {
-    if (scene?.walk.keyDown(event)) {
-        return true;
-    }
-
-    // Browsers that hold the pointer keep Escape and just let go of it.
-    if (event.key === 'Escape') {
-        leave();
-
-        return true;
-    }
-
-    // By the place of the key: on some keyboards digits need Shift.
-    const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
-    const picked = EYE_HEIGHT_PRESETS[Number(digit) - 1];
-
-    if (picked) {
-        preset.value = picked;
-
-        return true;
-    }
-
-    if (event.key.toLowerCase() === 'e') {
-        scene?.walk.releaseKeys();
-        eyeHeights.value?.focusEyeHeight();
-
-        return true;
-    }
-
-    // These would leave the page or press something that has the focus.
-    return [' ', 'Alt', 'Backspace'].includes(event.key);
 }
 
 function onKeyUp(event: KeyboardEvent) {
-    scene?.walk.keyUp(event);
+    walk.onKeyUp(event);
 
     if (event.key === 'Alt' && isBusy.value) {
         event.preventDefault();
@@ -478,7 +329,6 @@ function onKeyUp(event: KeyboardEvent) {
 
 /** The keys are let go somewhere else after switching windows. */
 function onBlur() {
-    scene?.walk.releaseKeys();
     tool.setAlt(false);
 }
 </script>
@@ -504,7 +354,7 @@ function onBlur() {
             @pointerup="onPointerUp"
             @pointercancel="tool.cancel"
             @pointerleave="tool.pointerLeave"
-            @click="onClick"
+            @click="walk.onClick"
         ></canvas>
         <div
             class="pointer-events-none absolute top-3 right-3 grid justify-items-end gap-2 *:pointer-events-auto"

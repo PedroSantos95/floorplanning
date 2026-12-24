@@ -13,9 +13,12 @@ use App\Products\Fetch\HostResolver;
 use App\Products\Fetch\SystemResolver;
 use App\Products\Fetch\Transport;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use InvalidArgumentException;
@@ -51,6 +54,20 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureSharing();
+    }
+
+    /**
+     * Limit the pages that open without signing in, and keep their addresses
+     * out of the files of the local Inertia developer tools.
+     */
+    protected function configureSharing(): void
+    {
+        // Counts every request, whether its link works or not.
+        RateLimiter::for('shared-pages', fn (Request $request): Limit => Limit::perMinute(60)->by((string) $request->ip()));
+
+        config()->push('inertia.devtools.except', 'share/*');
+        config()->push('inertia.devtools.except', 'homes/*/share-links');
     }
 
     /**

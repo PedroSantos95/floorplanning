@@ -30,6 +30,7 @@ import { segmentOf } from '@/editor/model/wallSegments';
 import ProductPanel from '@/editor/ProductPanel.vue';
 import SaveIndicator from '@/editor/SaveIndicator.vue';
 import SaveProblemAlert from '@/editor/SaveProblemAlert.vue';
+import ShareDialog from '@/editor/ShareDialog.vue';
 import { combineSaveStates } from '@/editor/store/autosave';
 import { createDetection } from '@/editor/store/detection';
 import { createHomeStore } from '@/editor/store/homeStore';
@@ -270,6 +271,11 @@ function reload() {
                     <Columns2 />
                     {{ t('variants.compare') }}
                 </Button>
+                <ShareDialog
+                    :home-id="home.id"
+                    :variant="store.variants.current.value"
+                    @done="focusPlan"
+                />
                 <Button
                     type="button"
                     variant="ghost"

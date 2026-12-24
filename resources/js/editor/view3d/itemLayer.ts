@@ -11,7 +11,7 @@ import {
 import type { HomeDocuments } from '../model/documents.ts';
 import { bottomOf } from '../model/itemHeight.ts';
 import type { Item } from '../model/items.ts';
-import type { LibraryModel } from '../model/library.ts';
+import type { DrawnModel } from '../model/library.ts';
 import { millimetresToMetres } from '../model/units.ts';
 import type { SceneLayer } from './layer.ts';
 import type { Materials } from './materials.ts';
@@ -62,7 +62,7 @@ export function sizeOf({ width, depth, height }: Item): Vector3 {
 export function createItemLayer(
     materials: Materials,
     files: Pick<ModelFiles, 'get'>,
-    library: readonly LibraryModel[],
+    library: readonly DrawnModel[],
 ): ItemLayer {
     const object = new Group();
     const box = new BoxGeometry().translate(0, 0.5, 0);
@@ -173,7 +173,7 @@ export function createItemLayer(
     };
 }
 
-function pickSize({ width, depth, height }: LibraryModel) {
+function pickSize({ width, depth, height }: DrawnModel) {
     return { width, depth, height };
 }
 

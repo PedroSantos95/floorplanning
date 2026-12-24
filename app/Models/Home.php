@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -87,6 +88,16 @@ class Home extends Model
     public function variants(): HasMany
     {
         return $this->hasMany(Variant::class);
+    }
+
+    /**
+     * The share links of all variants.
+     *
+     * @return HasManyThrough<ShareLink, Variant, $this>
+     */
+    public function shareLinks(): HasManyThrough
+    {
+        return $this->hasManyThrough(ShareLink::class, Variant::class);
     }
 
     /**

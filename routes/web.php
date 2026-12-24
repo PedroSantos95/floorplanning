@@ -5,6 +5,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PlanDetectionController;
 use App\Http\Controllers\PlanImageController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ShareLinkController;
 use App\Http\Controllers\VariantController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -17,7 +18,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('homes', [HomeController::class, 'store'])->name('homes.store');
 
-    Route::prefix('homes/{home}')->name('homes.')->whereNumber(['home', 'variant', 'planImage'])->scopeBindings()->group(function () {
+    Route::prefix('homes/{home}')->name('homes.')->whereNumber(['home', 'variant', 'planImage', 'shareLink'])->scopeBindings()->group(function () {
         Route::get('/', [HomeController::class, 'show'])->can('view', 'home')->name('show');
         Route::patch('/', [HomeController::class, 'update'])->can('update', 'home')->name('update');
         Route::delete('/', [HomeController::class, 'destroy'])->can('delete', 'home')->name('destroy');
@@ -30,6 +31,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('variants/{variant}/open', [VariantController::class, 'open'])->can('update', 'home')->name('variants.open');
         Route::put('variants/{variant}/items', [HomeController::class, 'saveItems'])->can('update', 'home')->name('variants.items.save');
         Route::put('variants/{variant}/dismissals', [HomeController::class, 'saveDismissals'])->can('update', 'home')->name('variants.dismissals.save');
+        Route::get('share-links', [ShareLinkController::class, 'index'])->can('view', 'home')->name('share-links.index');
+        Route::post('variants/{variant}/share-links', [ShareLinkController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->can('update', 'home')
+            ->name('share-links.store');
+        Route::delete('share-links/{shareLink}', [ShareLinkController::class, 'destroy'])->can('update', 'home')->name('share-links.destroy');
         Route::post('image', [PlanImageController::class, 'store'])->can('update', 'home')->name('image.store');
         Route::get('image/{planImage}', [PlanImageController::class, 'show'])->can('view', 'home')->name('image.show');
         Route::delete('image/{planImage}', [PlanImageController::class, 'destroy'])->can('update', 'home')->name('image.destroy');

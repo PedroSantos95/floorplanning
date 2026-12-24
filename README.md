@@ -2,7 +2,7 @@
 
 Plan a home in 2D, furnish it with real products at their true size, and walk through it in 3D at your own eye height.
 
-Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. It stands in the 3D view too and can be placed, moved, turned and deleted there. A product from a shop can be added by pasting its address. Placing it is not built yet. Distances can be measured on the plan. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. A home can have several variants, which are other furniture on the same walls, and two of them can be compared side by side. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
+Today a user can register, sign in, and create, rename, open and delete homes. Opening a home shows the editor page with a 2D plan, where the user draws walls, sees their lengths, puts doors and windows on them, and moves, resizes and deletes all of these. Closed walls become rooms with a floor, an area and a name. Changes are saved by themselves and can be undone. A picture of a floor plan can lie under the plan at the right scale, to draw over, and an AI can read its walls, doors and windows. The same home can be seen in 3D, alone or beside the plan, and the user can walk through it at their own eye height. The sun shines in by date, time, place and the direction the home faces. Furniture from the library is dragged onto the plan, where it can be moved, turned, resized, copied and deleted. It stands in the 3D view too and can be placed, moved, turned and deleted there. A product from a shop can be added by pasting its address. Placing it is not built yet. Distances can be measured on the plan. A list of fit checks says which items overlap a wall or each other, which block a door, and which floor cannot be reached. A home can have several variants, which are other furniture on the same walls, and two of them can be compared side by side. A link shows one variant to someone without an account, who can look at it and walk through it. Accounts come from the Laravel Vue starter kit: email verification, password reset, two-factor authentication, passkeys and settings.
 
 ## Stack
 
@@ -266,6 +266,17 @@ The rules are in `model/planImage.ts`, and the tool in `view2d/tools/imageTool.t
 - **Add to my walls** joins the walls that are there and leaves out what is there already. **Replace my walls** also removes the doors and windows. Furniture stays, and so does the name of a room when there is a room at its place again.
 
 "Read walls from the plan image" says how it works.
+
+## Share a variant
+
+**Share** beside the variants creates a link to the open variant. Anyone who has the link can look at it in 3D and 2D and walk through it, without an account. They see it as it is stored when they open the page, and cannot change anything.
+
+- The address is shown once, when the link is created. Copy it then. Only a hash of it is stored, so nobody can look it up later. The list tells links apart by their variant and the time they were created.
+- **Switch off** ends a link for good. Deleting the variant, the home or the account ends its links too. Every address that does not work shows the same page, "This link is no longer available", whatever the reason.
+- A visitor sees the walls, doors, windows, room names, light and furniture. The dialog says so. They do not see the name of the home or of the variant, because people write addresses and names of others there, nor the distances the owner has measured, nor anything else about the owner.
+- A visitor sets their own height. It stays in their browser.
+
+What may be shown is in "How a shared variant is sent".
 
 ## See the home in 3D
 
@@ -559,7 +570,7 @@ What the user says about a room is an entry in `plan.rooms` with a point inside 
 
 ## Extend the 3D view
 
-**A home to look at.** `view3d/SceneView.vue` shows a plan and items in 3D that cannot be changed, and needs no store. It gets the library too, for the models. Give several of them the same `createCameraLink()` and their cameras follow each other. Each has a renderer of its own, and releases it when it leaves the page. Load it with `defineAsyncComponent`, like `HomeView3D.vue`.
+**A home to look at.** `view3d/SceneView.vue` shows a plan and items in 3D that cannot be changed, and needs no store. It gets the library too, for the models. Give several of them the same `createCameraLink()` and their cameras follow each other. Each has a renderer of its own, and releases it when it leaves the page. Load it with `defineAsyncComponent`, like `HomeView3D.vue`. With `heights` one can also walk in it, as on the page of a share link. `view3d/useWalk.ts` holds the phases, keys and hints of a walk for both views.
 
 `pages/editor/Show.vue` loads `view3d/HomeView3D.vue` when the 3D view is first opened, because Three.js is large. `view3d/homeScene.ts` holds the renderer, the light, the ground and the camera, and draws the layers. A hidden plan draws nothing, so that a drag in 3D stays smooth.
 
@@ -753,6 +764,24 @@ The answer stays in pixels of the image as it was sent, at most `detectionSide` 
 
 To try it without a call, start the server and the queue worker with `AI_PROVIDER=fake` and upload `docs/tests/plan-recognition/images/02-clean-flat.png`. The recorded answer in `tests/fixtures/ai/plan-detection.json` is the one for that picture. Its outside walls are 12 m by 8 m from middle to middle.
 
+### How a shared variant is sent
+
+`GET /share/{token}` is the only page that shows a home without signing in. The token is 32 random bytes, and `share_links` holds its SHA-256 hash.
+
+- **The data** is put together field by field in `app/Homes/SharedHome.php`, and never comes from `forEditor()`. A new field of the plan or of an item stays out until it is added there. `SharedHomeTest` fails until that is decided, and names every field that a visitor gets. Never send the name of the home, the plan image, dismissed warnings, or anything of a product. Measured distances stay out too, because they are notes of the owner.
+- **There is no session.** `routes/shared.php` has the middleware group `shared` and not `web`, so the page does not know who is looking and is the same for everyone. `HandleSharedInertiaRequests` shares only the name of the app. A shared page can therefore not use anything of the signed-in user.
+- **The address is a secret.** `KeepAddressPrivate` keeps it from search engines, caches and other sites. It is in no session, not in the log of Laravel, and not in the files of the Inertia developer tools. A web server writes addresses to its access log, and `php artisan serve` prints them, so turn that off for `/share/` where the app is hosted.
+- An address can ask 60 times a minute, whether its links work or not. After that the answer is 429.
+- The place of the sun is sent, because the light depends on it. That is one of the cities of the list or a latitude.
+
+The owner uses these requests. A home of another user gives a 404.
+
+| Request                                             | Does                                                                  |
+| --------------------------------------------------- | --------------------------------------------------------------------- |
+| `GET /homes/{home}/share-links`                     | Lists the links of all variants, also those that are switched off     |
+| `POST /homes/{home}/variants/{variant}/share-links` | Creates a link. The answer is the only one with its address, as `url` |
+| `DELETE /homes/{home}/share-links/{link}`           | Switches it off. It stays in the list                                 |
+
 ### Heights of the user
 
 How tall the user is and the eye heights of walk mode are columns of `users`, in whole millimetres. An empty column means the default in `User::walkSettings()`, and an empty standing eye height follows from the height. The editor and the settings page get them as `walkSettings` and save them with `PUT /settings/walking`, always for the signed-in user. There is no version: the last save counts. The limits are in `limits.json`.
@@ -764,6 +793,7 @@ How tall the user is and the eye heights of walk mode are columns of `users`, in
 3. In `app/Homes/PlanDocument.php` or `ItemsDocument.php`, add its key to the `array:` rule of the object that holds it and its rule beside the others. Unknown keys are refused. Use `Limits::millimetres()` for lengths.
 4. For a new list, add the list to `rules()` and its entries to `entryRules()`. The last part of its path must be a count in `limits.json`. Checks across fields go in `problems()`.
 5. Add the failing cases to `tests/Feature/Homes/SaveHomeTest.php`.
+6. Decide whether someone with a share link may see it, see "How a shared variant is sent".
 
 A home stored before the change lacks the new key. Either make the key optional, or raise `PlanDocument::SCHEMA` and convert the stored plans in a migration.
 

@@ -61,9 +61,14 @@ class LibraryModel extends Model
             'emitsLight' => $this->emits_light,
             'tintable' => $this->tintable,
             'keepsProportions' => $this->keeps_proportions,
-            'modelUrl' => asset("library/{$this->id}.glb"),
+            'modelUrl' => $this->modelUrl(),
             'pictureUrl' => asset("library/{$this->id}.webp"),
         ];
+    }
+
+    public function modelUrl(): string
+    {
+        return asset("library/{$this->id}.glb");
     }
 
     /**

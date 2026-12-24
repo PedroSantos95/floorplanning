@@ -21,6 +21,8 @@ import { save as saveItems } from '@/routes/homes/variants/items';
 
 const TIMEOUT_MS = 30_000;
 
+export type Answer = { data: string } | { problem: string; status?: number };
+
 /** What the editor asks the server about the variants of one home. */
 export function variantRequests(home: number): VariantRequests {
     return {
@@ -59,10 +61,11 @@ export function variantRequests(home: number): VariantRequests {
     };
 }
 
-async function send(
+/** Send a request about a home that has no version. It never rejects. */
+export async function send(
     { url, method }: UrlMethodPair,
     body: Record<string, unknown> = {},
-): Promise<{ data: string } | { problem: string; status?: number }> {
+): Promise<Answer> {
     try {
         const { data } = await http.getClient().request({
             url,

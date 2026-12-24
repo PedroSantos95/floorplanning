@@ -17,7 +17,7 @@ import type { Point } from '../model/geometry.ts';
 import { footprintOf } from '../model/footprint.ts';
 import { boundsOf } from '../model/geometry.ts';
 import type { Item } from '../model/items.ts';
-import type { LibraryModel } from '../model/library.ts';
+import type { DrawnModel } from '../model/library.ts';
 import { hasSameShape, sunOf } from '../model/sun.ts';
 import { metresToMillimetres, millimetresToMetres } from '../model/units.ts';
 import { defaultStart } from '../model/walking.ts';
@@ -112,7 +112,7 @@ export function createHomeScene(
         link,
     }: {
         read: () => HomeDocuments;
-        library: readonly LibraryModel[];
+        library: readonly DrawnModel[];
         onWalkEnd: () => void;
         onModelProblem: () => void;
         link?: CameraLink;
